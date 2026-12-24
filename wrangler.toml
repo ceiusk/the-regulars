@@ -1,6 +1,10 @@
 name = "the-regulars"
 compatibility_date = "2026-12-24"
 
+# the Cloudflare project only runs `npx wrangler deploy`, so the build has to be triggered from here
+[build]
+command = "npm run build"
+
 [assets]
 directory = "./dist"
 not_found_handling = "single-page-application"
