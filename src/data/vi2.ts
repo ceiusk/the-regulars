@@ -1,0 +1,43 @@
+export const VI2: Record<string, string> = {
+  // monk (sparse)
+  "table's fixed.": 'bàn đã vững.', '...': '...', 'sit.': 'ngồi.', 'again.': 'lại.', 'hm.': 'hm.', 'so.': 'vậy.', 'yes.': 'ừ.', 'fine.': 'được.',
+  'check.': 'chiếu.', 'there.': 'đó.', 'quiet check.': 'chiếu lặng lẽ.', 'ah.': 'à.', 'ok.': 'ừ.', 'oh.': 'ồ.', 'hm. no.': 'hm. không.',
+  'thank you.': 'cảm ơn.', 'a gift.': 'một món quà.', 'noted.': 'đã ghi.', 'no hurry.': 'không vội.', 'good.': 'tốt.', 'steady.': 'vững.',
+  'good move.': 'nước hay.', 'the table is steady.': 'bàn vẫn vững.', 'peace.': 'bình yên.', 'fair.': 'công bằng.', 'good game.': 'ván hay.', 'again sometime.': 'hôm nào lại.',
+  // sumo (polite, heavy)
+  'gym closed today.': 'hôm nay phòng gym đóng cửa.', 'good push.': 'đẩy hay lắm.', "gym's closed. one game.": 'phòng gym đóng cửa. một ván thôi.',
+  'again. heavier.': 'lại. nặng tay hơn.', "gym's still closed.": 'phòng gym vẫn đóng cửa.',
+  'thank you for the game. i will push.': 'cảm ơn vì ván đấu. tôi sẽ đẩy.', 'please. i will be gentle. mostly.': 'xin mời. tôi sẽ nhẹ tay. phần lớn thôi.',
+  'again. thank you.': 'lại nhé. cảm ơn.', 'one more. bowing first.': 'thêm một ván. cúi chào trước đã.',
+  'excuse me. taking that.': 'xin phép. tôi lấy quân này.', 'sorry. pushing through.': 'xin lỗi. tôi xông qua.', 
+  'well taken.': 'ăn khéo.', 'i will recover.': 'tôi sẽ gượng dậy.', 'pardon the check.': 'xin thứ lỗi vì chiếu.', 'check. politely.': 'chiếu. lịch sự.', 'sorry. check.': 'xin lỗi. chiếu.',
+  'good check.': 'chiếu hay.', 'i will step aside.': 'tôi sẽ tránh sang bên.', 'ah. a firm move.': 'à. một nước chắc.',
+  'that was careless of me.': 'tôi bất cẩn quá.', 'i leaned too far.': 'tôi nghiêng người quá đà.', 'my mistake.': 'lỗi của tôi.',
+  'you left a door open.': 'bạn để ngỏ một cánh cửa.', 'thank you. i will use it.': 'cảm ơn. tôi sẽ dùng nó.', 'a gap. i apologize.': 'một khe hở. xin lỗi nhé.',
+  'faster. i can push faster.': 'nhanh hơn. tôi đẩy nhanh được.', 'the clock leans on me.': 'đồng hồ đang đè lên tôi.', 'time to move.': 'tới lúc di chuyển.',
+  'pushing forward. sorry.': 'tôi tiến lên. xin lỗi.', 'the pawns are in motion.': 'đám tốt đã chuyển động.', 'the chair creaks. a good sign.': 'cái ghế kêu cọt kẹt. điềm tốt.',
+  'you are strong. i am impressed.': 'bạn mạnh. tôi nể.', 'i am being outpushed.': 'tôi đang bị đẩy lùi.', 'good. very good.': 'hay. rất hay.',
+  'an even bout. thank you.': 'một trận cân tài. cảm ơn.', 'a draw. i bow.': 'hoà. tôi cúi chào.', 'neither moved the other.': 'không ai đẩy nổi ai.',
+  // queen (editor, dry)
+  'deadline tomorrow.': 'mai là hạn chót.', 'deadline moved. rematch friday.': 'dời hạn chót. tái đấu thứ sáu.', "chapter's due tomorrow. sit.": 'mai nộp chương. ngồi đi.',
+  "deadline can wait. mirror's yours.": 'hạn chót chờ được. mirror là của bạn.', 'back to proofs.': 'quay về bản in thử.', 'proofs can wait ten minutes.': 'bản in thử chờ mười phút được.',
+  'i have proofs open. you have ten minutes.': 'tôi đang mở bản in thử. bạn có mười phút.', 'try to be interesting.': 'cố làm cho thú vị đi.',
+  'again. fine.': 'lại. thôi được.', 'sit. deadline can wait.': 'ngồi. hạn chót chờ được.', 'mine.': 'của tôi.', 'cut.': 'cắt.', 'editing.': 'đang biên tập.',
+  'a fair cut.': 'một nhát cắt công bằng.', 'you deleted that cleanly.': 'bạn xoá gọn đấy.', 'check. keep up.': 'chiếu. theo kịp đi.', 'check. annotated.': 'chiếu. có chú thích.', 'revision: check.': 'bản sửa: chiếu.',
+  'bold.': 'táo bạo.', 'check. mildly interesting.': 'chiếu. hơi thú vị.', 'you found that.': 'bạn tìm ra rồi.', 'that was a typo.': 'đó là lỗi đánh máy.', 'a bad draft.': 'một bản nháp tệ.',
+  'i am tired. that was bad.': 'tôi mệt. nước đó dở.', 'that was sloppy. thank you.': 'cẩu thả đấy. cảm ơn.', 'rewrite that move.': 'viết lại nước đó đi.', 'you left a typo. i fixed it.': 'bạn để sót lỗi. tôi sửa rồi.',
+  'precise now.': 'giờ thì chính xác.', 'seconds are cheap. i will not waste them.': 'giây thì rẻ. nhưng tôi không phí.', 'good. a deadline.': 'tốt. một hạn chót.',
+  'this page is finished.': 'trang này xong rồi.', 'do not hurry. it is over.': 'đừng vội. hết rồi.', 'i can see the last panel.': 'tôi thấy khung cuối rồi.',
+  'hm. you are not bad.': 'hm. bạn không tệ.', 'this page needs a rewrite.': 'trang này cần viết lại.', 'ok. now i am awake.': 'ok. giờ tôi tỉnh rồi.',
+  'a draw. my editor would hate it.': 'hoà. biên tập viên của tôi sẽ ghét lắm.', 'draw. no page turn.': 'hoà. không lật được trang.', 'fine. split the page.': 'được. chia đôi trang.',
+  // mirror (system text)
+  'do not turn on. electricity.': 'đừng bật. tốn điện.', 'data updated.': 'đã cập nhật dữ liệu.', 'MIRROR.EXE / data loaded.': 'MIRROR.EXE / đã nạp dữ liệu.', 'result saved.': 'đã lưu kết quả.', 'data loaded.': 'đã nạp dữ liệu.',
+  'MIRROR.EXE / profile read.': 'MIRROR.EXE / đã đọc hồ sơ.', 'MIRROR.EXE / fan spinning.': 'MIRROR.EXE / quạt đang quay.', 'data loaded. updating.': 'đã nạp dữ liệu. đang cập nhật.', 'profile reloaded.': 'đã nạp lại hồ sơ.',
+  'capture logged.': 'đã ghi nhận nước ăn.', 'pattern match: capture.': 'khớp mẫu: ăn quân.', 'trade register updated.': 'sổ đổi quân đã cập nhật.', 'loss logged.': 'đã ghi nhận tổn thất.', 'pattern match: you.': 'khớp mẫu: bạn.', 'copied.': 'đã sao chép.',
+  'check issued.': 'đã phát lệnh chiếu.', 'check. pattern found.': 'chiếu. tìm thấy mẫu.', 'forcing line applied.': 'đã áp dụng đường ép buộc.', 'check received.': 'đã nhận lệnh chiếu.', 'check. response computed.': 'chiếu. đã tính phản ứng.', 'threat logged.': 'đã ghi nhận mối đe doạ.',
+  'error. logged.': 'lỗi. đã ghi nhận.', 'unexpected output.': 'đầu ra ngoài dự kiến.', 'deviation detected.': 'phát hiện sai lệch.', 'your error. logged.': 'lỗi của bạn. đã ghi nhận.', 'deviation exploited.': 'đã khai thác sai lệch.', 'free material detected.': 'phát hiện vật chất miễn phí.',
+  'clock warning.': 'cảnh báo đồng hồ.', 'time low. adapting.': 'thời gian thấp. đang thích nghi.', 'pace matched.': 'đã khớp nhịp độ.', 'advantage logged.': 'đã ghi nhận lợi thế.', 'projected result: win.': 'kết quả dự đoán: thắng.', 'model converging.': 'mô hình đang hội tụ.',
+  'model failing.': 'mô hình đang lỗi.', 'projected result: unclear.': 'kết quả dự đoán: chưa rõ.', 'rebuilding profile.': 'đang dựng lại hồ sơ.', 'draw recorded.': 'đã ghi nhận hoà.', 'result: equal.': 'kết quả: ngang nhau.', 'draw. data kept.': 'hoà. dữ liệu được giữ.',
+  // shared story lines used above by other bots
+  'beat queen first. it eats electricity.': 'thắng queen trước đã. nó ngốn điện lắm.',
+}

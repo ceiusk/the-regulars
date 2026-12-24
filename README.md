@@ -23,6 +23,12 @@ npm run preview       # Xem thử bản build tại local
 
 Xem hướng dẫn chi tiết từng bước tại [DEPLOY.md](./DEPLOY.md).
 
+## Game (nhánh feat/the-regulars-game)
+
+Luồng: Menu → Chọn chế độ (Normal / Rapid / Nightmare) → Chọn đối thủ → ván cờ. Cờ chuẩn (chess.js), engine chạy trong Web Worker, song ngữ Việt/Anh (nút VI/EN ở menu và Settings).
+Nightmare mở khoá sau khi thắng Monk: đối thủ mạnh hơn, 5 trái tim (mỗi inaccuracy/mistake/blunder trừ máu), thoại ác hơn. Normal có đi lại nước.
+Màn chọn đối thủ nằm trong `src/regulars/` (bản chỉnh nhẹ từ `OpponentSelect` gốc: đường dẫn ảnh, tiền tố lưu trữ, CSS gói trong `.regulars-shell`, chữ song ngữ).
+
 ## Cấu trúc chính
 
 - `assets-upload/` — ảnh gốc (`idle_sheet.jpg`, `picked_sheet.jpg`, `picked_gemini_sheet.jpg`, `cafe_panorama.webp`)
