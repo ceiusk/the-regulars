@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  worker: { format: 'es' },
+  build: { target: 'es2020' },
   plugins: [
     react(),
     VitePWA({
@@ -14,7 +16,7 @@ export default defineConfig({
       manifest: {
         name: 'THE REGULARS',
         short_name: 'REGULARS',
-        description: 'Chọn đối thủ cờ vua tại quán cà phê sách the regulars.',
+        description: 'Cờ vua phong cách manga tại quán cà phê sách the regulars. Chess in a manga book cafe.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

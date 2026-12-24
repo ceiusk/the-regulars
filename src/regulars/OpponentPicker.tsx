@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { RegularOpponent } from '../data/regulars';
-import { readIndex, writeIndex } from '../platform/storage';
+import type { RegularOpponent } from './data';
+import { tr } from '../i18n'
+import { readIndex, writeIndex } from './storage';
 
 interface OpponentSelectProps {
   opponents: RegularOpponent[];
   onSitDown: (opponent: RegularOpponent) => void;
 }
 
+const BASE = import.meta.env.BASE_URL
 const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
 const LAST_INDEX_KEY = 'last-opponent-index';
@@ -215,7 +217,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
         <div className="panorama-layer" aria-hidden="true">
           <img
             ref={panoramaImgRef}
-            src="/assets/cafe_panorama.webp"
+            src={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`}
             alt=""
             className={`panorama-image${isDragging ? ' is-dragging' : ''}`}
             draggable={false}
@@ -250,7 +252,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
               }}
             >
               <img
-                src={activeOpponent.idleSrc}
+                src={BASE + activeOpponent.idleSrc}
                 alt={activeOpponent.locked ? 'Đối thủ chưa mở khóa' : activeOpponent.displayName}
                 className="panel-img"
                 style={{ display: showPickedState ? 'none' : 'block' }}
@@ -258,7 +260,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
               />
               {!activeOpponent.locked && (
                 <img
-                  src={activeOpponent.pickedSrc}
+                  src={BASE + activeOpponent.pickedSrc}
                   alt={activeOpponent.displayName}
                   className="panel-img"
                   style={{ display: showPickedState ? 'block' : 'none' }}
@@ -296,7 +298,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
               className="sit-down-button"
               onClick={() => onSitDown(activeOpponent)}
             >
-              Ngồi xuống
+              {tr(['Sit down', 'Ngồi xuống'])}
             </button>
           ) : null}
         </div>

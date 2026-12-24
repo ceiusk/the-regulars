@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useRef } from 'react'
+import type { Cut } from '../game/types'
+import { Silhouette, INK, PAPER } from './Piece'
+import { DialogueBubble } from './DialogueBubble'
+import { DURATION } from '../game/panelDirector'
+
+const RED = '#d92323'
+
+function rng(seed: number) {
+  let s = seed * 9301 + 49297
+  return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 }
+}
+
+export function SpeedLines({ seed, color, cx = 50, cy = 50, count = 44, inner = 14 }: { seed: number; color: string; cx?: number; cy?: number; count?: number; inner?: number }) {
+  const polys = useMemo(() => {
+    const r = rng(seed)
+    return Array.from({ length: count }, (_, i) => {
+      const a = (i / count) * Math.PI * 2 + r() * 0.1
+      const w = 0.02 + r() * 0.05
+      const r1 = inner + r() * 18
+      const r2 = 120
+      const p = (ang: number, rad: number) => `${cx + Math.cos(ang) * rad},${cy + Math.sin(ang) * rad}`
+      return `${p(a - w, r2)} ${p(a + w, r2)} ${p(a, r1)}`
+    })
+  }, [seed, color, cx, cy, count, inner])
+  return (
+    <svg className="speed" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {polys.map((pts, i) => <polygon key={i} points={pts} fill={color} />)}
+    </svg>
+  )
+}
+
+function ClockShatter() {
+  return (
+    <svg className="clock-shatter" viewBox="0 0 100 100" aria-hidden="true">
+      <g className="shard s1"><path d="M50 50L50 6A44 44 0 0 1 90 32Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
+      <g className="shard s2"><path d="M50 50L90 32A44 44 0 0 1 84 78Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
+      <g className="shard s3"><path d="M50 50L84 78A44 44 0 0 1 28 90Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
+      <g className="shard s4"><path d="M50 50L28 90A44 44 0 0 1 8 40Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
+      <g className="shard s5"><path d="M50 50L8 40A44 44 0 0 1 50 6Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
+      <path d="M50 50L50 22M50 50L68 58" stroke={RED} strokeWidth="4" />
+    </svg>
+  )
+}
+
+export type Look = '25' | '3d' | '2d'
+interface Props { cut: Cut; reduced: boolean; onDone: () => void; look?: Look }
+
+// three slanted manga panels, in % of the viewport; the gutters between them are painted paper with ink borders
+const OUTER: number[][] = [[0, 0, 100, 0, 100, 30, 0, 37], [0, 39.5, 100, 32.5, 100, 66, 0, 72], [0, 74.5, 100, 68.5, 100, 100, 0, 100]]
+const shrink = (o: number[]) => {
+  const cx = (o[0] + o[2] + o[4] + o[6]) / 4, cy = (o[1] + o[3] + o[5] + o[7]) / 4
+  return o.map((v, i) => (i % 2 ? cy + (v - cy) * 0.965 : cx + (v - cx) * 0.972))
+}
+const toPath = (o: number[]) => `M${o[0]} ${o[1]}L${o[2]} ${o[3]}L${o[4]} ${o[5]}L${o[6]} ${o[7]}Z`
+const toClip = (o: number[]) => `polygon(${[0, 2, 4, 6].map((i) => `${o[i].toFixed(1)}% ${o[i + 1].toFixed(1)}%`).join(',')})`
+
+function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced: boolean; rot: string; done: () => void }) {
+  const white = cut.mover === 'w'
+  const inner = OUTER.map(shrink)
+  const shards = useMemo(() => { const r = rng(cut.id + 5); return Array.from({ length: 14 }, (_, i) => ({ x: 8 + r() * 84, y: 34 + r() * 50, s: 10 + r() * 22, dx: (r() - 0.5) * 220, dy: (r() - 0.3) * 200, rot: r() * 360, c: i % 4 === 0 ? RED : i % 2 ? INK : PAPER })) }, [cut.id])
+  const atkFill = white ? PAPER : INK, atkFace = white ? INK : PAPER
+  return (
+    <div className={`cut t2 look${look}${reduced ? ' reduced' : ''}`} key={cut.id} onPointerDown={done}>
+      {look === '25' && (
+        <>
+          <div className="pc2 p1" style={{ clipPath: toClip(inner[0]) }}>
+            <SpeedLines seed={cut.id} color={INK} cx={50} cy={64} inner={18} />
+            <div className="big atk"><Silhouette t={cut.attacker} fill={atkFill} stroke={INK} face={atkFace} w={400} /></div>
+          </div>
+          <div className="pc2 p2" style={{ clipPath: toClip(inner[1]) }}>
+            <SpeedLines seed={cut.id + 3} color={PAPER} cx={50} cy={50} inner={10} />
+            <i className="star" />
+            <div className="clash2">
+              <div className="a"><Silhouette t={cut.attacker} fill={atkFill} stroke={INK} face={atkFace} w={300} /></div>
+              {cut.victim && <div className="v"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={300} /></div>}
+              <svg className="slash2" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="6" y1="96" x2="94" y2="4" stroke={INK} strokeWidth="5" /><line x1="6" y1="96" x2="94" y2="4" stroke={RED} strokeWidth="2.4" /></svg>
+            </div>
+          </div>
+          <div className="pc2 p3" style={{ clipPath: toClip(inner[2]) }}>
+            <SpeedLines seed={cut.id + 9} color={INK} cx={50} cy={40} inner={16} />
+            {cut.victim ? (
+              <div className="big vic">
+                <div className="half l"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={400} /></div>
+                <div className="half r"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={400} /></div>
+              </div>
+            ) : <div className="big atk2"><Silhouette t={cut.attacker} fill={atkFill} stroke={INK} face={atkFace} w={400} /></div>}
+          </div>
+        </>
+      )}
+      {look === '3d' && OUTER.map((_, i) => (
+        <div key={'ov' + i} className="pc2 ov" style={{ clipPath: toClip(inner[i]) }}>
+          <SpeedLines seed={cut.id + i * 7} color={i === 1 ? PAPER : INK} cx={50} cy={i === 0 ? 62 : i === 2 ? 40 : 50} inner={i === 1 ? 24 : 30} />
+          <div className={'vig v' + i} />
+        </div>
+      ))}
+      <svg className="cframe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path fillRule="evenodd" d={`M0 0H100V100H0Z${OUTER.map(toPath).join('')}`} fill={PAPER} />
+        {OUTER.map((o, i) => <path key={i} fillRule="evenodd" d={toPath(o) + toPath(inner[i])} fill={INK} />)}
+      </svg>
+      {look === '25' && !reduced && shards.map((h, i) => (
+        <i key={i} className="shd" style={{ left: `${h.x}%`, top: `${h.y}%`, width: h.s, height: h.s, background: h.c, ['--dx' as string]: `${h.dx}px`, ['--dy' as string]: `${h.dy}px`, ['--rr' as string]: `${h.rot}deg` } as React.CSSProperties} />
+      ))}
+      <b className="sfx s2 big2" style={{ transform: `translateX(-50%) rotate(${rot}deg)` }}>{cut.sfx}</b>
+      <div className="sq-tag">{cut.square}</div>
+      {!reduced && <div className="flash" />}
+      {cut.line && <div className="cut-line"><DialogueBubble line={cut.line} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
+    </div>
+  )
+}
+
+export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
+  const three = look === '3d'
+  const done = useRef(onDone)
+  done.current = onDone
+  useEffect(() => {
+    const t = setTimeout(() => done.current(), DURATION[cut.tier])
+    return () => clearTimeout(t)
+  }, [cut.id, cut.tier])
+  const rot = useMemo(() => (rng(cut.id)() * 8 - 4).toFixed(1), [cut.id])
+  const white = cut.mover === 'w'
+  const cls = `cut t${cut.tier}${reduced ? ' reduced' : ''}${three && cut.tier === 2 ? ' three' : ''}`
+  const attackerFill = white ? PAPER : INK
+  const attackerStroke = INK
+  const attackerFace = white ? INK : PAPER
+
+  if (cut.tier === 1) {
+    return (
+      <div className={cls} key={cut.id} onPointerDown={() => done.current()}>
+        <div className="inset">
+          <Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={46} />
+          <svg className="slashline" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="9" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="4" /></svg>
+          {cut.victim && <Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={38} />}
+          <b className="sfx s1" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+        </div>
+      </div>
+    )
+  }
+
+  if (cut.tier === 2 && look !== '2d') return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={() => done.current()} />
+
+  if (cut.tier === 2) {
+    return (
+      <div className={cls} key={cut.id} onPointerDown={() => done.current()}>
+        <div className="band">
+          <SpeedLines seed={cut.id} color={three ? PAPER : INK} />
+          {three && <><i className="edge top" /><i className="edge bot" /></>}
+          {!three && <div className="clash">
+            <div className="atk"><Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={150} /></div>
+            {cut.victim && <div className="vic"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={120} /></div>}
+            <svg className="slashline big" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="5" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="2.2" /></svg>
+          </div>}
+          <b className="sfx s2" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+          <div className="sq-tag">{cut.square}</div>
+          {cut.line && <div className="cut-line"><DialogueBubble line={cut.line} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
+        </div>
+      </div>
+    )
+  }
+
+  // tier 3, mate: the 3D stage shows the king tipping over and bursting inside a slanted window
+  if (three && !cut.flag) {
+    const W = '3% 4%,97% 1%,97% 60%,3% 63%'
+    return (
+      <div className={cls + ' look3d' + (reduced ? '' : ' shake')} key={cut.id} onPointerDown={() => done.current()}>
+        <div className="spread w3">
+          <div className="t3bg" style={{ clipPath: `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${W},3% 4%)` }} />
+          <div className="pc2 ov" style={{ clipPath: `polygon(${W})`, inset: 0 }}>
+            <SpeedLines seed={cut.id} color={RED} cx={50} cy={46} inner={22} />
+            <div className="hitflash" />
+          </div>
+          <svg className="cframe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <polygon points="3,4 97,1 97,60 3,63" fill="none" stroke={PAPER} strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+          {cut.sub && <div className="sub3">{cut.sub}</div>}
+          {cut.title && <div className="title3"><small>CHAPTER</small>{cut.title}</div>}
+          {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
+        </div>
+      </div>
+    )
+  }
+
+  // tier 3
+  return (
+    <div className={cls + (reduced ? '' : ' shake')} key={cut.id} onPointerDown={() => done.current()}>
+      <div className="spread">
+        <SpeedLines seed={cut.id} color="#2b2b2b" count={60} inner={10} />
+        {cut.flag ? (
+          <ClockShatter />
+        ) : (
+          <div className="comp">
+            {(cut.comp ?? []).map((c, i) => (
+              <div key={i} className="cp" style={{ left: `${c.x}%`, top: `${c.y}%`, width: `${c.s}%`, transform: `translate(-50%,-50%) rotate(${c.r}deg)` }}>
+                {c.atk ? (
+                  <Silhouette t={c.t} fill={PAPER} stroke={PAPER} face={INK} w={400} />
+                ) : (
+                  <Silhouette t={c.t} fill={c.t === 'k' ? RED : INK} stroke={c.t === 'k' ? PAPER : PAPER} face={c.t === 'k' ? INK : PAPER} w={400} />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+        {cut.sub && <div className="sub3">{cut.sub}</div>}
+        {cut.title && <div className="title3"><small>CHAPTER</small>{cut.title}</div>}
+        {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
+      </div>
+    </div>
+  )
+}

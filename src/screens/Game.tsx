@@ -1,0 +1,706 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Chess } from 'chess.js'
+import type { Move, Square } from 'chess.js'
+import { Board } from '../components/Board'
+import { Board3D } from '../components/Board3D'
+import { Board25 } from '../components/Board25'
+import { Piece } from '../components/Piece'
+import { EyeCloseup } from '../components/OpponentPortrait'
+import { PanelCut } from '../components/PanelCut'
+import { DialogueBubble } from '../components/DialogueBubble'
+import { BOTS } from '../data/bots'
+import { storyOf } from '../data/story'
+import { NM_LINES, NM_REMARKS } from '../data/nightmare'
+import { tr } from '../i18n'
+import { viLine } from '../data/vi'
+import { BotFace } from '../components/BotFace'
+import type { Mood } from '../components/BotFace'
+import { classify, NM_COST, NM_HEALTH } from '../game/grade'
+const pickOne = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
+import type { BotId } from '../data/story'
+import { openingName } from '../data/openings'
+import type { Trigger } from '../data/dialogue'
+import type { EngineRequest, EngineResponse } from '../engine/engine'
+import { VAL } from '../engine/evaluate'
+import { moveFacts } from '../game/moveFacts'
+import type { MoveFacts } from '../game/moveFacts'
+import { planCut, nextCutId } from '../game/panelDirector'
+import { SpeechDirector } from '../game/speechDirector'
+import { detectMate } from '../game/mates'
+import { chapterTitle, playstyleTitle } from '../game/chapterTitle'
+import * as store from '../game/storage'
+import { sfx, haptic } from '../game/audio'
+import type { Cut, GameStats, Mode, PK, ScoreEntry, Spoken, Result, ColorPref, PieceComp } from '../game/types'
+import type { Settings } from '../game/storage'
+
+interface Props {
+  botId: BotId
+  mode: Mode
+  colorPref: ColorPref
+  settings: Settings
+  onExit: () => void
+  resume?: store.SavedGame | null
+  onResult: (id: string) => void
+}
+
+const RAPID_MS = 600000
+const fmt = (ms: number) => {
+  const t = Math.max(0, ms)
+  if (t < 10000) return `${Math.floor(t / 1000)}.${Math.floor((t % 1000) / 100)}`
+  const s = Math.ceil(t / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+
+function acceptsDraw(bot: BotId, evalBot: number, ply: number, quiet: boolean): boolean {
+  if (ply < 10 && bot !== 'intern') return false
+  switch (bot) {
+    case 'gremlin': return Math.random() < 0.03
+    case 'accountant': return evalBot < -50 || Math.random() < 0.1
+    case 'monk': return quiet && Math.abs(evalBot) < 100
+    case 'intern': return evalBot < -100 || Math.random() < 0.25
+    case 'sumo': return evalBot < -200 || (ply > 60 && Math.random() < 0.2)
+    case 'queen': return evalBot < -150
+    case 'mirror': return evalBot < -40
+  }
+}
+
+interface Ctx {
+  chess: Chess
+  playerColor: 'w' | 'b'
+  botColor: 'w' | 'b'
+  started: boolean
+  over: boolean
+  dead: boolean
+  busy: boolean
+  eval: number // white pov
+  turnStart: number
+  clock: { w: number; b: number }
+  recs: { san: string; swing: number; fen: string; to: string; thinkMs: number; byPlayer: boolean }[]
+  stats: GameStats
+  speech: SpeechDirector
+  endgame: boolean
+  openingShown: string
+  warned: Record<string, boolean>
+  lastTickSec: number
+  drawBlocked: number
+  afterCut: (() => void) | null
+  playerThinks: number[]
+  lastCapturePly: number
+  turningIdx: number
+  hp: number
+  mirror: store.MirrorData
+  workerId: number
+  pending: Map<number, (r: EngineResponse) => void>
+}
+
+export function Game({ botId, mode, colorPref, settings, onExit, onResult, resume }: Props) {
+  const bot = BOTS[botId]
+  const story = storyOf(botId)
+  const reduced = settings.intensity === 'reduced'
+  const [, force] = useReducer((n: number) => n + 1, 0)
+  const [mood, setMood] = useState<{ k: Mood; n: number }>({ k: 'calm', n: 0 })
+  const [lostHeart, setLostHeart] = useState(0)
+  const workerRef = useRef<Worker | null>(null)
+  const flags = useMemo(() => store.getFlags(), [])
+  const firstEncounter = !flags[botId].met
+  const g = useRef<Ctx | null>(null)
+  if (!g.current) {
+    const pc = colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : colorPref
+    const mirror = store.getMirror()
+    g.current = {
+      chess: new Chess(), playerColor: pc, botColor: pc === 'w' ? 'b' : 'w', started: false, over: false, dead: false, busy: false,
+      eval: 0, turnStart: performance.now(), clock: { w: RAPID_MS, b: RAPID_MS }, recs: [],
+      stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
+      speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
+      drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, pending: new Map(),
+    }
+  }
+  if (resume && !g.current.started && g.current.chess.history().length === 0 && resume.botId === botId) {
+    const c = g.current
+    try {
+      c.chess.loadPgn(resume.pgn); c.playerColor = resume.pc; c.botColor = resume.pc === 'w' ? 'b' : 'w'
+      c.clock = resume.clock; c.recs = resume.recs as Ctx['recs']; c.stats = resume.stats as Ctx['stats']; c.turningIdx = resume.turningIdx
+      c.endgame = resume.endgame; c.lastCapturePly = resume.lastCapturePly; c.playerThinks = resume.playerThinks; c.hp = (resume as { hp?: number }).hp ?? NM_HEALTH; c.started = true; c.turnStart = performance.now()
+    } catch { store.clearGame() }
+  }
+  const G = g.current
+
+  // ----- render state
+  const [cuts, setCuts] = useState<Cut[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [targets, setTargets] = useState<{ sq: string; capture: boolean }[]>([])
+  const [last, setLast] = useState<{ from: string; to: string; key: number } | null>(null)
+  const [slash, setSlash] = useState<{ sq: string; key: number } | null>(null)
+  const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; piece?: Spoken & { sq?: string }; k: number }>({ k: 0 })
+  const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
+  const [panel, setPanel] = useState<null | 'moves' | 'resign'>(null)
+  const [intro, setIntro] = useState(!G.started)
+  const [now, setNow] = useState(0)
+  const [fail3d, setFail3d] = useState(false)
+  const use25 = settings.boardStyle === '25'
+  const use3d = settings.boardStyle === '3d' && !fail3d
+  const projRef = useRef<((sq: string) => { x: number; y: number } | null) | null>(null)
+  const bubbleTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+
+  const showSpoken = useCallback((s: Spoken, sq?: string) => {
+    const slot = s.voice === 'player' ? 'player' : s.voice === 'piece' ? 'piece' : 'opp'
+    setBubbles((b) => ({ ...b, k: b.k + 1, [slot]: slot === 'piece' ? { ...s, sq } : s }))
+    clearTimeout(bubbleTimers.current[slot])
+    bubbleTimers.current[slot] = setTimeout(() => setBubbles((b) => ({ ...b, [slot]: undefined })), 3200)
+  }, [])
+
+  // ----- engine
+  const engine = useCallback((req: EngineRequest extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never): Promise<EngineResponse> => {
+    return new Promise((resolve) => {
+      const id = G.workerId++
+      G.pending.set(id, resolve)
+      workerRef.current?.postMessage({ ...req, id })
+    })
+  }, [G])
+
+  useEffect(() => {
+    const w = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module' })
+    w.onmessage = (e: MessageEvent<EngineResponse>) => { const r = G.pending.get(e.data.id); if (r) { G.pending.delete(e.data.id); r(e.data) } }
+    workerRef.current = w
+    G.dead = false
+    return () => { G.dead = true; w.terminate(); Object.values(bubbleTimers.current).forEach(clearTimeout) }
+  }, [G])
+
+  // ----- cuts
+  const pushCut = useCallback((c: Cut) => setCuts((q) => [...q, c]), [])
+  const popCut = useCallback(() => {
+    setCuts((q) => {
+      const rest = q.slice(1)
+      if (!rest.length && G.afterCut) { const f = G.afterCut; G.afterCut = null; setTimeout(f, 0) }
+      return rest
+    })
+  }, [G])
+
+  // ----- helpers
+  const sansNow = () => G.chess.history()
+  const capturedBy = (color: 'w' | 'b') => {
+    const out: PK[] = []
+    for (const m of G.chess.history({ verbose: true })) if (m.captured && m.color === color) out.push(m.captured as PK)
+    return out.sort((a, b) => VAL[b] - VAL[a])
+  }
+
+  const remaining = (side: 'w' | 'b') => {
+    if (mode !== 'rapid') return null
+    if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
+    return G.clock[side] - (performance.now() - G.turnStart)
+  }
+
+  // ----- finishing
+  const finish = useCallback(async (result: Result, reason: string, mate?: { name: string; comp: PieceComp[]; piece: PK; corner: boolean; last: Move }) => {
+    if (G.over) return
+    G.over = true
+    store.clearGame()
+    const chess = G.chess
+    const plies = chess.history().length
+    const sans = chess.history()
+    const st = G.stats
+    st.timeLeftMs = mode === 'rapid' ? Math.max(0, G.clock[G.playerColor] - (G.chess.turn() === G.playerColor ? performance.now() - G.turnStart : 0)) : null
+    if (reason === 'flag') {
+      // flagged side shows zero
+      const loser = result === 'loss' ? G.playerColor : G.botColor
+      G.clock[loser] = 0
+      if (loser === G.playerColor) st.timeLeftMs = 0
+    }
+    const opening = openingName(sans)
+    const input = { result, reason, botId, mateName: mate?.name, matingPiece: mate?.piece, mateInCorner: mate?.corner, stats: st, plies, mode }
+    const title = chapterTitle(input)
+    const playstyle = playstyleTitle(input, opening)
+    const chapterNo = store.nextChapter()
+    // turning point and opening snapshot
+    const tIdx = G.turningIdx >= 0 ? G.turningIdx : Math.max(0, G.recs.length - 1)
+    const oIdx = Math.min(G.recs.length - 1, 7)
+    const avgLoss = st.evalLossMoves ? st.evalLoss / st.evalLossMoves : 0
+    const accuracy = Math.round(100 * Math.exp(-avgLoss / 220))
+    let sfxWord = 'DON'
+    if (reason === 'flag') sfxWord = 'SHAA'
+    else if (reason === 'checkmate') sfxWord = 'DON'
+    else if (result === 'draw') sfxWord = 'SHAA'
+    else if (reason === 'resign') sfxWord = 'BAKI'
+    const comp = mate?.comp
+    const entryId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
+    const entry: ScoreEntry = {
+      id: entryId, chapterNo, botId, result, reason, title, playstyle, date: Date.now(), color: G.playerColor, mode,
+      moves: sans, finalFen: chess.fen(), openingFen: G.recs[oIdx]?.fen ?? chess.fen(), turningFen: G.recs[tIdx]?.fen ?? chess.fen(),
+      turningSq: G.recs[tIdx]?.to ?? 'e4', openingName: opening, mateName: mate?.name, sfx: sfxWord,
+      stats: { captures: st.captures, sacrifices: st.sacrifices, longestThinkMs: st.longestThinkMs, accuracy, plies },
+      comp, flag: reason === 'flag', matingPiece: mate?.piece,
+    }
+    // stamps and flags
+    const fl = store.getFlags()
+    fl[botId].met = true
+    const stamps = store.getStamps()
+    if (result === 'win') {
+      fl[botId].beaten = true
+      const pieces = chess.board().flat().filter(Boolean) as { type: string }[]
+      const queensOff = !pieces.some((p) => p.type === 'q')
+      const earned =
+        (botId === 'intern' && reason === 'checkmate') ||
+        (botId === 'gremlin' && mode === 'rapid' && (st.timeLeftMs ?? 1e9) < 30000) ||
+        (botId === 'accountant' && mode === 'rapid' && (st.timeLeftMs ?? 0) > 120000) ||
+        (botId === 'monk' && queensOff && pieces.length <= 12) ||
+        (botId === 'sumo' && !st.lostQueen) ||
+        (botId === 'queen' && reason === 'checkmate') ||
+        botId === 'mirror'
+      if (earned && !stamps[botId]) { stamps[botId] = true; entry.newStamp = true; store.saveStamps(stamps) }
+      if (botId === 'mirror' && !store.getMirrorEndingSeen()) {
+        entry.mirrorEnding = true
+        store.setMirrorEndingSeen()
+        store.setInternNoteOverride('same time tomorrow.')
+      }
+    }
+    store.saveFlags(fl)
+    // mirror learns from every game
+    const mm = G.mirror
+    mm.games++
+    const line = sans.slice(0, 12)
+    const bucket = mm.openings[G.playerColor]
+    bucket.push(line)
+    if (bucket.length > 24) bucket.shift()
+    mm.captures += st.playerCaptures
+    mm.moves += st.playerMoves
+    mm.sacs += st.playerSacs
+    for (const [k, v] of Object.entries(st.pieceMoves)) mm.pieceMoves[k] = (mm.pieceMoves[k] ?? 0) + v
+    if (st.queenTradePly !== null) mm.queenTradeGames++
+    mm.thinkTotalMs += G.playerThinks.reduce((a, b) => a + b, 0)
+    mm.thinkCount += G.playerThinks.length
+    store.saveMirror(mm)
+    store.addEntry(entry)
+    force()
+
+    if (reason === 'checkmate' || reason === 'flag') {
+      const line = G.speech.consider({
+        ply: plies, tier: 3, byPlayer: result === 'win', force: 1,
+        triggers: reason === 'flag' ? ['flag'] : [result === 'win' ? 'mateWin' : 'mateLoss'],
+        mateByPiece: mate?.piece, botTrouble: result === 'win',
+      })
+      if (reason === 'flag') sfx.shatter(); else { sfx.mateDon(); haptic([60, 40, 120]) }
+      G.afterCut = () => onResult(entryId)
+      pushCut({
+        id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
+        attacker: mate?.piece ?? 'k', title, sub: mate ? mate.name : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+      })
+    } else {
+      const trig: Trigger = result === 'draw' ? 'draw' : 'resign'
+      const l = G.speech.consider({ ply: plies, tier: 3, byPlayer: false, force: 1, triggers: [trig] })
+      if (l) showSpoken(l)
+      setTimeout(() => !G.dead && onResult(entryId), 1100)
+    }
+  }, [G, botId, mode, onResult, pushCut, showSpoken])
+
+  // ----- processing a played move (either side)
+  const processMove = useCallback(async (m: Move, byPlayer: boolean, thinkMs: number) => {
+    const chess = G.chess
+    const evalBefore = G.eval
+    // clock
+    const nowTs = performance.now()
+    if (mode === 'rapid') G.clock[m.color] -= nowTs - G.turnStart
+    G.turnStart = nowTs
+    const ply = chess.history().length
+    setSelected(null); setTargets([])
+    setLast({ from: m.from, to: m.to, key: ply })
+    if (m.captured) { setSlash({ sq: m.to, key: ply }); sfx.slash(); haptic(18) } else sfx.thock()
+    force()
+    const res = await engine({ type: 'eval', fen: chess.fen() })
+    if (G.dead) return
+    const evalAfter = res.score
+    G.eval = evalAfter
+    const facts: MoveFacts = moveFacts(chess, m, evalBefore, evalAfter, G.endgame)
+    // how good was it? one shared search for best vs played; only the player's moves are graded
+    let grade: ReturnType<typeof classify> = null
+    if (byPlayer && !chess.isGameOver()) {
+      const mv = chess.undo()!
+      const fenB = chess.fen()
+      chess.move(mv.san)
+      const r = await engine({ type: 'grade', fen: fenB, move: { from: m.from, to: m.to, promotion: m.promotion }, timeMs: mode === 'nightmare' ? 800 : 350 })
+      if (G.dead) return
+      grade = classify({ loss: r.loss, played: r.played, ply, sacrifice: facts.sacrifice, delta: facts.delta })
+    }
+    if (grade === 'brilliant' || grade === 'great') setMood((o) => ({ k: 'shock', n: o.n + 1 }))
+    else if (grade === 'inaccuracy' || grade === 'mistake' || grade === 'blunder') setMood((o) => ({ k: 'gloat', n: o.n + 1 }))
+    else if (!byPlayer && facts.blunder) setMood((o) => ({ k: 'shock', n: o.n + 1 }))
+    else if (!byPlayer && m.captured) setMood((o) => ({ k: 'gloat', n: o.n + 1 }))
+    const st = G.stats
+    G.recs.push({ san: m.san, swing: facts.swing, fen: chess.fen(), to: m.to, thinkMs, byPlayer })
+    if (!G.over) store.saveGame({ botId, mode, pc: G.playerColor, pgn: chess.pgn(), clock: { ...G.clock }, recs: G.recs, stats: G.stats, turningIdx: G.turningIdx, endgame: G.endgame, lastCapturePly: G.lastCapturePly, playerThinks: G.playerThinks, hp: G.hp, mirror: null })
+    if (facts.swing > 200 && (G.turningIdx < 0 || facts.swing > G.recs[G.turningIdx].swing)) G.turningIdx = G.recs.length - 1
+    if (byPlayer) {
+      st.playerMoves++
+      st.totalThinkMs += thinkMs
+      st.longestThinkMs = Math.max(st.longestThinkMs, thinkMs)
+      G.playerThinks.push(thinkMs)
+      if (m.piece === 'p') st.pawnMoves++
+      st.pieceMoves[m.piece] = (st.pieceMoves[m.piece] ?? 0) + 1
+      if (m.captured) { st.captures++; st.playerCaptures++ }
+      if (facts.sacrifice) { st.sacrifices++; st.playerSacs++ }
+      st.evalLoss += Math.max(0, -facts.delta); st.evalLossMoves++
+      if (facts.sacrifice && m.piece === 'q') st.queenSacByPlayer = true
+    } else if (m.captured === 'q') st.lostQueen = true
+    if (m.captured && byPlayer === false && m.captured === 'q') st.lostQueen = true
+    if (facts.queenTrade && st.queenTradePly === null) st.queenTradePly = ply
+    if (facts.endgameNow) { G.endgame = true; st.endgamePly = ply }
+    if (m.captured) G.lastCapturePly = ply
+    if (facts.check) { sfx.checkDrum(); haptic([30, 40, 30]) }
+
+    // nightmare: hearts. each slip costs health, an opponent remark follows, no health left loses the game
+    if (grade === 'inaccuracy' || grade === 'mistake' || grade === 'blunder') {
+      if (mode === 'nightmare') {
+        G.hp = Math.max(0, G.hp - NM_COST[grade])
+        setLostHeart((n) => n + 1); setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
+        const pool = NM_REMARKS[botId][grade]
+        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+        if (G.hp <= 0) { sfx.checkDrum(); haptic([60, 40, 60]); await finish('loss', 'out of hearts'); return }
+      } else if (grade === 'blunder' && Math.random() < 0.35) {
+        const pool = NM_REMARKS[botId].blunder
+        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+      }
+    } else if (grade === 'great' && byPlayer && Math.random() < (mode === 'nightmare' ? 0.5 : 0.25)) {
+      const pool = NM_REMARKS[botId].great
+      showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+    }
+
+    // game end?
+    const over = chess.isGameOver()
+    if (over) {
+      if (chess.isCheckmate()) {
+        const info = detectMate(chess, m, ply)
+        const kingSq = chess.board().flat().find((p) => p && p.type === 'k' && p.color !== m.color)!.square
+        const corner = (kingSq[0] === 'a' || kingSq[0] === 'h') && (kingSq[1] === '1' || kingSq[1] === '8')
+        await finish(byPlayer ? 'win' : 'loss', 'checkmate', { ...info, piece: m.piece as PK, corner, last: m })
+      } else {
+        const why = chess.isStalemate() ? 'stalemate' : chess.isInsufficientMaterial() ? 'insufficient material' : chess.isThreefoldRepetition() ? 'repetition' : 'fifty-move rule'
+        await finish('draw', why)
+      }
+      return
+    }
+
+    // speech
+    const t: Trigger[] = []
+    if (facts.blunder) t.push(byPlayer ? 'playerBlunder' : 'botBlunder')
+    if (facts.sacrifice && byPlayer) t.push('sacrifice')
+    if (facts.queenTrade) t.push('queenTrade')
+    if (facts.promotion) t.push('promotion')
+    if (facts.enPassant) t.push('enPassant')
+    if (facts.castle) t.push('castling')
+    if (facts.check) t.push(byPlayer ? 'checkByPlayer' : 'checkByBot')
+    if (facts.capture) t.push(byPlayer ? 'captureByPlayer' : 'captureByBot')
+    if (facts.endgameNow) t.push('endgame')
+    const sans = chess.history()
+    const op = ply <= 10 ? openingName(sans) : 'unnamed opening'
+    let gate: number | undefined
+    let openingName2: string | undefined
+    if (op !== 'unnamed opening' && op !== G.openingShown) {
+      G.openingShown = op
+      if (!t.length) { t.push('opening'); openingName2 = op; gate = 0.5 }
+    }
+    const tierGuess = facts.mate ? 3 : planCut(facts, m)?.tier ?? 0
+    const line = G.speech.consider({
+      ply, tier: tierGuess as 0 | 1 | 2 | 3, facts, byPlayer, triggers: t, force: gate, toSquare: m.to, openingName: openingName2, from: m.from, thinkMs,
+      evalForPlayer: G.eval * (G.playerColor === 'w' ? 1 : -1),
+    })
+    const cut = planCut(facts, m, line ?? undefined)
+    if (line) showSpoken(line, m.to)
+    if (cut) { pushCut(cut) }
+  }, [G, engine, finish, mode, pushCut, showSpoken])
+
+  // ----- bot turn
+  const botTurn = useCallback(async () => {
+    if (G.over || G.dead) return
+    const chess = G.chess
+    const myMs = mode === 'rapid' ? G.clock[G.botColor] : null
+    const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
+    const ply = chess.history().length
+    const avg = G.playerThinks.length >= 3 ? G.playerThinks.reduce((a, b) => a + b, 0) / G.playerThinks.length : store.mirrorAvgThink(G.mirror)
+    const rapid = mode === 'rapid'
+    let [lo, hi] = bot.delay
+    let d = rnd(lo, hi) * (rapid ? 2.8 : 1)
+    switch (botId) {
+      case 'sumo': d = (ply % 4 === 0 ? rnd(2000, 2800) : 450) * (rapid ? 1.8 : 1); if (rapid && (myMs ?? 1e9) < 120000) d *= 0.6; break
+      case 'queen': if (evalBot > 150) d *= 0.4; if (rapid && (myMs ?? 1e9) < 60000) d = 700; break
+      case 'mirror': d = Math.max(500, Math.min(6000, avg * rnd(0.85, 1.15))); break
+      case 'intern': if (rapid && (myMs ?? 1e9) < 60000) d *= 0.3; break
+      case 'gremlin': break
+      case 'accountant': d = rapid ? Math.max(900, Math.min(9000, (myMs ?? 600000) / 32)) : 1200; break
+      case 'monk': break
+    }
+    d = Math.max(250, d)
+    const panic = rapid && (myMs ?? 1e9) < 60000
+    const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
+    const [res] = await Promise.all([engine(req), sleep(d)])
+    if (G.over || G.dead || !res.move) return
+    const thinkMs = performance.now() - G.turnStart
+    const m = chess.move({ from: res.move.from, to: res.move.to, promotion: res.move.promotion })
+    await processMove(m, false, thinkMs)
+  }, [G, bot, botId, engine, mode, processMove])
+
+  const afterPlayerMove = useCallback(async (m: Move, thinkMs: number) => {
+    await processMove(m, true, thinkMs)
+    G.busy = false
+    force()
+    if (!G.over && !G.dead) await botTurn()
+  }, [G, botTurn, processMove])
+
+  const playerMove = useCallback((from: string, to: string, promotion?: string) => {
+    if (G.busy || G.over) return
+    G.busy = true
+    const thinkMs = performance.now() - G.turnStart
+    let m: Move
+    try { m = G.chess.move({ from, to, promotion }) } catch { G.busy = false; return }
+    void afterPlayerMove(m, thinkMs)
+  }, [G, afterPlayerMove])
+
+  const onSquare = (sq: string) => {
+    if (!G.started || G.over || G.busy || G.chess.turn() !== G.playerColor || promo) return
+    const tgt = targets.find((t) => t.sq === sq)
+    if (selected && tgt) {
+      const piece = G.chess.get(selected as Square)
+      const rank = sq[1]
+      if (piece?.type === 'p' && (rank === '8' || rank === '1')) { setPromo({ from: selected, to: sq }); return }
+      playerMove(selected, sq)
+      return
+    }
+    const p = G.chess.get(sq as Square)
+    if (p && p.color === G.playerColor) {
+      const ms = G.chess.moves({ square: sq as Square, verbose: true })
+      setSelected(sq)
+      setTargets(ms.map((m) => ({ sq: m.to, capture: !!m.captured })))
+    } else { setSelected(null); setTargets([]) }
+  }
+
+  // ----- takeback: normal mode only. takes back the opponent's reply and the player's own move
+  const takeback = () => {
+    const ch = G.chess
+    if (mode !== 'normal' || !G.started || G.over || G.busy || ch.turn() !== G.playerColor) return
+    if (ch.history().length < (G.playerColor === 'w' ? 2 : 3)) return
+    ch.undo(); ch.undo()
+    G.recs.splice(-2)
+    if (G.turningIdx >= G.recs.length) G.turningIdx = -1
+    setSelected(null); setTargets([]); setLast(null)
+    sfx.thock(); force()
+    void engine({ type: 'eval', fen: ch.fen() }).then((r) => { G.eval = r.score })
+    store.saveGame({ botId, mode, pc: G.playerColor, pgn: ch.pgn(), clock: { ...G.clock }, recs: G.recs, stats: G.stats, turningIdx: G.turningIdx, endgame: G.endgame, lastCapturePly: G.lastCapturePly, playerThinks: G.playerThinks, hp: G.hp, mirror: null })
+  }
+
+  // ----- start after the opening panel
+  const begin = () => {
+    if (G.started) return
+    const f = store.getFlags(); f[botId].met = true; store.saveFlags(f)
+    G.started = true
+    G.turnStart = performance.now()
+    setIntro(false)
+    const l = G.speech.consider({ ply: 0, tier: 0, byPlayer: true, force: 0.85, triggers: ['start'] })
+    if (l) showSpoken(l)
+    if (G.chess.turn() === G.botColor) { G.busy = true; void botTurn().then(() => { G.busy = false; force() }) }
+  }
+
+  // resumed after a reload: if the bot is on move, let it play
+  useEffect(() => {
+    if (resume && G.started && !G.over && G.chess.turn() === G.botColor) { G.busy = true; void botTurn().then(() => { G.busy = false; force() }) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ----- clock ticking
+  useEffect(() => {
+    const iv = setInterval(() => {
+      if (!G.started || G.over) return
+      setNow(Date.now())
+      if (mode !== 'rapid') return
+      const side = G.chess.turn()
+      const rem = G.clock[side] - (performance.now() - G.turnStart)
+      const mine = side === G.playerColor
+      const sec = Math.ceil(rem / 1000)
+      if (mine && rem <= 10000 && sec !== G.lastTickSec) { G.lastTickSec = sec; sfx.tick() }
+      else if (mine && rem <= 60000 && rem > 10000 && sec !== G.lastTickSec && sec % 2 === 0) { G.lastTickSec = sec; sfx.heartbeat() }
+      for (const [thr, trig] of [[60000, 'time60'], [10000, 'time10']] as const) {
+        const key = `${side}${thr}`
+        if (rem <= thr && !G.warned[key]) {
+          G.warned[key] = true
+          const l = G.speech.consider({ ply: G.chess.history().length + (mine ? 0 : 0.5), tier: 3, force: 1, byPlayer: mine, triggers: [trig], botTrouble: !mine })
+          if (l) showSpoken(l)
+        }
+      }
+      if (rem <= 0) {
+        G.clock[side] = 0
+        // flag: draw if the other side cannot possibly mate
+        const other = side === 'w' ? 'b' : 'w'
+        const others = G.chess.board().flat().filter((p) => p && p.color === other && p.type !== 'k')
+        const hopeless = others.length === 0 || (others.length === 1 && (others[0]!.type === 'n' || others[0]!.type === 'b'))
+        if (hopeless) void finish('draw', 'flag: insufficient material')
+        else void finish(side === G.playerColor ? 'loss' : 'win', 'flag')
+      }
+    }, 100)
+    return () => clearInterval(iv)
+  }, [G, mode, finish, showSpoken])
+
+  // ----- controls
+  const offerDraw = () => {
+    if (!G.started || G.over || G.busy) return
+    const ply = G.chess.history().length
+    if (ply < G.drawBlocked) { showSpoken(G.speech.declineLine()); return }
+    const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
+    const quiet = ply - G.lastCapturePly > 8
+    if (acceptsDraw(botId, evalBot, ply, quiet)) void finish('draw', 'agreement')
+    else { G.drawBlocked = ply + 10; showSpoken(G.speech.declineLine()); force() }
+  }
+  const resign = () => { setPanel(null); void finish('loss', 'resign') }
+
+  // ----- derived render data
+  const chess = G.chess
+  const board = chess.board()
+  const flipped = G.playerColor === 'b'
+  const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
+  const topCut = cuts[0]
+  const zoomSq = topCut && topCut.tier === 2 && !reduced ? topCut.square : null
+  const mateColor = topCut && topCut.tier === 3 && !topCut.flag && !reduced ? (topCut.mover === 'w' ? 'b' : 'w') : null
+  const botSide = G.botColor
+  const plySans = chess.history()
+  const oppRem = remaining(botSide)
+  const myRem = remaining(G.playerColor)
+  const capByMe = capturedBy(G.playerColor)
+  const capByBot = capturedBy(botSide)
+  void now
+
+  const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
+  const moveRows: [string, string | undefined][] = []
+  for (let i = 0; i < plySans.length; i += 2) moveRows.push([plySans[i], plySans[i + 1]])
+
+  const pieceBubble = bubbles.piece
+  let pbStyle: React.CSSProperties | undefined
+  let pbSide: 'left' | 'right' = 'left'
+  if (pieceBubble?.sq) {
+    const f = 'abcdefgh'.indexOf(pieceBubble.sq[0]), r = Number(pieceBubble.sq[1]) - 1
+    const col = flipped ? 7 - f : f
+    let row = flipped ? r : 7 - r
+    if (row >= 2 && row <= 5) row = row <= 3 ? 1 : 6
+    const x = Math.max(24, Math.min(76, (col + 0.5) * 12.5))
+    pbStyle = { left: `${x}%`, top: `${(row + 0.5) * 12.5}%` }
+    const pr = use3d || use25 ? projRef.current?.(pieceBubble.sq) : null
+    if (pr) {
+      let y = pr.y
+      if (y > 24 && y < 76) y = y < 50 ? 16 : 84
+      pbStyle = { left: `${Math.max(24, Math.min(76, pr.x))}%`, top: `${y}%` }
+    }
+    pbSide = col < 4 ? 'left' : 'right'
+  }
+
+  return (
+    <div className="game-root">
+      <aside className="side left">
+        <h4>{tr(['MOVE LIST', 'NƯỚC ĐI'])}</h4>
+        <div className="ml">{moveRows.map(([a, b], i) => <div key={i}><i>{i + 1}.</i> {a} {b ?? ''}</div>)}</div>
+      </aside>
+      {!fail3d && (
+        <div className={'cutstage' + (mode === 'nightmare' ? ' night' : '') + (topCut && (topCut.tier === 2 || mateColor) ? ' on' : '')} aria-hidden="true">
+          <Board3D stage board={board} flipped={flipped} selected={null} targets={[]} last={last} checkSq={null} hit={slash} zoomSq={zoomSq} mate={mateColor} reduced={reduced}
+            onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
+        </div>
+      )}
+      <main className={'col game' + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+        <section className={'panel opp' + clockCls(oppRem)}>
+          <div className="eyebox"><BotFace id={botId} mood={mood.k} nonce={mood.n} /></div>
+          <div className="who">
+            <b className="nm">{story.name.toUpperCase()}</b>
+            <span className="mono">{story.rating} · {story.chapter}</span>
+            <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}</div>
+          </div>
+          {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
+        </section>
+        <div className="lane top">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" />}</div>
+        <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
+          {use25 ? (
+            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
+              projRef={projRef} onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
+          ) : use3d ? (
+            <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} hit={slash} zoomSq={fail3d ? zoomSq : null}
+              reduced={reduced} projRef={projRef} onSquare={onSquare} onFail={() => setFail3d(true)} disabled={intro || !!topCut && topCut.tier > 1} />
+          ) : (
+            <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={fail3d ? zoomSq : null}
+              onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
+          )}
+          {pieceBubble && pbStyle && !(topCut && topCut.tier >= 2) && <DialogueBubble key={bubbles.k + 'p'} line={pieceBubble} side={pbSide} className="onboard" style={pbStyle} />}
+          {promo && (
+            <div className="promo panelbox">
+              <b>{tr(['PROMOTE', 'PHONG CẤP'])}</b>
+              <div>
+                {(['q', 'r', 'b', 'n'] as const).map((t) => (
+                  <button key={t} onClick={() => { const p = promo; setPromo(null); playerMove(p.from, p.to, t) }}><Piece t={t} white={G.playerColor === 'w'} /></button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="lane bottom">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" />}</div>
+        <section className={'panel me' + clockCls(myRem)}>
+          <div className="who">
+            <b className="nm">{tr(['YOU', 'BẠN'])}</b>
+            <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])} · {G.playerColor === 'w' ? tr(['WHITE', 'TRẮNG']) : tr(['BLACK', 'ĐEN'])}</span>
+            <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}</div>
+          </div>
+          {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
+          {mode === 'nightmare' && (
+            <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
+              {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
+                const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
+                return (
+                  <svg key={i} viewBox="0 0 24 24" className={v === 0 && lostHeart ? 'lost' : ''}>
+                    <defs><clipPath id={'hc' + i}><rect x="0" y="0" width={v === 2 ? 24 : v === 1 ? 12 : 0} height="24" /></clipPath></defs>
+                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#f4f1ea" stroke="#111" strokeWidth="2" />
+                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#d92323" stroke="#111" strokeWidth="2" clipPath={`url(#hc${i})`} />
+                  </svg>
+                )
+              })}
+            </div>
+          )}
+        </section>
+        <nav className={'controls' + (mode === 'normal' ? ' five' : '')}>
+          <button onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
+          {mode === 'normal' && <button onClick={takeback} disabled={G.busy || G.chess.turn() !== G.playerColor || G.chess.history().length < (G.playerColor === 'w' ? 2 : 3)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
+          <button onClick={offerDraw}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
+          <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
+          <button onClick={() => { const s = store.getSettings(); s.sound = !s.sound; store.saveSettings(s); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
+        </nav>
+
+        {panel === 'moves' && (
+          <div className="overlay" onClick={() => setPanel(null)}>
+            <div className="panelbox sheet" onClick={(e) => e.stopPropagation()}>
+              <b>{tr(['MOVE LIST', 'NƯỚC ĐI'])}</b>
+              <div className="ml">{moveRows.length ? moveRows.map(([a, b], i) => <div key={i}><i>{i + 1}.</i> {a} {b ?? ''}</div>) : <em>{tr(['no moves yet', 'chưa có nước đi'])}</em>}</div>
+              <button onClick={() => setPanel(null)}>{tr(['CLOSE', 'ĐÓNG'])}</button>
+            </div>
+          </div>
+        )}
+        {panel === 'resign' && (
+          <div className="overlay">
+            <div className="panelbox sheet small">
+              <b>RESIGN THIS CHAPTER?</b>
+              <div className="row"><button onClick={resign} className="danger">{tr(['RESIGN', 'ĐẦU HÀNG'])}</button><button onClick={() => setPanel(null)}>{tr(['KEEP PLAYING', 'ĐÁNH TIẾP'])}</button></div>
+            </div>
+          </div>
+        )}
+        {intro && (
+          <div className="overlay intro" onClick={begin}>
+            <div className="band introband">
+              <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
+              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!)) : viLine(firstEncounter ? story.introLine : story.rematchLine) }} side="right" /></div>
+              <small className="tap">{story.chapter} · {story.subtitle} — {tr(['tap to start', 'chạm để bắt đầu'])}</small>
+            </div>
+          </div>
+        )}
+        {topCut && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
+      </main>
+      <aside className="side right">
+        <h4>SCOREBOOK</h4>
+        {store.getScorebook().slice(-4).reverse().map((e) => (
+          <div key={e.id} className="mini-entry"><b>CH.{e.chapterNo}</b> {storyOf(e.botId).name} <em>{e.result}</em><br /><span>{e.title}</span></div>
+        ))}
+        <button className="ghost" onClick={onExit}>CH.0</button>
+      </aside>
+    </div>
+  )
+}

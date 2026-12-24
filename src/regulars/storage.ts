@@ -1,4 +1,4 @@
-const PREFIX = 'the-regulars:';
+const PREFIX = 'panelmate.regulars.';
 
 function safeGetStorage(): Storage | null {
   try {
