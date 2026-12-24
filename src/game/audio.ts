@@ -1,3 +1,4 @@
+import { createAudioContext, vibrate } from '../platform/audio'
 // All sound is synthesized with WebAudio. No audio files.
 let ctx: AudioContext | null = null
 let soundOn = true
@@ -7,7 +8,8 @@ export const configureFeedback = (sound: boolean, haptics: boolean) => { soundOn
 function ac(): AudioContext | null {
   if (!soundOn) return null
   try {
-    ctx ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
+    ctx ??= createAudioContext()
+    if (!ctx) return null
     if (ctx.state === 'suspended') void ctx.resume()
     return ctx
   } catch { return null }
@@ -55,5 +57,5 @@ export const sfx = {
 
 export function haptic(pattern: number | number[]) {
   if (!hapticsOn) return
-  try { navigator.vibrate?.(pattern) } catch { /* unsupported */ }
+  vibrate(pattern)
 }

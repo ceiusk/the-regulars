@@ -1,3 +1,4 @@
+import { shareFile } from '../platform/share'
 import { createElement } from 'react'
 import type { ScoreEntry } from './types'
 import { storyOf } from '../data/story'
@@ -176,14 +177,5 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
 
 export async function shareOrDownload(e: ScoreEntry): Promise<{ how: 'shared' | 'downloaded'; url: string }> {
   const blob = await renderExport(e)
-  const file = new File([blob], `the-regulars-ch${e.chapterNo}.png`, { type: 'image/png' })
-  const url = URL.createObjectURL(blob)
-  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean }
-  if (nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title: `THE REGULARS CH.${e.chapterNo}` }); return { how: 'shared', url } } catch (err) { if ((err as Error).name === 'AbortError') return { how: 'shared', url } }
-  }
-  const a = document.createElement('a')
-  a.href = url; a.download = file.name
-  document.body.appendChild(a); a.click(); a.remove()
-  return { how: 'downloaded', url }
+  return shareFile(blob, `the-regulars-ch${e.chapterNo}.png`, `THE REGULARS CH.${e.chapterNo}`)
 }

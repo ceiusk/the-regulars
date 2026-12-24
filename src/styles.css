@@ -437,7 +437,7 @@ body.reduced .b25zoom { transition: none; }
 @keyframes hitf { 0% { opacity: 0 } 12% { opacity: 1 } 100% { opacity: 0 } }
 .cut.t3 .spread.w3 .t3bg { background: radial-gradient(ellipse at 50% 80%, #2a0707 0, #000 70%); }
 
-.board-wrap.b25w:has(svg.b25.vb) { background: #c9a36b; }
+.board-wrap.b25w:has(svg.b25.vb) { background: #b98b52; overflow: hidden; }
 .board-wrap.b25w:has(svg.b25.vn) { background: #2a1d14; }
 .board-wrap.b25w:has(svg.b25.vb)::before { display: none; }
 

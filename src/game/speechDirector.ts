@@ -1,5 +1,6 @@
 import { NM_LINES } from '../data/nightmare'
 import { viLine } from '../data/vi'
+import { getLang } from '../i18n'
 import { BOT_LINES, BOT_DECLINE, PLAYER_LINES, PIECE_LINES, DUO_LINES, QUEEN_DUO } from '../data/dialogue'
 import type { BotCat, Trigger, PieceTrig } from '../data/dialogue'
 import { CTX_LINES, BITS, REPLIES_TO_PLAYER, REPLIES_TO_BOT, RIVALS } from '../data/banter'
@@ -31,7 +32,9 @@ export interface SpeechEvent {
 }
 
 export interface BotMemory { lastResult?: 'win' | 'loss' | 'draw'; losses: number }
-const NAME: Record<PK, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+const NAME_EN: Record<PK, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+const NAME_VI: Record<PK, string> = { p: 'tốt', n: 'mã', b: 'tượng', r: 'xe', q: 'hậu', k: 'vua' }
+const NAME = new Proxy(NAME_EN, { get: (t, k: PK) => (getLang() === 'vi' ? NAME_VI[k] : t[k]) })
 
 const BOT_MAP: Partial<Record<Trigger, BotCat>> = {
   captureByPlayer: 'captured', captureByBot: 'capture', checkByPlayer: 'receiveCheck', checkByBot: 'giveCheck',
@@ -75,7 +78,7 @@ export class SpeechDirector {
   private ctx(c: Ctx, ev: SpeechEvent, vars: Record<string, string | number> = {}): Spoken | null {
     const pool = CTX_LINES[this.botId][c]
     if (!pool?.length) return null
-    let text = this.fresh(pool)!
+    let text = viLine(this.fresh(pool)!)
     for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v))
     this.cd[c] = ev.ply
     return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text }
@@ -114,7 +117,7 @@ export class SpeechDirector {
     }
     if (ev.ply >= 6 && ev.ply - this.lastBit >= 14 && r < 0.4) {
       const stages = BITS[this.botId]
-      const pool = stages[Math.min(this.bitCount, stages.length - 1)].map((l) => l.split('{n}').join(String(Math.max(1, this.memory.losses + 1)))).filter((l) => !this.used.has(l))
+      const pool = stages[Math.min(this.bitCount, stages.length - 1)].map((l) => viLine(l).split('{n}').join(String(Math.max(1, this.memory.losses + 1)))).filter((l) => !this.used.has(l))
       this.bitCount++; this.lastBit = ev.ply
       if (pool.length) return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: pick(pool) }
     }

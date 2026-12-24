@@ -1,3 +1,4 @@
+import { getItem, setItem, removeItem, keysWithPrefix } from '../platform/storage'
 import type { BotId } from '../data/story'
 import type { ScoreEntry, ColorPref, Mode } from './types'
 import type { MirrorStyle } from '../engine/engine'
@@ -7,15 +8,15 @@ const key = (k: string) => `${NS}.${k}`
 
 function read<T>(k: string, def: T): T {
   try {
-    const raw = localStorage.getItem(key(k))
+    const raw = getItem(key(k))
     return raw ? ({ ...(typeof def === 'object' && !Array.isArray(def) ? def : {}), ...JSON.parse(raw) } as T) : def
   } catch { return def }
 }
 function readRaw<T>(k: string, def: T): T {
-  try { const raw = localStorage.getItem(key(k)); return raw ? (JSON.parse(raw) as T) : def } catch { return def }
+  try { const raw = getItem(key(k)); return raw ? (JSON.parse(raw) as T) : def } catch { return def }
 }
 function write(k: string, v: unknown) {
-  try { localStorage.setItem(key(k), JSON.stringify(v)) } catch { /* storage full or blocked */ }
+  setItem(key(k), JSON.stringify(v))
 }
 
 export type BoardStyle = '25' | '3d' | '2d'
@@ -86,11 +87,11 @@ export function mirrorStyle(m: MirrorData): MirrorStyle {
 export const mirrorAvgThink = (m: MirrorData): number => (m.thinkCount ? m.thinkTotalMs / m.thinkCount : 2200)
 
 export function resetAll() {
-  Object.keys(localStorage).filter((k) => k.startsWith(NS + '.')).forEach((k) => localStorage.removeItem(k))
+  keysWithPrefix(NS + '.').forEach(removeItem)
 }
 
 /** In-progress game, written after every move so a reload or a page kill resumes it. */
 export interface SavedGame { botId: string; mode: string; pc: 'w' | 'b'; pgn: string; clock: { w: number; b: number }; recs: unknown[]; stats: unknown; turningIdx: number; endgame: boolean; lastCapturePly: number; playerThinks: number[]; hp?: number; mirror: unknown }
 export const getGame = (): SavedGame | null => read<SavedGame | null>('game', null)
 export const saveGame = (g: SavedGame) => write('game', g)
-export const clearGame = () => { try { localStorage.removeItem(key('game')) } catch { /* ignore */ } }
+export const clearGame = () => removeItem(key('game'))
