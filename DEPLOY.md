@@ -1,6 +1,6 @@
 # Deploy lên Cloudflare (Workers Builds)
 
-Repo đã cấu hình sẵn `wrangler.toml` (chạy `npm run build` rồi đẩy thư mục `dist` lên dạng Workers static assets, SPA fallback), `public/_redirects` và `public/_headers`.
+Repo đã cấu hình sẵn `wrangler.toml` (chạy `npm run build` rồi đẩy thư mục `dist` lên dạng Workers static assets, SPA fallback), `public/_headers`.
 
 Dự án hiện kết nối Git theo kiểu Workers Builds: Cloudflare chỉ chạy `npm clean-install` rồi `npx wrangler deploy`. Bước build nằm trong `wrangler.toml` (`[build] command`), nên không cần đặt Build command trên dashboard. Nếu dùng Pages thay vì Workers, làm theo các bước dưới và bỏ `[build]`/`[assets]` trong `wrangler.toml` bằng `pages_build_output_dir = "dist"`.
 
@@ -24,5 +24,5 @@ Dự án hiện kết nối Git theo kiểu Workers Builds: Cloudflare chỉ ch�
 
 - `sw.js` và `manifest.webmanifest` trả header `Cache-Control: no-cache` (cấu hình trong `public/_headers`).
 - Asset dưới `/assets/*` trả header `Cache-Control: public, max-age=604800` (cache 7 ngày).
-- Mọi đường dẫn SPA fallback về `/index.html` (`public/_redirects`).
+- Mọi đường dẫn SPA fallback về `/index.html` (`not_found_handling` trong `wrangler.toml`; nếu dùng Pages thì thêm lại `public/_redirects` với dòng `/* /index.html 200`).
 - Mở trên mobile (Safari iOS / Chrome Android) và chọn **Add to Home Screen** để kiểm tra chế độ `standalone` dọc và hoạt động offline.
