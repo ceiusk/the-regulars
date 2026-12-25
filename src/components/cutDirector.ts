@@ -336,7 +336,7 @@ export class CutDirector {
     const dd = Math.min(2.4, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -1.0)
     const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     if (atk) {
-      const ty = atk.type, pos = A.clone(), far = T.clone().addScaledVector(dir, -(ty === 'r' || ty === 'b' ? this.pathLen() : 2.7))
+      const ty = atk.type, pos = A.clone(), far = T.clone().addScaledVector(dir, -(ty === 'r' || ty === 'b' ? this.pathLen() : ty === 'p' ? 1.8 : ty === 'k' ? 3.2 : 2.7))
       let th = 0, sx = 1, sy = 1, y = 0, tr = 0 // tr: how much of a speed trail to draw
       const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
       if (t < tl.tF) { // wind-up, away from the target
@@ -352,6 +352,15 @@ export class CutDirector {
           pos.lerpVectors(far, T, Math.pow(u, 1.8)); this.rookF = Math.pow(u, 1.8); th = 0.42 * (1 - sm(0, 0.25, u)) - 0.14 * u; sy = 1 + 0.12 * u; sx = 1 - 0.05 * u; tr = sm(0.4, 0.7, u)
         } else if (ty === 'b') { // a held crouch, then the diagonal dash straight through
           const d = sm(0.5, 1, u); this.rookF = d; pos.lerpVectors(far, T, d); th = 0.42 * (1 - sm(0.3, 0.6, u)) + 0.04 * Math.sin(u * 30) - 0.3 * d; sy = 0.9 + 0.3 * d; sx = 1 - 0.1 * d; tr = sm(0.55, 0.8, u)
+        } else if (ty === 'p') { // a small quick rising uppercut
+          pos.lerpVectors(far, T, sm(0.35, 1, u)); y = 0.5 * Math.sin(Math.PI * sm(0.45, 1, u)); th = 0.3 * (1 - sm(0, 0.4, u)) - 0.8 * sm(0.6, 1, u); sy = 1 + 0.3 * sm(0.7, 1, u); sx = 1 - 0.1 * sm(0.7, 1, u)
+        } else if (ty === 'q') { // a flurry: hits from three sides in quick afterimages, then the finisher on the square
+          const strikes = [-1, 1, 0.4].map((a) => T.clone().addScaledVector(dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a * 0.9), -0.95)), ks = [far, ...strikes, T], ts = [0, 0.14, 0.4, 0.64, 0.88]
+          let i = 0; while (i < 3 && u > ts[i + 1]) i++
+          pos.lerpVectors(ks[i], ks[i + 1], sm(ts[i], ts[i] + 0.1, u) * (i === 0 ? 1 : 1) + (i > 0 ? 0 : 0)); if (i > 0) pos.copy(ks[i]).lerp(ks[i + 1], sm(ts[i + 1] - 0.1, ts[i + 1], u))
+          th = 0.3 * Math.sin(u * 40) - 0.3 * sm(0.8, 1, u); tr = u > 0.1 ? 1 : 0
+        } else if (ty === 'k') { // slow, long wind-up, one heavy blow
+          pos.lerpVectors(far, T, Math.pow(u, 4)); th = 0.5 * (1 - sm(0, 0.75, u)) - 0.6 * sm(0.85, 1, u); sy = 1 + 0.2 * sm(0.85, 1, u); sx = 1 - 0.08 * sm(0.85, 1, u)
         } else { pos.lerpVectors(far, T, Math.pow(u, 1.8)); th = 0.42 * (1 - sm(0, 0.3, u)) - 0.3 * u; tr = sm(0.5, 0.8, u) }
       } else {
         pos.copy(T); this.rookF = 1
@@ -478,7 +487,7 @@ export class CutDirector {
     if (this.hit && !this.broke) { this.broke = true; this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
     const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
-    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
+    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.atk?.type === 'k' ? 5 : 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
     this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkLine.set(wantInv ? '#000000' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
     if (!this.hit && this.crackAt < 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
     this.poseBig(t, now)
@@ -565,10 +574,10 @@ export class CutDirector {
     if (this.wordKey !== word) {
       this.wordKey = word
       const c = this.wordTex!.image as HTMLCanvasElement
-      paintLettering(c, word, this.atk?.type as WordStyle, Math.floor(this.impactAt) % 97)
+      paintLettering(c, word, ({ n: 'n', r: 'r', k: 'r', b: 'b', q: 'b' } as Record<string, WordStyle>)[this.atk?.type ?? ''], Math.floor(this.impactAt) % 97)
       this.wordTex!.needsUpdate = true
     }
-    const wt = this.atk?.type, P = wt === 'r' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: 0.8, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
+    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: 0.8, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
@@ -576,7 +585,10 @@ export class CutDirector {
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
     const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.5
-    const tx = P.tx, ty = P.ty + (P.ty2 - P.ty) * ease((age - 100) / 300) // stamped big across the hit, then it rides up out of the way of the debris
+    const hp = (this.atk ? this.atk.mesh.position : this.T).clone().setY(((this.atk && HEIGHT[this.atk.type]) || 1.2) * 1.08).project(cam)
+    const halfN = 0.6 * (Hh / visH) * 2 // the lettering's visual half height in screen units
+    const room = 1 - halfN - 0.03
+    const tx = P.tx, ty = Math.min(room, Math.max(hp.y + 0.1 + halfN, 0)) + 0.03 * ease((age - 100) / 300) // the word floats above the winner's head with a gap // stamped big across the hit, then it rides up out of the way of the debris
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
@@ -686,10 +698,10 @@ export class CutDirector {
     })()
     const hatchMat = new THREE.MeshBasicMaterial({ map: hatch, side: THREE.DoubleSide }); this.crackMats.push(hatchMat)
     const camSide = this.perp
-    const branch = (start: THREE.Vector3, ang: number, L: number, w0: number, jit: number, depth: number, flat = false, ud: Record<string, unknown> = {}): THREE.Mesh => {
+    const branch = (start: THREE.Vector3, ang: number, L: number, w0: number, jit: number, depth: number, flat: boolean | 'both' = false, ud: Record<string, unknown> = {}): THREE.Mesh => {
       const pts = [start.clone()]; let a = ang
       for (let d = 0.16; d < L; d += 0.16) { a += (Math.random() - 0.5) * jit; pts.push(pts[pts.length - 1].clone().addScaledVector(V(a), 0.16 * R(0.8, 1.3))) }
-      const ws = pts.map((_, i) => flat ? w0 * R(0.8, 1.15) : w0 * (1 - i / (pts.length - 1)) + 0.012)
+      const ws = pts.map((_, i) => flat === 'both' ? w0 * Math.pow(Math.sin((Math.PI * (i + 0.5)) / pts.length), 0.7) * R(0.9, 1.1) + 0.008 : flat ? w0 * R(0.8, 1.15) : w0 * (1 - i / (pts.length - 1)) + 0.012)
       const nrm = pts.map((_, i) => { const tg = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]); return new THREE.Vector3(-tg.z, 0, tg.x).normalize() })
       const strip = (o1: (w: number) => number, o2: (w: number) => number, mat: THREE.Material, order: number, uv = false) => {
         const pos: number[] = [], idx: number[] = [], uvs: number[] = []; let len = 0
@@ -704,7 +716,8 @@ export class CutDirector {
         const m = new THREE.Mesh(g, mat); m.renderOrder = order; m.frustumCulled = false; m.userData = { ...ud, n: idx.length }; add(m); return m
       }
       let m: THREE.Mesh
-      if (flat) { // a torn path: a jagged white lip, the black gap, and the near wall of the gap hatched
+      if (flat === 'both') m = strip((w) => -w, (w) => w, ink, 6) // a thin black slash, tapered at both ends
+      else if (flat) { // a torn path: a jagged white lip, the black gap, and the near wall of the gap hatched
         const sg = nrm[Math.floor(nrm.length / 2)].dot(camSide) > 0 ? -1 : 1 // the wall that faces the camera is on the far side
         strip((w) => -w - 0.045, (w) => w + 0.045, paper, 5)
         m = strip((w) => -w, (w) => w, ink, 6)
@@ -726,7 +739,7 @@ export class CutDirector {
       add(g); return g
     }
     const hole = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
-    if (ty === 'n') { // a crater with radial cracks
+    if (ty === 'n' || ty === 'k') { // a crater with radial cracks
       hole(0.45)
       for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
       for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
@@ -741,7 +754,8 @@ export class CutDirector {
       }
     } else if (ty === 'b') { // one long clean diagonal slash along the dash, the two sides of the floor slightly offset
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
-      branch(far, da, L + 1.2, 0.1, 0.02, 1, true, { at: 0, trench: true }) // one clean slash: a thin black gap, a thin lip, one hatched wall where the other side is higher
+      branch(far, da, L + 1.2, 0.11, 0.02, 1, 'both', { at: 0, trench: true }) // one clean slash, tapered at both ends
+      branch(far.clone().addScaledVector(this.perp, 0.17).addScaledVector(this.dir, 0.5), da, L * 0.8, 0.05, 0.02, 1, 'both', { at: 0, trench: true }) // the other half of the floor sits slightly off the line
     } else { // smaller damage
       for (let i = 0; i < 5; i++) branch(O, (i / 5) * 6.283 + R(-0.3, 0.3), R(0.4, 0.9), 0.05, 0.7, 1)
       for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(1.3, 1.7)), 0.45)

@@ -30,7 +30,7 @@ const GLYPH: Record<string, () => Poly[]> = {
   G: () => [...arc(0.52, 0.5, 0.4, 0.46, 25, 320, 0.3, 0.14), wedge(0.55, 0.58, 0.16, 0.96, 0.58, 0.16), wedge(0.93, 0.58, 0.2, 0.93, 0.88, 0.2)],
   H: () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.86, 0, 0.24, 0.86, 1, 0.3), wedge(0.14, 0.52, 0.15, 0.86, 0.5, 0.15)],
   N: () => [wedge(0.14, 1, 0.26, 0.14, 0, 0.26), wedge(0.14, 0, 0.3, 0.86, 1, 0.16), wedge(0.86, 1, 0.26, 0.86, 0, 0.26)],
-  R: () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), ...arc(0.44, 0.27, 0.4, 0.27, -90, 90, 0.2, 0.16), wedge(0.4, 0.54, 0.2, 0.9, 1, 0.1)],
+  R: () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.46, 0.02, 0.2), wedge(0.12, 0.54, 0.16, 0.46, 0.54, 0.16), ...arc(0.44, 0.27, 0.4, 0.27, -90, 90, 0.2, 0.16), wedge(0.4, 0.54, 0.2, 0.9, 1, 0.1)],
   S: () => [...arc(0.5, 0.27, 0.38, 0.27, -30, -270, 0.14, 0.26, 6), ...arc(0.5, 0.73, 0.38, 0.27, -90, 150, 0.26, 0.14, 6)],
   M: () => [wedge(0.1, 1, 0.26, 0.1, 0, 0.26), wedge(0.1, 0, 0.3, 0.5, 0.66, 0.1), wedge(0.5, 0.66, 0.1, 0.9, 0, 0.3), wedge(0.9, 0, 0.26, 0.9, 1, 0.26)],
   W: () => [wedge(0.04, 0, 0.3, 0.28, 1, 0.12), wedge(0.28, 1, 0.14, 0.5, 0.28, 0.12), wedge(0.5, 0.28, 0.12, 0.72, 1, 0.14), wedge(0.72, 1, 0.12, 0.96, 0, 0.3)],
@@ -40,11 +40,17 @@ const GLYPH: Record<string, () => Poly[]> = {
   E: () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.14, 0.08, 0.16, 0.9, 0.05, 0.12), wedge(0.14, 0.5, 0.14, 0.72, 0.5, 0.1), wedge(0.14, 0.92, 0.16, 0.92, 0.95, 0.12)],
   '!': () => [wedge(0.5, 0, 0.42, 0.5, 0.68, 0.14), dot(0.5, 0.9, 0.13)],
 }
+GLYPH.P = () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.46, 0.02, 0.2), wedge(0.12, 0.54, 0.16, 0.46, 0.54, 0.16), ...arc(0.44, 0.27, 0.4, 0.27, -90, 90, 0.2, 0.16)]
+GLYPH.B = () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.44, 0.02, 0.2), wedge(0.12, 0.5, 0.16, 0.5, 0.5, 0.16), wedge(0.12, 0.98, 0.2, 0.46, 0.98, 0.2), ...arc(0.44, 0.25, 0.38, 0.25, -90, 90, 0.2, 0.16), ...arc(0.48, 0.75, 0.4, 0.25, -90, 90, 0.22, 0.18)]
+GLYPH.D = () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.42, 0.02, 0.2), wedge(0.12, 0.98, 0.2, 0.42, 0.98, 0.2), ...arc(0.42, 0.5, 0.44, 0.48, -90, 90, 0.26, 0.22)]
+GLYPH.V = () => [wedge(0.04, 0, 0.3, 0.5, 1, 0.12), wedge(0.96, 0, 0.3, 0.5, 1, 0.12)]
 // Vietnamese marks are drawn in the same hand: A + circumflex + grave, E + dot below
 GLYPH['Ầ'] = () => [...GLYPH.A(), wedge(0.2, -0.1, 0.14, 0.5, -0.38, 0.14), wedge(0.5, -0.38, 0.14, 0.8, -0.1, 0.14), wedge(0.3, -0.62, 0.15, 0.55, -0.45, 0.05)]
+GLYPH['Ố'] = () => [...GLYPH.O(), wedge(0.2, -0.1, 0.14, 0.5, -0.38, 0.14), wedge(0.5, -0.38, 0.14, 0.8, -0.1, 0.14), wedge(0.62, -0.5, 0.05, 0.88, -0.66, 0.16)]
+GLYPH['È'] = () => [...GLYPH.E(), wedge(0.2, -0.52, 0.16, 0.58, -0.18, 0.05)]
 GLYPH['Ẹ'] = () => [...GLYPH.E(), dot(0.5, 1.2, 0.12)]
 
-const WIDTH: Record<string, number> = { A: 0.9, C: 0.82, O: 0.82, G: 0.9, H: 0.88, N: 0.9, R: 0.88, S: 0.78, M: 1, W: 1.02, L: 0.75, X: 0.9, T: 0.9, E: 0.78, '!': 0.45, Ầ: 0.9, Ẹ: 0.78 }
+const WIDTH: Record<string, number> = { A: 0.9, C: 0.82, O: 0.82, G: 0.9, H: 0.88, N: 0.9, R: 0.88, S: 0.78, M: 1, W: 1.02, L: 0.75, X: 0.9, T: 0.9, E: 0.78, '!': 0.45, Ầ: 0.9, Ẹ: 0.78, P: 0.85, B: 0.88, D: 0.9, V: 0.95, Ố: 0.82, È: 0.78 }
 
 export type WordStyle = 'n' | 'r' | 'b' | undefined
 
@@ -57,7 +63,7 @@ export function paintLettering(c: HTMLCanvasElement, word: string, style: WordSt
   const ch = [...word.normalize('NFC').toUpperCase()].filter((x) => GLYPH[x])
   const n = ch.length
   const big = (i: number) => (i === 0 || i === n - 1 ? 1.28 : 0.84 + R(0, 0.12)) // first and last much bigger
-  const H = 0.44 * c.height
+  const H = 0.42 * c.height
   let x = 0
   const items = ch.map((k, i) => {
     const sc = big(i), w = WIDTH[k] * sc * 0.9, rec = { k, sc, x: x + w / 2 }
@@ -65,9 +71,9 @@ export function paintLettering(c: HTMLCanvasElement, word: string, style: WordSt
     return rec
   })
   const total = x + 0.1
-  const fit = Math.min(1, (c.width * 0.92) / (total * H))
+  const fit = Math.min(1, (c.width * 0.8) / (total * H))
   const bend = style === 'b' ? 0.5 : style === 'r' ? 0.1 : 0.3 // how much the line of the word bends along the blow
-  g.save(); g.translate(c.width / 2, c.height * 0.7); g.scale(fit, fit)
+  g.save(); g.translate(c.width / 2, c.height * 0.76); g.scale(fit, fit)
   const jit = items.map(() => ({ b: R(-0.07, 0.07), r: R(-1, 1) }))
   const draw = (dx: number, dy: number, mode: 'shadow' | 'main') => {
     items.forEach((it, i) => {
