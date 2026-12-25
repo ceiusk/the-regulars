@@ -25,7 +25,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 600, hit: 920, total: 2050, at: [0, 70, 140] }
+  if (isBig(spec)) return { tF: 600, hit: 920, total: 1800, at: [0, 70, 140] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -131,6 +131,7 @@ export class CutDirector {
   private chunkInk = new THREE.Color('#111111')
   private chunkPaper = new THREE.Color('#ffffff')
   private chunkCrown = new THREE.Color('#ea4f86')
+  private chunkLine = new THREE.Color('#111111')
   private wordTex: THREE.CanvasTexture | null = null
   private wordKey = ''
   private roll = 0
@@ -442,15 +443,15 @@ export class CutDirector {
   private bigFinCam(t: number, now: number, aspect: number) {
     const { T, dir, perp, tl } = this
     const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
-    const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 350) / 350)
+    const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 150) / 300)
     // the page looks down at the board from a three-quarter height; it creeps in on the blow, shakes on the break, then backs off
-    const M = T.clone().addScaledVector(dir, -0.5) // the pair stays dead centre
-    const k = 1.42 - 0.08 * push + 0.8 * out
+    const M = T.clone().addScaledVector(dir, -0.5).lerp(this.atk ? this.atk.mesh.position : T, out) // the pair, then the winner alone dead centre
+    const k = 1.42 - 0.08 * push - 0.4 * out
     const pos = M.clone().addScaledVector(perp, 4.0 * k).addScaledVector(dir, -1.9 * k); pos.y = 3.2 * k
     const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
     if (this.hit) pos.addScaledVector(dir, 0.9 * Math.exp(-post / 160)) // the camera is knocked the way the blow went
-    this.focus(pos, M.clone().setY(0.6), 46, aspect, shake)
-    this.roll = 0.2 * (1 - 0.5 * out) + (this.hit && post < 500 ? (Math.random() - 0.5) * this.sc.shake * 0.05 : 0)
+    this.focus(pos, M.clone().setY(0.6 - 0.45 * out), 46, aspect, shake)
+    this.roll = 0.2 * (1 - 0.7 * out) + (this.hit && post < 500 ? (Math.random() - 0.5) * this.sc.shake * 0.05 : 0)
   }
 
   private renderBig(now: number, w: number, h: number) {
@@ -464,11 +465,12 @@ export class CutDirector {
     if (held) t = tl.hit
     else if (this.hit) t = now - this.t0
     if (this.hit && !this.broke) { this.broke = true; this.breakVictim(); this.spawnFlat(true); this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
-    const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 150, wantInv = held && !white // impact frames alternate: inverted, white, inverted
+    const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
     if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
-    this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
+    this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkLine.set(wantInv ? '#000000' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
     this.poseBig(t, now)
+    if (this.hit && !held && this.atk && now - this.impactAt - HOLD > 250) this.clearAround(this.atk.mesh.position)
     this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
     r.setClearColor(PAPER, 1); r.clear()
@@ -547,13 +549,16 @@ export class CutDirector {
       this.wordSpr.renderOrder = 50
     }
     if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
+    const vi = '400 40px "Be Vietnam Pro"'
+    if (!document.fonts.check(vi, word)) document.fonts.load(vi, word).then(() => { this.wordKey = '' }) // Bebas has no Vietnamese stacked marks: the fallback font must be ready before the word is drawn
     if (this.wordKey !== word) {
       this.wordKey = word
       const c = this.wordTex!.image as HTMLCanvasElement, g = c.getContext('2d')!
       g.clearRect(0, 0, c.width, c.height)
       const fam = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'Impact, sans-serif'
-      let size = 300; g.font = `${size}px ${fam}`
-      const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam}` }
+      const fam2 = `${fam}, "Be Vietnam Pro"`
+      let size = 300; g.font = `${size}px ${fam2}`
+      const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam2}` }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
       g.save(); g.translate(512, 205); g.transform(1, 0, -0.2, 1, 0, 0) // slanted like a stamp, straight on the picture with no box behind it
       g.lineWidth = size * 0.24; g.strokeStyle = '#111'; g.strokeText(word, size * 0.03, size * 0.04)
@@ -562,10 +567,10 @@ export class CutDirector {
       g.restore()
       this.wordTex!.needsUpdate = true
     }
-    const wt = this.atk?.type, P = wt === 'r' ? { tx: 0.12, ty: -0.05, ty2: 0.25, rot: -0.09, sc: 1.2, delay: 0 } : wt === 'b' ? { tx: -0.15, ty: 0.5, ty2: 0.5, rot: -0.42, sc: 0.62, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 1.08, delay: 0 }
+    const wt = this.atk?.type, P = wt === 'r' ? { tx: 0, ty: -0.05, ty2: 0.25, rot: -0.09, sc: 0.95, delay: 0 } : wt === 'b' ? { tx: -0.15, ty: 0.5, ty2: 0.5, rot: -0.42, sc: 0.62, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.95, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
-    const pop = age < 100 ? 1.35 - 0.35 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
+    const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
     const fade = 1 - ease((age - 650) / 250)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
@@ -614,7 +619,7 @@ export class CutDirector {
         if ((mt as THREE.ShaderMaterial).uniforms?.uCl) {
           const cm = (mt as THREE.ShaderMaterial).clone()
           cm.uniforms.uCl = { value: pl.map((v) => v.clone()) }
-          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper }; cm.uniforms.uCr = { value: this.chunkCrown }
+          cm.uniforms.uInk = { value: cm.uniforms.uBlack ? this.chunkInk : this.chunkLine }; cm.uniforms.uPaper = { value: this.chunkPaper }; cm.uniforms.uCr = { value: this.chunkCrown }
           if (cm.uniforms.uBlack) cm.side = THREE.DoubleSide
           mats.push(cm); m.material = cm
         } else m.visible = false // detail lines and the shadow stay with the board
@@ -697,23 +702,23 @@ export class CutDirector {
     const hole = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
     if (ty === 'n') { // a crater with radial cracks
       hole(0.45)
-      for (let i = 0; i < 9; i++) branch(O, (i / 9) * 6.283 + R(-0.25, 0.25), R(1.1, 2.3), 0.09, 0.7, 0)
-      for (let i = 0; i < 6; i++) slab(O.clone().addScaledVector(V((i / 6) * 6.283 + R(-0.3, 0.3)), R(0.75, 1.3)), 0.6)
+      for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
+      for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.5, 2.1)), 0.85)
     } else if (ty === 'r') { // a trench along the rook's path, shallow cracks off it
-      branch(O.clone().addScaledVector(this.dir, -0.3), da, 3.4, 0.22, 0.12, 1)
-      for (let i = 0; i < 6; i++) branch(O.clone().addScaledVector(this.dir, R(0.4, 3)), da + (i % 2 ? 1 : -1) * R(0.9, 1.3), R(0.5, 1.1), 0.07, 0.6, 1)
-      for (let i = 0; i < 5; i++) slab(O.clone().addScaledVector(this.dir, R(0.6, 3)).addScaledVector(this.perp, (i % 2 ? 1 : -1) * R(0.5, 0.8)), 0.5)
+      const dTo = Math.min(3.4, this.A.distanceTo(this.T)); branch(O.clone().addScaledVector(this.dir, -dTo), da, dTo + 0.6, 0.24, 0.1, 1) // the whole path of the charge
+      for (let i = 0; i < 5; i++) branch(O.clone().addScaledVector(this.dir, -R(1.3, dTo)), da + (i % 2 ? 1 : -1) * R(0.9, 1.3), R(0.8, 1.5), 0.1, 0.6, 1)
+      for (let i = 0; i < 3; i++) slab(O.clone().addScaledVector(this.dir, -R(1.5, Math.max(1.6, dTo))).addScaledVector(this.perp, (i % 2 ? 1 : -1) * R(0.8, 1.1)), 0.75)
     } else if (ty === 'b') { // one long clean split along the dash
-      branch(O.clone().addScaledVector(this.dir, -3), da, 6.2, 0.06, 0.04, 1)
-      for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(this.dir, R(-1.5, 1.5)).addScaledVector(this.perp, (i % 2 ? 1 : -1) * 0.5), 0.45)
+      branch(O.clone().addScaledVector(this.dir, -3), da, 6.2, 0.1, 0.04, 1)
+      for (let i = 0; i < 3; i++) slab(O.clone().addScaledVector(this.dir, (i % 2 ? 1 : -1) * R(1.5, 2.6)).addScaledVector(this.perp, (i % 2 ? 1 : -1) * 0.6), 0.7)
     } else { // smaller damage
       for (let i = 0; i < 5; i++) branch(O, (i / 5) * 6.283 + R(-0.3, 0.3), R(0.4, 0.9), 0.05, 0.7, 1)
-      for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(0.5, 0.8)), 0.4)
+      for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(1.3, 1.7)), 0.5)
     }
     const geos = this.flatGeo, fm = this.flatMat
     if (geos && fm) for (let i = 0; i < 12; i++) { // stones jump off the cracks
       const m = new THREE.Mesh(geos[2], fm[1]), z = R(0.05, 0.12); m.scale.set(z, z, 1); m.renderOrder = 20
-      m.position.copy(O).addScaledVector(V(R(0, 6.28)), R(0.2, 1)).setY(0.1); sc.scene.add(m)
+      m.position.copy(O).addScaledVector(V(R(0, 6.28)), R(1.2, 2.2)).setY(0.1); sc.scene.add(m)
       this.flat.push({ m, v: new THREE.Vector3(R(-1.5, 1.5), R(2, 4.5), R(-1.5, 1.5)), w: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-9, 9)), rest: false })
     }
   }
@@ -755,6 +760,12 @@ export class CutDirector {
       if (ang > 1e-5) c.p.rotateOnWorldAxis(c.w.clone().normalize(), ang)
       if (c.p.position.y < 0.24) { c.p.position.y = 0.24; c.v.y *= -0.28; c.v.x *= 0.62; c.v.z *= 0.62; c.w.multiplyScalar(0.55) }
     }
+  }
+  /** the winner is the last image: nothing lies within about a knight-width of it */
+  private clearAround(c: THREE.Vector3) {
+    const cp = this.cam.position
+    for (const f of this.flat) if (!f.solid && (Math.hypot(f.m.position.x - c.x, f.m.position.z - c.z) < 1.15 || f.m.position.distanceTo(cp) < 3)) f.m.visible = false // and nothing flies at the lens
+    for (const k of this.chunks) if (Math.hypot(k.p.position.x - c.x, k.p.position.z - c.z) < 1.6 || k.p.position.distanceTo(cp) < 3) k.p.visible = false
   }
   private dropChunks() {
     for (const c of this.chunks) { this.sc.root.remove(c.p); c.mats.forEach((m) => m.dispose()) }

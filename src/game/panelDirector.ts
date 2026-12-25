@@ -32,6 +32,9 @@ export function sfxWord(f: MoveFacts): string {
   return tr(['CRACK!', 'RẮC!'])
 }
 
+/** a big capture gets a word of its own per attacker */
+const bigWord = (p: string) => (p === 'n' ? tr(['CRASH!', 'CHOANG!']) : p === 'r' ? tr(['SLAM!', 'RẦM!']) : p === 'b' ? tr(['SLASH!', 'XOẸT!']) : null)
+
 export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {
   const tier = tierOf(f)
   if (tier === 0 || tier === 3) return null
@@ -39,7 +42,7 @@ export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {
   const kind = f.promotion ? 'promo' : f.capture ? 'capture' : f.check ? 'check' : 'solo'
   const panels = f.capture && (f.captured === 'q' || f.swing >= 400) ? 3 : f.capture ? 2 : 1
   return {
-    id: nextCutId(), tier, sfx: sfxWord(f), square: m.to, mover: m.color,
+    id: nextCutId(), tier, sfx: panels === 3 ? bigWord(f.piece) ?? sfxWord(f) : sfxWord(f), square: m.to, mover: m.color,
     attacker: f.piece, victim: f.captured as PK | undefined, line, kind, panels, from: m.from,
   }
 }
