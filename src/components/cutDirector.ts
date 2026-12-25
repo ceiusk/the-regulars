@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { invertInk } from './scene3d'
+import { invertInk, setPaper } from './scene3d'
 import type { Scene3D, Item } from './scene3d'
 
 // Big-moment cuts, staged like a manga page in real 3D: slanted panels slide in one by one (attacker close-up, victim close-up,
@@ -57,9 +57,9 @@ const FIN_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; unifor
 float h1(float n){ return fract(sin(n*91.3458+uSeed*7.13)*43758.5453); }
 void main(){
   vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
-  float n = 96.0; float id = floor(a*n); float cell = fract(a*n);
-  float hh = h1(id); float wid = 0.14 + 0.62*hh*hh;
-  float spoke = step(abs(cell-0.5), wid*0.5) * step(0.07 + 0.22*h1(id+17.0), r) * step(h1(id+3.0), uK);
+  float n = 150.0; float id = floor(a*n); float cell = fract(a*n);
+  float hh = h1(id); float wid = 0.1 + 0.5*hh*hh;
+  float spoke = step(abs(cell-0.5), wid*0.5) * step(0.22 + 0.3*h1(id+17.0), r) * step(h1(id+3.0), uK);
   vec2 q = vPx/(uSize.y/46.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.4*clamp((vPx.y/uSize.y-0.4)*1.9, 0.0, 1.0)); // fine screentone thickening toward the top edge
   gl_FragColor = vec4(mix(uBg, uLn, max(spoke, dt)), 1.0);
 }`
@@ -207,8 +207,9 @@ export class CutDirector {
     }
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
-    sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 1 : 0 })
+    sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 2 : 0 })
     if (sc.bgMat) sc.bgMat.uniforms.uMin.value = this.big ? 0.3 : 0
+    setPaper(this.big); PAPER.set(this.big ? '#ffffff' : '#f4f1ea')
     if (this.big) this.addEyes()
     this.build(this.pn())
     if (this.backMat) { this.backMat.uniforms.uBg.value.copy(this.big ? INK : PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#3a3a3a' : '#bdb8ab') }
@@ -245,7 +246,7 @@ export class CutDirector {
     if (!this.active) return
     const sc = this.sc, r = sc.renderer
     this.active = false
-    this.inv = false; invertInk(false)
+    this.inv = false; setPaper(false); PAPER.set('#f4f1ea'); sc.cutPage(false)
     r.autoClear = true
     r.setRenderTarget(null); r.setScissorTest(false)
     r.setViewport(0, 0, sc.canvas.clientWidth, sc.canvas.clientHeight)
@@ -362,8 +363,8 @@ export class CutDirector {
     const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 1250) / 700)
     // the page looks down at the board from a three-quarter height; it creeps in on the blow, shakes on the break, then backs off
-    const M = T.clone().addScaledVector(dir, -0.45).addScaledVector(perp, -0.5) // shifted so the board's far edge stays out of the frame
-    const k = 1.3 - 0.09 * push + 0.7 * out
+    const M = T.clone().addScaledVector(dir, -0.5) // the pair stays dead centre
+    const k = 1.75 - 0.1 * push + 0.7 * out
     const pos = M.clone().addScaledVector(perp, 4.2 * k).addScaledVector(dir, -2.0 * k); pos.y = 2.7 * k
     const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
     this.focus(pos, M.clone().setY(0.55), 44, aspect, shake)
@@ -386,10 +387,11 @@ export class CutDirector {
     }
     this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set(held ? '#ffffff' : '#f4f1ea')
     this.poseBig(t, now)
-    this.stepChunks(held ? dt * 0.22 : dt); this.stepFlat(held ? dt * 0.22 : dt)
+    this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
     r.setClearColor(this.inv ? PAPER : INK, 1); r.clear()
     if (t < tl.tF) {
+      sc.cutPage(false)
       this.compScene.children.forEach((c) => { c.visible = false })
       r.render(this.backScene, this.ortho)
       this.panels.forEach((p, i) => {
@@ -433,7 +435,7 @@ export class CutDirector {
       u.uSeed.value = this.hit && post < 500 ? Math.floor(now / 45) % 97 : 3
       void a
       r.render(this.finScene, this.ortho); r.clearDepth()
-      this.show(this.F, 3.8); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
+      sc.cutPage(true); this.show(this.F, 0); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
       r.render(sc.scene, this.cam)
       this.tickRing(now)
       this.drawWord(now, w / h)
@@ -459,11 +461,11 @@ export class CutDirector {
       const fam = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'Impact, sans-serif'
       let size = 300; g.font = `${size}px ${fam}`
       const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam}` }
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'miter'; g.miterLimit = 3
-      g.save(); g.translate(512, 205); g.transform(1, 0, -0.18, 1, 0, 0) // slanted like a stamp
-      g.lineWidth = size * 0.3; g.strokeStyle = '#111'; g.strokeText(word, size * 0.04, size * 0.05)
-      g.lineWidth = size * 0.26; g.strokeText(word, 0, 0)
-      g.lineWidth = size * 0.1; g.strokeStyle = '#f4f1ea'; g.strokeText(word, 0, 0)
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
+      g.save(); g.translate(512, 205); g.transform(1, 0, -0.18, 1, 0, 0) // slanted like a stamp, straight on the picture with no box behind it
+      g.lineWidth = size * 0.17; g.strokeStyle = '#111'; g.strokeText(word, size * 0.025, size * 0.035)
+      g.lineWidth = size * 0.15; g.strokeText(word, 0, 0)
+      g.lineWidth = size * 0.06; g.strokeStyle = '#ffffff'; g.strokeText(word, 0, 0)
       g.fillStyle = '#e11d2e'; g.fillText(word, 0, 0)
       g.restore()
       this.wordTex!.needsUpdate = true
@@ -503,9 +505,8 @@ export class CutDirector {
     const below = (i: number) => new THREE.Vector4(cuts[i].n.x, cuts[i].n.y, cuts[i].n.z, -cuts[i].y)
     const none = new THREE.Vector4(0, 0, 0, -1e3)
     const defs: { pl: THREE.Vector4[]; f0: number; f1: number; side: number }[] = [
-      { pl: [below(0), new THREE.Vector4(1, 0, 0.25, 0), none], f0: 0, f1: 0.2, side: -1 },
-      { pl: [below(0), new THREE.Vector4(-1, 0, -0.25, 0), none], f0: 0, f1: 0.2, side: 1 },
-      { pl: [above(0), below(1), none], f0: 0.2, f1: 0.45, side: 0 },
+      { pl: [below(1), new THREE.Vector4(1, 0, 0.25, 0), none], f0: 0, f1: 0.45, side: -1 },
+      { pl: [below(1), new THREE.Vector4(-1, 0, -0.25, 0), none], f0: 0, f1: 0.45, side: 1 },
       { pl: [above(1), below(2), none], f0: 0.45, f1: 0.68, side: 0 },
       { pl: [above(2), below(3), none], f0: 0.68, f1: 0.85, side: 0 },
       { pl: [above(3), none, none], f0: 0.85, f1: 1, side: 0 },
@@ -552,7 +553,7 @@ export class CutDirector {
     const R = (a: number, b: number) => a + Math.random() * (b - a)
     for (let i = 0; i < (cyan ? 40 : 170); i++) {
       const kind = cyan ? (i % 3 === 0 ? 2 : i % 2) : i < 12 ? 3 : i < 44 ? 2 : i % 2, big = Math.random() < 0.16
-      const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? R(0.05, 0.17) : big ? R(0.3, 0.55) : R(0.08, 0.26)
+      const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? (i % 9 === 0 ? R(0.35, 0.6) : R(0.05, 0.17)) : big ? R(0.3, 0.55) : R(0.08, 0.26)
       const m = new THREE.Mesh(geos[kind], cyan ? mats[2] : kind === 3 ? mats[0] : kind === 2 ? mats[1] : mats[Math.random() < 0.62 ? 0 : 1])
       m.scale.set(sz, kind === 3 ? 1 : sz, 1); m.renderOrder = 20
       const a = R(0, Math.PI * 2), sp = R(1.4, 6.2) * (big ? 0.7 : 1)

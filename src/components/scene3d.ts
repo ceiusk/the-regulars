@@ -6,7 +6,10 @@ import { CutDirector, noClip, type CutSpec } from './cutDirector'
 const INK = new THREE.Color('#111111')
 const PAPER = new THREE.Color('#f4f1ea')
 /** swap ink and paper everywhere the shared colours are used (the inverted impact frame of a cut) */
-export function invertInk(on: boolean) { INK.set(on ? '#f4f1ea' : '#111111'); PAPER.set(on ? '#111111' : '#f4f1ea') }
+let paperHex = '#f4f1ea'
+/** big cuts are drawn on pure white paper */
+export function setPaper(white: boolean) { paperHex = white ? '#ffffff' : '#f4f1ea'; INK.set('#111111'); PAPER.set(paperHex) }
+export function invertInk(on: boolean) { INK.set(on ? paperHex : '#111111'); PAPER.set(on ? '#111111' : paperHex) }
 const RED = '#d92323'
 const FILES = 'abcdefgh'
 
@@ -77,14 +80,24 @@ const TILE_V = `varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vec4 w =
 const TILE_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform float uDark; uniform float uTone; uniform vec3 uInk; uniform vec3 uPaper;
 void main(){
   vec3 col = uPaper;
-  if(uDark < 0.5 && uTone > 0.5){ vec2 q = vW.xz*7.0; q.x += floor(q.y)*0.5; col = mix(uPaper, uInk, step(length(fract(q)-0.5), 0.2)); } // screentone on pale squares, cuts only
+  if(uDark < 0.5 && uTone > 0.5 && uTone < 1.5){ vec2 q = vW.xz*7.0; q.x += floor(q.y)*0.5; col = mix(uPaper, uInk, step(length(fract(q)-0.5), 0.2)); } // screentone on pale squares, cuts only
   if(uDark > 0.5){
-    float hh = fract((vW.x+vW.z)*4.4);
-    col = mix(uPaper, uInk, step(0.82, hh));
+    float fine = step(1.5, uTone);
+    float hh = fract((vW.x+vW.z)*mix(4.4, 15.0, fine));
+    col = mix(uPaper, uInk, step(mix(0.82, 0.6, fine), hh));
   }
   float e = min(min(vU.x, 1.0-vU.x), min(vU.y, 1.0-vU.y));
   col = mix(uInk, col, step(0.012, e));
   gl_FragColor = vec4(col,1.0);
+}`
+
+const EXT_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper;
+void main(){
+  vec2 g = floor(vW.xz); float dark = step(mod(g.x + g.y + 100.0, 2.0), 0.5);
+  float hh = fract((vW.x + vW.z)*15.0);
+  vec3 col = mix(uPaper, mix(uPaper, uInk, step(0.6, hh)), dark);
+  vec2 f = fract(vW.xz); float e = min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y));
+  gl_FragColor = vec4(mix(uInk, col, step(0.012, e)), 1.0);
 }`
 
 export interface Item { mesh: THREE.Group; type: PieceKind; color: 'w' | 'b'; sq: string }
@@ -169,6 +182,28 @@ export class Scene3D {
   // ----- setup
   tileMats: THREE.ShaderMaterial[] = []
   bgMat: THREE.ShaderMaterial | null = null
+  private frameM: THREE.Mesh | null = null
+  private bgM: THREE.Mesh | null = null
+  private rimM: THREE.Mesh | null = null
+  private extM: THREE.Mesh | null = null
+  private uW0 = new Map<THREE.ShaderMaterial, number>()
+  /** the full-page shot of a big cut: no wall and no board edge, outlines at half weight so tone models the forms */
+  cutPage(on: boolean) {
+    if (this.frameM) this.frameM.visible = !on
+    if (this.bgM) this.bgM.visible = !on
+    if (this.rimM) this.rimM.visible = !on
+    if (on && !this.extM) { // the checkered floor runs past the board in every direction, like the page of a comic
+      this.extM = new THREE.Mesh(new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: EXT_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER } } }))
+      this.extM.position.y = -0.02; this.scene.add(this.extM)
+    }
+    if (this.extM) this.extM.visible = on
+    for (const m of Object.values(this.mats)) {
+      const sm = m as THREE.ShaderMaterial
+      if (!sm.uniforms?.uW) continue
+      if (!this.uW0.has(sm)) this.uW0.set(sm, sm.uniforms.uW.value)
+      sm.uniforms.uW.value = this.uW0.get(sm)! * (on ? 0.45 : 1)
+    }
+  }
   private tileMat(dark: boolean) {
     const m = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uTone: { value: 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
     this.tileMats.push(m)
@@ -177,11 +212,11 @@ export class Scene3D {
   private buildBoard() {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(8.7, 0.3, 8.7), new THREE.MeshBasicMaterial({ color: INK }))
     frame.position.y = -0.17
-    this.scene.add(frame)
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim)
+    this.scene.add(frame); this.frameM = frame
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim); this.rimM = rim
     const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uMin: { value: 0 } } })
     this.bgMat = bgm
-    const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg)
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg); this.bgM = bg
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
     const dark = this.tileMat(true), light = this.tileMat(false)
     for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
