@@ -5,7 +5,6 @@ import { Board } from '../components/Board'
 import { Board3D } from '../components/Board3D'
 import { Board25 } from '../components/Board25'
 import { Piece } from '../components/Piece'
-import { EyeCloseup } from '../components/OpponentPortrait'
 import { PanelCut } from '../components/PanelCut'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
@@ -92,6 +91,7 @@ interface Ctx {
   hp: number
   mirror: store.MirrorData
   workerId: number
+  epoch: number // bumped by takeback so a bot reply that is still on its way is dropped
   pending: Map<number, (r: EngineResponse) => void>
 }
 
@@ -101,6 +101,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const reduced = settings.intensity === 'reduced'
   const [, force] = useReducer((n: number) => n + 1, 0)
   const [mood, setMood] = useState<{ k: Mood; n: number }>({ k: 'calm', n: 0 })
+  const [moodOn, setMoodOn] = useState<Mood>('calm') // same 2.4 s window BotFace uses, so the whole panel can react
+  useEffect(() => { setMoodOn(mood.k); if (mood.k === 'calm') return; const t = setTimeout(() => setMoodOn('calm'), 2400); return () => clearTimeout(t) }, [mood])
   const [lostHeart, setLostHeart] = useState(0)
   const workerRef = useRef<Worker | null>(null)
   const flags = useMemo(() => store.getFlags(), [])
@@ -114,7 +116,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       eval: 0, turnStart: performance.now(), clock: { w: RAPID_MS, b: RAPID_MS }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
       speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
-      drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, pending: new Map(),
+      drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
     }
   }
   if (resume && !g.current.started && g.current.chess.history().length === 0 && resume.botId === botId) {
@@ -135,7 +137,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const [slash, setSlash] = useState<{ sq: string; key: number } | null>(null)
   const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; piece?: Spoken & { sq?: string }; k: number }>({ k: 0 })
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
-  const [panel, setPanel] = useState<null | 'moves' | 'resign'>(null)
+  const [panel, setPanel] = useState<null | 'moves' | 'resign' | 'menu'>(null)
   const [intro, setIntro] = useState(!G.started)
   const [now, setNow] = useState(0)
   const [fail3d, setFail3d] = useState(false)
@@ -157,6 +159,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       const id = G.workerId++
       G.pending.set(id, resolve)
       workerRef.current?.postMessage({ ...req, id })
+      // a lost reply must never freeze the game: after 15 s answer with nothing and let the caller fall back
+      setTimeout(() => { const r = G.pending.get(id); if (r) { G.pending.delete(id); r({ id, score: 0 }) } }, 15000)
     })
   }, [G])
 
@@ -230,7 +234,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       moves: sans, finalFen: chess.fen(), openingFen: G.recs[oIdx]?.fen ?? chess.fen(), turningFen: G.recs[tIdx]?.fen ?? chess.fen(),
       turningSq: G.recs[tIdx]?.to ?? 'e4', openingName: opening, mateName: mate?.name, sfx: sfxWord,
       stats: { captures: st.captures, sacrifices: st.sacrifices, longestThinkMs: st.longestThinkMs, accuracy, plies },
-      comp, flag: reason === 'flag', matingPiece: mate?.piece,
+      comp, flag: reason === 'flag', matingPiece: mate?.piece, hp: mode === 'nightmare' ? G.hp : undefined,
     }
     // stamps and flags
     const fl = store.getFlags()
@@ -432,10 +436,14 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     d = Math.max(250, d)
     const panic = rapid && (myMs ?? 1e9) < 60000
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
+    const epoch = G.epoch
     const [res] = await Promise.all([engine(req), sleep(d)])
-    if (G.over || G.dead || !res.move) return
+    if (G.over || G.dead || epoch !== G.epoch) return
+    // no usable reply (engine error or timeout): play any legal move rather than leave the player waiting
+    let mv = res.move
+    if (!mv) { const legal = chess.moves({ verbose: true }); const r = legal[Math.floor(Math.random() * legal.length)]; if (!r) return; mv = { from: r.from, to: r.to, promotion: r.promotion, san: r.san } }
     const thinkMs = performance.now() - G.turnStart
-    const m = chess.move({ from: res.move.from, to: res.move.to, promotion: res.move.promotion })
+    const m = chess.move({ from: mv.from, to: mv.to, promotion: mv.promotion })
     await processMove(m, false, thinkMs)
   }, [G, bot, botId, engine, mode, processMove])
 
@@ -473,13 +481,19 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     } else { setSelected(null); setTargets([]) }
   }
 
-  // ----- takeback: normal mode only. takes back the opponent's reply and the player's own move
+  // ----- takeback: normal mode only. On the player's turn it takes back the opponent's reply and the player's own move;
+  // while the opponent is still thinking (or stuck) it takes back just the player's move and drops the pending reply
   const takeback = () => {
     const ch = G.chess
-    if (mode !== 'normal' || !G.started || G.over || G.busy || ch.turn() !== G.playerColor) return
-    if (ch.history().length < (G.playerColor === 'w' ? 2 : 3)) return
-    ch.undo(); ch.undo()
-    G.recs.splice(-2)
+    if (mode !== 'normal' || !G.started || G.over) return
+    const botThinking = ch.turn() === G.botColor
+    if (!botThinking && G.busy) return
+    const n = botThinking ? 1 : 2
+    if (ch.history().length < n + (G.playerColor === 'w' ? 0 : 1)) return
+    G.epoch++
+    G.busy = false
+    for (let i = 0; i < n; i++) ch.undo()
+    G.recs.splice(-n)
     if (G.turningIdx >= G.recs.length) G.turningIdx = -1
     setSelected(null); setTargets([]); setLast(null)
     sfx.thock(); force()
@@ -556,6 +570,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const flipped = G.playerColor === 'b'
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
+  useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = topCut && topCut.tier === 2 && !reduced ? topCut.square : null
   const mateColor = topCut && topCut.tier === 3 && !topCut.flag && !reduced ? (topCut.mover === 'w' ? 'b' : 'w') : null
   const botSide = G.botColor
@@ -564,6 +579,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const myRem = remaining(G.playerColor)
   const capByMe = capturedBy(G.playerColor)
   const capByBot = capturedBy(botSide)
+  const ahead = capByMe.reduce((n, c) => n + VAL[c], 0) / 100 - capByBot.reduce((n, c) => n + VAL[c], 0) / 100 // pawns ahead, + when the player is
   void now
 
   const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
@@ -601,17 +617,17 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
-        <section className={'panel opp' + clockCls(oppRem)}>
-          <div className="eyebox"><BotFace id={botId} mood={mood.k} nonce={mood.n} /></div>
-          <div className="who">
+      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+        <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
+          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} /><i className="sl" /><i className="shade" /></div>
+          <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>
-            <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}</div>
+            {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
           </div>
-          {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
+          <div className="o-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" className="seatb" />}</div>
+          <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
         </section>
-        <div className="lane top">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" />}</div>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
             <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
@@ -635,36 +651,51 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           )}
         </div>
-        <div className="lane bottom">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" />}</div>
-        <section className={'panel me' + clockCls(myRem)}>
-          <div className="who">
-            <b className="nm">{tr(['YOU', 'BẠN'])}</b>
-            <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])} · {G.playerColor === 'w' ? tr(['WHITE', 'TRẮNG']) : tr(['BLACK', 'ĐEN'])}</span>
-            <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}</div>
-          </div>
-          {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
-          {mode === 'nightmare' && (
-            <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
-              {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
-                const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
-                return (
-                  <svg key={i} viewBox="0 0 24 24" className={v === 0 && lostHeart ? 'lost' : ''}>
-                    <defs><clipPath id={'hc' + i}><rect x="0" y="0" width={v === 2 ? 24 : v === 1 ? 12 : 0} height="24" /></clipPath></defs>
-                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#f4f1ea" stroke="#111" strokeWidth="2" />
-                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#d92323" stroke="#111" strokeWidth="2" clipPath={`url(#hc${i})`} />
-                  </svg>
-                )
-              })}
+        <section className={'seat me' + clockCls(myRem) + (mode === 'nightmare' && G.hp <= 2 ? ' low' : '')}>
+          <div className="seat-body me">
+            <div className="me-l">
+              <div className="seat-head">
+                <b className="nm">{tr(['YOU', 'BẠN'])}</b>
+                <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
+              </div>
+              <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
             </div>
-          )}
+            <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
+            <div className="me-r">
+              {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
+              {mode === 'nightmare' && (
+                <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
+                  {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
+                    const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
+                    return (
+                      <svg key={i} viewBox="0 0 24 24" className={v === 0 && lostHeart ? 'lost' : ''}>
+                        <defs><clipPath id={'hc' + i}><rect x="0" y="0" width={v === 2 ? 24 : v === 1 ? 12 : 0} height="24" /></clipPath></defs>
+                        <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#f4f1ea" stroke="#111" strokeWidth="2" />
+                        <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#d92323" stroke="#111" strokeWidth="2" clipPath={`url(#hc${i})`} />
+                      </svg>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </section>
-        <nav className={'controls' + (mode === 'normal' ? ' five' : '')}>
-          <button onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
-          {mode === 'normal' && <button onClick={takeback} disabled={G.busy || G.chess.turn() !== G.playerColor || G.chess.history().length < (G.playerColor === 'w' ? 2 : 3)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
-          <button onClick={offerDraw}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
+        <nav className="dock">
+          {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
-          <button onClick={() => { const s = store.getSettings(); s.sound = !s.sound; store.saveSettings(s); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
+          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
+
+        {panel === 'menu' && (
+          <div className="overlay" onClick={() => setPanel(null)}>
+            <div className="panelbox sheet menusheet" onClick={(e) => e.stopPropagation()}>
+              <button onClick={() => { setPanel(null); offerDraw() }}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
+              <button onClick={() => { const st = store.getSettings(); st.sound = !st.sound; store.saveSettings(st); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
+              <button className="danger" onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
+              <button onClick={() => setPanel(null)}>{tr(['CLOSE', 'ĐÓNG'])}</button>
+            </div>
+          </div>
+        )}
 
         {panel === 'moves' && (
           <div className="overlay" onClick={() => setPanel(null)}>
@@ -692,7 +723,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           </div>
         )}
-        {topCut && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
+        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
       </main>
       <aside className="side right">
         <h4>SCOREBOOK</h4>
