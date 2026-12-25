@@ -46,10 +46,10 @@ float h1(float n){ return fract(sin(n*91.3458+uSeed*7.13)*43758.5453); }
 void main(){
   vec4 t = texture2D(uTex, vUv);
   vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
-  float n = 72.0; float id = floor(a*n); float cell = fract(a*n);
+  float n = 140.0; float id = floor(a*n); float cell = fract(a*n);
   float hh = h1(id); float wid = 0.10 + 0.55*hh*hh;
   float spoke = step(abs(cell-0.5), wid*0.5) * step(0.16 + 0.35*h1(id+17.0), r);
-  vec2 q = vPx/(uSize.y/42.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), clamp((r-0.35)*0.55, 0.0, 0.5));
+  vec2 q = vPx/(uSize.y/100.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), clamp((r-0.3)*0.6, 0.0, 0.46));
   vec3 bg = mix(uBg, uLn, max(spoke, dt));
   gl_FragColor = vec4(t.rgb + bg*(1.0-t.a), 1.0);
 }`
@@ -59,9 +59,20 @@ void main(){
   vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
   float n = 150.0; float id = floor(a*n); float cell = fract(a*n);
   float hh = h1(id); float wid = 0.1 + 0.5*hh*hh;
-  float spoke = step(abs(cell-0.5), wid*0.5) * step(0.22 + 0.3*h1(id+17.0), r) * step(h1(id+3.0), uK);
-  vec2 q = vPx/(uSize.y/46.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.4*clamp((vPx.y/uSize.y-0.4)*1.9, 0.0, 1.0)); // fine screentone thickening toward the top edge
+  float spoke = step(abs(cell-0.5), wid*0.5*clamp((r-0.15)*1.8, 0.15, 1.0)) * step(0.22 + 0.3*h1(id+17.0), r) * step(h1(id+3.0), uK);
+  vec2 q = vPx/(uSize.y/120.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.46*clamp((r-0.25)*1.6, 0.0, 1.0)*clamp((vPx.y/uSize.y-0.3)*2.0, 0.0, 1.0)); // very fine tone that thins to blank white around the hit
   gl_FragColor = vec4(mix(uBg, uLn, max(spoke, dt)), 1.0);
+}`
+const OVL_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uLn; uniform vec2 uCen; uniform vec2 uSize; uniform float uSeed;
+float h1(float n){ return fract(sin(n*91.3458+uSeed*7.13)*43758.5453); }
+void main(){
+  vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
+  float n = 90.0; float id = floor(a*n); float cell = fract(a*n);
+  float wid = 0.1 + 0.55*h1(id)*h1(id);
+  float low = smoothstep(0.62, 0.05, vPx.y/uSize.y); // lines thrown into the lower corners, thin at the tip and heavy at the edge
+  float spoke = step(abs(cell-0.5), wid*0.5*clamp((r-0.45)*1.6, 0.0, 1.0)) * step(0.5 + 0.25*h1(id+5.0), r);
+  if (spoke*low < 0.5) discard;
+  gl_FragColor = vec4(uLn, 1.0);
 }`
 const BACK_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uSize;
 void main(){ vec2 q = vPx/(uSize.y/60.0); q.x += floor(q.y)*0.5; float d = step(length(fract(q)-0.5), 0.2); gl_FragColor = vec4(mix(uBg, uLn, d*0.9), 1.0); }`
@@ -101,12 +112,15 @@ export class CutDirector {
   private lastNow = 0
   private finMat: THREE.ShaderMaterial | null = null
   private finScene = new THREE.Scene()
+  private ovlScene = new THREE.Scene()
+  private ovlMat: THREE.ShaderMaterial | null = null
   private chunks: { p: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; mats: THREE.ShaderMaterial[] }[] = []
   private wordSpr: THREE.Sprite | null = null
   private inv = false
-  private flat: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; rest: boolean }[] = []
+  private flat: { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; rest: boolean; solid?: boolean }[] = []
   private chunkInk = new THREE.Color('#111111')
   private chunkPaper = new THREE.Color('#f4f1ea')
+  private chunkCrown = new THREE.Color('#ea4f86')
   private wordTex: THREE.CanvasTexture | null = null
   private wordKey = ''
   private roll = 0
@@ -117,7 +131,7 @@ export class CutDirector {
 
   constructor(private sc: Scene3D) {}
 
-  private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? 4 : s.panels }
+  private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? 3 : s.panels }
   private wh() { return [this.sc.canvas.clientWidth, this.sc.canvas.clientHeight] as const }
 
   /** (re)build the render target and the panel meshes when the stage size or the layout changes; all GPU objects are reused between cuts */
@@ -173,7 +187,7 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
-    this.flatGeo?.forEach((g) => g.dispose()); this.flatMat?.forEach((m) => m.dispose()); this.flatGeo = this.flatMat = null; this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
+    this.flatGeo?.forEach((g) => g.dispose()); this.flatMat?.forEach((m) => m.dispose()); this.flatEdge?.forEach((m) => m.dispose()); this.flatGeo = this.flatMat = null; this.flatEdge = null; this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
     this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
@@ -212,7 +226,7 @@ export class CutDirector {
     setPaper(this.big); PAPER.set(this.big ? '#ffffff' : '#f4f1ea')
     if (this.big) this.addEyes()
     this.build(this.pn())
-    if (this.backMat) { this.backMat.uniforms.uBg.value.copy(this.big ? INK : PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#3a3a3a' : '#bdb8ab') }
+    if (this.backMat) { this.backMat.uniforms.uBg.value.copy(PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#ffffff' : '#bdb8ab') }
     this.t0 = performance.now()
     if (!this.ring) {
       const g = new THREE.RingGeometry(0.86, 1, 56); g.rotateX(-Math.PI / 2)
@@ -364,10 +378,10 @@ export class CutDirector {
     const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 1250) / 700)
     // the page looks down at the board from a three-quarter height; it creeps in on the blow, shakes on the break, then backs off
     const M = T.clone().addScaledVector(dir, -0.5) // the pair stays dead centre
-    const k = 1.75 - 0.1 * push + 0.7 * out
-    const pos = M.clone().addScaledVector(perp, 4.2 * k).addScaledVector(dir, -2.0 * k); pos.y = 2.7 * k
+    const k = 1.42 - 0.08 * push + 0.8 * out
+    const pos = M.clone().addScaledVector(perp, 4.0 * k).addScaledVector(dir, -1.9 * k); pos.y = 3.2 * k
     const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
-    this.focus(pos, M.clone().setY(0.55), 44, aspect, shake)
+    this.focus(pos, M.clone().setY(0.3), 44, aspect, shake)
     this.roll = 0.2 * (1 - 0.5 * out) + (this.hit && post < 500 ? (Math.random() - 0.5) * this.sc.shake * 0.05 : 0)
   }
 
@@ -385,11 +399,11 @@ export class CutDirector {
       this.inv = held; invertInk(held)
       if (!held) { sc.shake = 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now }
     }
-    this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set(held ? '#ffffff' : '#f4f1ea')
+    this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set(held ? '#ffffff' : '#f4f1ea'); this.chunkCrown.set(held ? '#ffffff' : '#ea4f86')
     this.poseBig(t, now)
     this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
-    r.setClearColor(this.inv ? PAPER : INK, 1); r.clear()
+    r.setClearColor(PAPER, 1); r.clear()
     if (t < tl.tF) {
       sc.cutPage(false)
       this.compScene.children.forEach((c) => { c.visible = false })
@@ -439,6 +453,15 @@ export class CutDirector {
       r.render(sc.scene, this.cam)
       this.tickRing(now)
       this.drawWord(now, w / h)
+      if (this.hit && post < 900 && !this.inv) { // speed lines thrown into the lower corners on the burst
+        if (!this.ovlMat) {
+          this.ovlMat = new THREE.ShaderMaterial({ vertexShader: COMP_V, fragmentShader: OVL_F, depthTest: false, depthWrite: false, uniforms: { uLn: { value: INK }, uCen: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(w, h) }, uSeed: { value: 0 } } })
+          const om = new THREE.Mesh(this.backMesh!.geometry, this.ovlMat); om.frustumCulled = false; this.ovlScene.add(om)
+        }
+        const om = this.ovlScene.children[0] as THREE.Mesh; om.scale.set(w, h, 1); om.position.set(w / 2, h / 2, 0)
+        this.ovlMat.uniforms.uSize.value.set(w, h); this.ovlMat.uniforms.uCen.value.copy(u.uCen.value); this.ovlMat.uniforms.uSeed.value = Math.floor(now / 55) % 97
+        r.clearDepth(); r.render(this.ovlScene, this.ortho)
+      }
     }
     sc.shake *= 0.9
   }
@@ -462,10 +485,9 @@ export class CutDirector {
       let size = 300; g.font = `${size}px ${fam}`
       const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam}` }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
-      g.save(); g.translate(512, 205); g.transform(1, 0, -0.18, 1, 0, 0) // slanted like a stamp, straight on the picture with no box behind it
+      g.save(); g.translate(512, 205); g.transform(1, 0, -0.2, 1, 0, 0) // slanted like a stamp, straight on the picture with no box behind it
       g.lineWidth = size * 0.17; g.strokeStyle = '#111'; g.strokeText(word, size * 0.025, size * 0.035)
       g.lineWidth = size * 0.15; g.strokeText(word, 0, 0)
-      g.lineWidth = size * 0.06; g.strokeStyle = '#ffffff'; g.strokeText(word, 0, 0)
       g.fillStyle = '#e11d2e'; g.fillText(word, 0, 0)
       g.restore()
       this.wordTex!.needsUpdate = true
@@ -476,13 +498,13 @@ export class CutDirector {
     const fade = 1 - ease((age - 1900) / 300)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
-    const W = 0.98 * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.375
+    const W = 1.08 * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.375
     const tx = 0, ty = 0.25 + 0.4 * ease((age - 100) / 300) // stamped big across the hit, then it rides up out of the way of the debris
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
     spr.scale.set(W, Hh, 1)
-    ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = -0.12
+    ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = 0.13
     spr.visible = fade > 0.01
   }
 
@@ -505,8 +527,10 @@ export class CutDirector {
     const below = (i: number) => new THREE.Vector4(cuts[i].n.x, cuts[i].n.y, cuts[i].n.z, -cuts[i].y)
     const none = new THREE.Vector4(0, 0, 0, -1e3)
     const defs: { pl: THREE.Vector4[]; f0: number; f1: number; side: number }[] = [
-      { pl: [below(1), new THREE.Vector4(1, 0, 0.25, 0), none], f0: 0, f1: 0.45, side: -1 },
-      { pl: [below(1), new THREE.Vector4(-1, 0, -0.25, 0), none], f0: 0, f1: 0.45, side: 1 },
+      { pl: [below(1), new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(0, 0, 1, 0)], f0: 0, f1: 0.45, side: -1 },
+      { pl: [below(1), new THREE.Vector4(-1, 0, 0, 0), new THREE.Vector4(0, 0, 1, 0)], f0: 0, f1: 0.45, side: 1 },
+      { pl: [below(1), new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(0, 0, -1, 0)], f0: 0, f1: 0.45, side: -1 },
+      { pl: [below(1), new THREE.Vector4(-1, 0, 0, 0), new THREE.Vector4(0, 0, -1, 0)], f0: 0, f1: 0.45, side: 1 },
       { pl: [above(1), below(2), none], f0: 0.45, f1: 0.68, side: 0 },
       { pl: [above(2), below(3), none], f0: 0.68, f1: 0.85, side: 0 },
       { pl: [above(3), none, none], f0: 0.85, f1: 1, side: 0 },
@@ -524,7 +548,7 @@ export class CutDirector {
         if ((mt as THREE.ShaderMaterial).uniforms?.uCl) {
           const cm = (mt as THREE.ShaderMaterial).clone()
           cm.uniforms.uCl = { value: d.pl.map((v) => v.clone()) }
-          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper } // cyan while the page is inverted
+          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper }; cm.uniforms.uCr = { value: this.chunkCrown } // cyan while the page is inverted
           if (cm.uniforms.uBlack) cm.side = THREE.DoubleSide
           mats.push(cm); m.material = cm
         } else m.visible = false // detail lines and the shadow stay with the board
@@ -535,7 +559,7 @@ export class CutDirector {
       const f = (d.f0 + d.f1) / 2
       const v = this.dir.clone().multiplyScalar(0.9 + 2.4 * f * f).add(new THREE.Vector3(0, 1.3 + 2.4 * f, 0)).addScaledVector(this.perp, d.side * 1.3 + (Math.random() - 0.5) * 0.8)
       const w = ax.clone().multiplyScalar(-(1.5 + 5.5 * f)).add(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3))
-      v.multiplyScalar(1.5); this.chunks.push({ p: pivot, v, w, mats })
+      v.multiplyScalar(1.6); pivot.position.addScaledVector(v, 0.06); this.chunks.push({ p: pivot, v, w, mats })
     }
     sc.root.remove(vic.mesh)
   }
@@ -547,11 +571,30 @@ export class CutDirector {
       const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.3, 0, 0.55, 0, 0, -0.2, 0.45, 0], 3))
       const quad = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.2, 0, 0.5, -0.3, 0, 0.35, 0.4, 0, -0.5, -0.2, 0, 0.35, 0.4, 0, -0.35, 0.3, 0], 3))
       const hex = new THREE.CircleGeometry(0.5, 6), slash = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, -0.06, 0, 0.5, 0.06, 0, -0.5, 0, 0, 0.5, 0.06, 0, -0.5, 0.03, 0], 3))
-      return [tri, quad, hex, slash]
+      const ico = new THREE.IcosahedronGeometry(0.5, 0), blob = new THREE.CircleGeometry(0.5, 9).rotateX(-Math.PI / 2)
+      return [tri, quad, hex, slash, ico, blob, new THREE.EdgesGeometry(ico)]
     })()
     const mats = this.flatMat ??= [new THREE.MeshBasicMaterial({ color: '#e11d2e', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#2be8e0', side: THREE.DoubleSide })]
     const R = (a: number, b: number) => a + Math.random() * (b - a)
-    for (let i = 0; i < (cyan ? 40 : 170); i++) {
+    const edgeMats = this.flatEdge ??= [new THREE.LineBasicMaterial({ color: '#111111' }), new THREE.LineBasicMaterial({ color: '#ffffff' })]
+    if (!cyan) { // a few large chunks with thickness, and ink splashes that skid across the board
+      for (let i = 0; i < 16; i++) {
+        const red = i % 2 === 0, g = new THREE.Group(), sz = R(0.22, 0.5)
+        const body = new THREE.Mesh(geos[4], mats[red ? 0 : 1]); const ed = new THREE.LineSegments(geos[6], edgeMats[red ? 0 : 1])
+        g.add(body, ed); g.scale.set(sz * R(0.8, 1.5), sz * R(0.6, 1.1), sz * R(0.8, 1.5)); g.renderOrder = 22
+        g.position.copy(F).add(new THREE.Vector3(R(-0.2, 0.2), R(-0.3, 0.4), R(-0.2, 0.2)))
+        const a = R(0, Math.PI * 2), sp = R(1.5, 5)
+        const v = new THREE.Vector3(Math.cos(a) * sp, R(3, 7), Math.sin(a) * sp).addScaledVector(this.dir, R(0, 2)).addScaledVector(this.perp, R(-1, 3.5))
+        sc.scene.add(g); this.flat.push({ m: g, v, w: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-9, 9)), rest: false, solid: true })
+      }
+      for (let i = 0; i < 9; i++) {
+        const m = new THREE.Mesh(geos[5], mats[i % 3 === 0 ? 0 : 1]), sz = R(0.35, 0.9)
+        m.scale.set(sz * R(1, 1.8), 1, sz); m.position.copy(F).setY(0.05 + i * 0.002); m.rotation.y = R(0, 6); m.renderOrder = 6
+        const a = R(0, Math.PI * 2), sp = R(2.5, 7)
+        sc.scene.add(m); this.flat.push({ m, v: new THREE.Vector3(Math.cos(a) * sp + this.perp.x * 2, 0.4, Math.sin(a) * sp + this.perp.z * 2), w: new THREE.Vector3(), rest: false })
+      }
+    }
+    for (let i = 0; i < (cyan ? 40 : 110); i++) {
       const kind = cyan ? (i % 3 === 0 ? 2 : i % 2) : i < 12 ? 3 : i < 44 ? 2 : i % 2, big = Math.random() < 0.16
       const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? (i % 9 === 0 ? R(0.35, 0.6) : R(0.05, 0.17)) : big ? R(0.3, 0.55) : R(0.08, 0.26)
       const m = new THREE.Mesh(geos[kind], cyan ? mats[2] : kind === 3 ? mats[0] : kind === 2 ? mats[1] : mats[Math.random() < 0.62 ? 0 : 1])
@@ -567,15 +610,17 @@ export class CutDirector {
   }
   private flatGeo: THREE.BufferGeometry[] | null = null
   private flatMat: THREE.MeshBasicMaterial[] | null = null
+  private flatEdge: THREE.LineBasicMaterial[] | null = null
   private stepFlat(dt: number) {
     for (const f of this.flat) {
       if (f.rest) continue
       f.v.y -= 9 * dt
       f.m.position.addScaledVector(f.v, dt)
       f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt; f.m.rotation.z += f.w.z * dt
-      if (f.m.position.y < 0.06) {
-        f.m.position.y = 0.06; f.v.y *= -0.35; f.v.x *= 0.6; f.v.z *= 0.6; f.w.multiplyScalar(0.5)
-        if (Math.abs(f.v.y) < 0.5) { f.rest = true; f.m.rotation.set(-Math.PI / 2, 0, f.m.rotation.z) } // lies flat on the board
+      const fy = f.solid ? 0.1 : 0.06
+      if (f.m.position.y < fy) {
+        f.m.position.y = fy; f.v.y *= -0.35; f.v.x *= 0.6; f.v.z *= 0.6; f.w.multiplyScalar(0.5)
+        if (Math.abs(f.v.y) < 0.5) { f.rest = true; if (!f.solid && f.w.lengthSq() > 0) f.m.rotation.set(-Math.PI / 2, 0, f.m.rotation.z) } // flat shards lie down on the board
       }
     }
   }

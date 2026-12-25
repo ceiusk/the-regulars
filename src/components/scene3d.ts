@@ -83,8 +83,9 @@ void main(){
   if(uDark < 0.5 && uTone > 0.5 && uTone < 1.5){ vec2 q = vW.xz*7.0; q.x += floor(q.y)*0.5; col = mix(uPaper, uInk, step(length(fract(q)-0.5), 0.2)); } // screentone on pale squares, cuts only
   if(uDark > 0.5){
     float fine = step(1.5, uTone);
+    float far = smoothstep(7.0, 12.0, length(cameraPosition - vW))*fine;
     float hh = fract((vW.x+vW.z)*mix(4.4, 15.0, fine));
-    col = mix(uPaper, uInk, step(mix(0.82, 0.6, fine), hh));
+    col = mix(uPaper, uInk, step(mix(0.82, 0.6, fine) + 0.38*far, hh));
   }
   float e = min(min(vU.x, 1.0-vU.x), min(vU.y, 1.0-vU.y));
   col = mix(uInk, col, step(0.012, e));
@@ -95,7 +96,8 @@ const EXT_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform 
 void main(){
   vec2 g = floor(vW.xz); float dark = step(mod(g.x + g.y + 100.0, 2.0), 0.5);
   float hh = fract((vW.x + vW.z)*15.0);
-  vec3 col = mix(uPaper, mix(uPaper, uInk, step(0.6, hh)), dark);
+  float far = smoothstep(7.0, 12.0, length(cameraPosition - vW));
+  vec3 col = mix(uPaper, mix(uPaper, uInk, step(0.6 + 0.38*far, hh)), dark);
   vec2 f = fract(vW.xz); float e = min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y));
   gl_FragColor = vec4(mix(uInk, col, step(0.012, e)), 1.0);
 }`
