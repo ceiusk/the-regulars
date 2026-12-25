@@ -84,7 +84,7 @@ interface Ctx {
   lastOfferPly: number
   lowStreak: number // player moves in a row with the bot clearly behind
   bitter: boolean // the player turned a bot's offer down
-  offering: { at: number; resolve: (yes: boolean) => void } | null
+  offering: { at: number; t0: number; resolve: (yes: boolean) => void } | null
   afterCut: (() => void) | null
   playerThinks: number[]
   lastCapturePly: number
@@ -194,7 +194,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const remaining = (side: 'w' | 'b') => {
     if (mode !== 'rapid') return null
     if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
-    return G.clock[side] - (performance.now() - G.turnStart)
+    return G.clock[side] - ((G.offering?.t0 ?? performance.now()) - G.turnStart) // frozen while a draw offer waits
   }
 
   // ----- finishing
@@ -457,7 +457,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     G.drawOffers++; G.lastOfferPly = ply
     const t0 = performance.now()
     showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'offer', mode === 'nightmare') })
-    const yes = await new Promise<boolean>((resolve) => { G.offering = { at: ply, resolve }; force() })
+    const yes = await new Promise<boolean>((resolve) => { G.offering = { at: ply, t0, resolve }; force() })
     G.offering = null
     G.turnStart += performance.now() - t0
     if (G.over || G.dead) return
@@ -602,6 +602,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const capByMe = capturedBy(G.playerColor)
   const capByBot = capturedBy(botSide)
   const ahead = capByMe.reduce((n, c) => n + VAL[c], 0) / 100 - capByBot.reduce((n, c) => n + VAL[c], 0) / 100 // pawns ahead, + when the player is
+  const aheadTxt = (n: number) => String(Math.round(Math.abs(n) * 10) / 10)
   void now
 
   const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
@@ -648,7 +649,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
           </div>
           <div className="o-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" className="seatb" />}</div>
-          <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
+          <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{aheadTxt(ahead)}</b>}</div>
         </section>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
@@ -680,7 +681,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
                 <b className="nm">{tr(['YOU', 'BẠN'])}</b>
                 <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
               </div>
-              <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
+              <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{aheadTxt(ahead)}</b>}</div>
             </div>
             <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
             <div className="me-r">
