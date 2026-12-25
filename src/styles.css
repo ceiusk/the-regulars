@@ -649,7 +649,8 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .botseat.calm img { animation: bfbreath 5s ease-in-out infinite; }
 .botseat.gloat img { animation: bfgloat 2.4s ease-out both; }
 .botseat.shock img { animation: bfshock .5s steps(2) 2, bfgloat 2.4s ease-out both; }
-.botseat.hurt img { animation: bfshock .4s steps(2) 3; filter: sepia(1) saturate(4) hue-rotate(-30deg) contrast(1.1); }
+.botseat.hurt img { animation: bfshock .4s steps(2) 3; filter: saturate(1.1) contrast(1.08); }
+.botseat.hurt::after { content: ''; position: absolute; inset: 0; background: rgba(150, 24, 24, .2); mix-blend-mode: multiply; pointer-events: none; }
 body.reduced .botseat img { animation: none !important; }
 .o-seat .seatfade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.4) 0, transparent 30%, transparent 78%, rgba(30,18,8,.35) 100%); }
 .col.game.nm .botseat img { filter: saturate(.55) contrast(1.15) brightness(.5); }
@@ -674,3 +675,6 @@ body.reduced .botseat img { animation: none !important; }
   .stage-opp .caps { bottom: auto; top: 40px; left: 12px; }
   .stage-opp .bubble.seatb { max-width: 80%; }
 }
+
+/* speech sits on the sitter's chest, under the face and above the back row, so it never covers the mouth or chin */
+.col.game.seated .o-say { top: calc(100% + 4px); bottom: auto; }

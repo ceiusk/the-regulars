@@ -609,8 +609,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const myRem = remaining(G.playerColor)
   const capByMe = capturedBy(G.playerColor)
   const capByBot = capturedBy(botSide)
-  const ahead = capByMe.reduce((n, c) => n + VAL[c], 0) / 100 - capByBot.reduce((n, c) => n + VAL[c], 0) / 100 // pawns ahead, + when the player is
-  const aheadTxt = (n: number) => String(Math.round(Math.abs(n) * 10) / 10)
+  const STD: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 } // the usual whole points, for the lead shown next to the captured pieces
+  const ahead = capByMe.reduce((n, c) => n + STD[c], 0) - capByBot.reduce((n, c) => n + STD[c], 0) // points ahead, + when the player is
+  const aheadTxt = (n: number) => String(Math.abs(n))
   void now
 
   const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
