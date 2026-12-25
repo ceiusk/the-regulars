@@ -91,7 +91,7 @@ export function resetAll() {
 }
 
 /** In-progress game, written after every move so a reload or a page kill resumes it. */
-export interface SavedGame { botId: string; mode: string; pc: 'w' | 'b'; pgn: string; clock: { w: number; b: number }; recs: unknown[]; stats: unknown; turningIdx: number; endgame: boolean; lastCapturePly: number; playerThinks: number[]; hp?: number; drawOffers?: number; lastOfferPly?: number; lowStreak?: number; bitter?: boolean; mirror: unknown }
+export interface SavedGame { botId: string; mode: string; pc: 'w' | 'b'; pgn: string; clock: { w: number; b: number }; recs: unknown[]; stats: unknown; turningIdx: number; endgame: boolean; lastCapturePly: number; playerThinks: number[]; hp?: number; drawOffers?: number; lastOfferPly?: number; lowStreak?: number; bitter?: boolean; grudge?: number; mirror: unknown }
 export const getGame = (): SavedGame | null => read<SavedGame | null>('game', null)
 export const saveGame = (g: SavedGame) => write('game', g)
 export const clearGame = () => removeItem(key('game'))

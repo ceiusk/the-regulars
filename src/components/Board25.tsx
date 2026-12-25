@@ -1,3 +1,4 @@
+import { pickSquare } from '../game/tapSquare'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Chess } from 'chess.js'
 import { INK, PAPER } from './Piece'
@@ -15,15 +16,20 @@ const V = typeof location !== 'undefined' ? new URLSearchParams(location.search)
 const TH = (26 * Math.PI) / 180, D = 17, PH = 1.35
 const PC_H = 1.82 // sprite height in squares
 /** layout for a given stage size: scale C (px per square) chosen so the whole board plus the tallest back-row piece fits */
+/** where the table starts: the opponent sits behind this line, hands resting on it */
+export const EDGE = 128
+const YS = 1.18 // ranks are spaced wider than files so the board fills the table without leaving the 78% width
+const BOARD_W = 0.78 // share of the screen width the board takes, table shows on both sides
 function layout(w: number, h: number) {
   const sP = (v: number) => D / (D - v * Math.sin(TH))
-  const proj1 = (v: number) => v * Math.cos(TH) * sP(v)
+  const proj1 = (v: number) => v * Math.cos(TH) * sP(v) * YS
   const wUnit = 2 * 4.12 * sP(4.12) // front edge width in squares
   const top = proj1(-3.5) - PC_H * 1.12 * sP(-3.5), bot = proj1(4.12) + 0.42
-  const C = Math.max(20, Math.min((w - 8) / wUnit, (h - 6) / (bot - top)))
+  const C = Math.max(20, Math.min((w * BOARD_W) / wUnit, (h - EDGE + 12) / (bot - top)))
   const THICK = 0.42 * C
-  const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: w / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s, s } }
-  return { C, THICK, proj, y0: (h - (bot - top) * C) / 2 - top * C, W: w, H: h }
+  const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: w / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s * YS, s } }
+  // far king tips land just over the table edge, in front of the sitter's hands
+  return { C, THICK, proj, y0: EDGE - 32 - top * C, W: w, H: h }
 }
 
 export interface Board25Props {
@@ -87,7 +93,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
   }
   pieces.sort((a, b) => a.v - b.v) // far to near
 
-  const tiles = []
+  const tiles: string[] = []
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) tiles.push(FILES[f] + (r + 1))
   const tileSort = tiles.slice().sort((a, b) => uv(a).v - uv(b).v)
 
@@ -111,7 +117,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
   const solid = (pc: { sq: string; t: PK; w: boolean }, px: number, py: number) => {
     const img = spr.get((pc.w ? 'w' : 'b') + pc.t)
     if (!img) return false
-    const p = at(pc.sq), lift = selected === pc.sq ? 5 * p.s : 0
+    const p = at(pc.sq), lift = selected === pc.sq ? 4 : 0
     const H = PC_H * (pc.t === 'k' ? 1.12 : pc.t === 'q' ? 1.02 : 1) * C * p.s, Wd = (H * 140) / 291
     const u = (px - p.x + Wd / 2) / Wd, v = (py - (p.y - lift) + H - 9 * p.s) / H
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return false
@@ -123,6 +129,10 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
     const el = e.target as SVGElement
     const r = svgRef.current!.getBoundingClientRect()
     const px = e.clientX - r.left, py = e.clientY - r.top
+    const k = r.width / W
+    const boxes = tiles.map((sq) => { const q = poly(sq).split(' ').map((t) => t.split(',').map(Number)); const xs = q.map((t) => t[0] * k), ys = q.map((t) => t[1] * k); return { sq, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) } })
+    const tset = new Set(targets.map((t) => t.sq))
+    if (selected) { const t = pickSquare(boxes, px, py, tset, true); if (t) { onSquare(t); return } } // a legal target takes the tap before anything else
     const front = pieces.slice().reverse() // pieces are sorted far to near
     const hits = (tol: number) => front.filter((pc) => solid(pc, px, py) || (tol > 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => solid(pc, px + Math.cos((i * Math.PI) / 4) * tol, py + Math.sin((i * Math.PI) / 4) * tol))))
     const own = flipped ? 'b' : 'w'
@@ -134,7 +144,9 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
     if (el.dataset?.t && !ownHit) { onSquare(el.dataset.sq!); return }
     const hit = choose(exact) ?? choose(hits(7))
     if (hit) { onSquare(hit); return }
-    if (el.dataset?.sq) onSquare(el.dataset.sq)
+    const near = pickSquare(boxes, px, py)
+    if (near) onSquare(near)
+    else if (el.dataset?.sq) onSquare(el.dataset.sq)
   }
 
   const zoomStyle: React.CSSProperties | undefined = undefined // the big-capture cut covers the screen, so the board stays put
@@ -164,29 +176,21 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
         {V === 'b' && (
           <g pointerEvents="none">
             <defs>
-              <clipPath id="cfTable"><rect x="-300" y="136" width={W + 600} height={H + 600} /></clipPath>
-              <radialGradient id="cfSun" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffe9b0" stopOpacity="0.5" /><stop offset="0.5" stopColor="#ffe0a0" stopOpacity="0.22" /><stop offset="1" stopColor="#ffe0a0" stopOpacity="0" /></radialGradient>
+              <clipPath id="cfTable"><rect x="-300" y={EDGE + 8} width={W + 600} height={H + 600} /></clipPath>
+              <radialGradient id="cfSun" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#e9e4da" stopOpacity="0.3" /><stop offset="0.5" stopColor="#e4ded2" stopOpacity="0.14" /><stop offset="1" stopColor="#e4ded2" stopOpacity="0" /></radialGradient>
               <linearGradient id="cfEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0.4" /><stop offset="1" stopColor="#000" stopOpacity="0" /></linearGradient>
               <radialGradient id="cfPool" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffd48a" stopOpacity="0.8" /><stop offset="0.65" stopColor="#ff9f4a" stopOpacity="0.2" /><stop offset="1" stopColor="#ff9f4a" stopOpacity="0" /></radialGradient>
               <radialGradient id="cfVig" cx="50%" cy="55%" r="75%"><stop offset="0.55" stopColor="#0a0a1a" stopOpacity="0" /><stop offset="1" stopColor="#0a0a1a" stopOpacity={NIGHT ? 0.85 : 0.42} /></radialGradient>
             </defs>
             {/* tabletop: fills everything around and under the board, ink grain on paper-wood */}
-            <rect x="-300" y="-300" width={W + 600} height={H + 600} fill={NIGHT ? '#2a1d14' : '#b98b52'} />
+            <rect x="-300" y={EDGE} width={W + 600} height={H + 600} fill={NIGHT ? '#2a1d14' : '#8c7a68'} />
             {/* planks: alternating tones so the tabletop reads as real boards, also past the edges of the frame */}
-            {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={120 + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#c99a5d' : '#b58649')} />)}
-            {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#5a3a1c'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
+            {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={EDGE + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#9a8773' : '#85735f')} />)}
+            {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#3b2f27'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
             {Array.from({ length: 5 }, (_, i) => <line key={'p' + i} x1={20 + i * 85} y1="130" x2={-30 + i * 105} y2={H} stroke="#2a1d14" strokeWidth="1.6" opacity={NIGHT ? 0.7 : 0.45} />)}
-            {/* the cafe, in a strip above the table: shelves, hanging lamps, regulars */}
-            <svg x="-200" y="-120" width={W + 400} height="250" viewBox="270 0 1053 333" preserveAspectRatio="xMidYMid slice">
-              <image href={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`} width="1344" height="506" style={NIGHT ? { filter: 'brightness(0.45) contrast(1.15) saturate(0.8)' } : { filter: 'saturate(1) contrast(1.12)' }} />
-            </svg>
-            {NIGHT && <rect x="-300" y="-300" width={W + 600} height="430" fill="#1a2250" opacity="0.5" style={{ mixBlendMode: 'multiply' }} />}
-            {NIGHT && <><ellipse cx="108" cy="46" rx="55" ry="40" fill="url(#cfPool)" /><ellipse cx="262" cy="46" rx="55" ry="40" fill="url(#cfPool)" /></>}
-            <rect x="-300" y="128" width={W + 600} height="8" fill="#2a1d14" /><rect x="-300" y="136" width={W + 600} height="26" fill="url(#cfEdge)" />
+            <rect x="-300" y={EDGE} width={W + 600} height="3" fill="#2a1d14" /><rect x="-300" y={EDGE + 3} width={W + 600} height="34" fill="url(#cfEdge)" />
             {NIGHT ? <ellipse cx={W / 2} cy="300" rx="260" ry="250" fill="url(#cfPool)" clipPath="url(#cfTable)" style={{ mixBlendMode: 'screen' }} /> : <ellipse cx={W / 2} cy="290" rx="300" ry="260" fill="url(#cfSun)" clipPath="url(#cfTable)" />}
-            <rect x="-300" y="-300" width={W + 600} height={H + 600} fill="url(#cfVig)" />
-            {/* one cup and one red book, nothing else */}
-            <g transform={`translate(40 ${H - 17})`}><ellipse cx="26" cy="3" rx="30" ry="6" fill="#000" opacity="0.35" /><ellipse cx="26" cy="0" rx="26" ry="5.5" fill="#f4efe4" stroke="#111" strokeWidth="1.3" /><path d="M10 -22h32l-4 21q-12 5 -24 0z" fill="#f4efe4" stroke="#111" strokeWidth="1.4" /><path d="M11 -14h30" stroke="#b5352c" strokeWidth="4" /><ellipse cx="26" cy="-22" rx="16" ry="3.6" fill="#5a3017" stroke="#111" strokeWidth="1.2" /><path d="M42 -18q13 0 7 11q-3 5 -10 4" fill="none" stroke="#111" strokeWidth="2.4" /><path d="M20 -28q-6 -8 0 -15q5 -7 0 -13" fill="none" stroke={NIGHT ? '#f4efe4' : '#6b5a40'} strokeWidth="1.5" opacity="0.7" strokeLinecap="round" /></g>
+            <rect x="-300" y={EDGE} width={W + 600} height={H + 600} fill="url(#cfVig)" />
           </g>
         )}
         {/* cast shadow of the slab on the table (light from the upper left), thick left lit face, dark right face, inked front */}
@@ -205,8 +209,10 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
         })}
         {last && [last.from, last.to].map((sq, i) => <polygon key={'l' + sq} points={poly(sq, 0.1)} fill="none" stroke={LOOK === 'b' ? PAPER : INK} strokeWidth={i ? 2.6 : 1.8} strokeDasharray={i ? undefined : '5 3'} strokeLinejoin="miter" pointerEvents="none" />)}
         {checkSq && <polygon points={poly(checkSq, 0.04)} fill={RED} opacity="0.55" stroke={RED} strokeWidth="3" pointerEvents="none" />}
-        {targets.map((t) => <polygon key={'m' + t.sq} points={poly(t.sq, 0.03)} fill="url(#b25red)" stroke={RED} strokeWidth="3" strokeLinejoin="miter" pointerEvents="none" />)}
-        {selected && <polygon points={poly(selected, 0.04)} fill="none" stroke={INK} strokeWidth="4" strokeLinejoin="miter" pointerEvents="none" />}
+        {targets.map((t) => { const p = at(t.sq), rr = C * p.s; return t.capture
+          ? <ellipse key={'m' + t.sq} cx={p.x} cy={p.y} rx={rr * 0.4} ry={rr * 0.4 * Math.cos(TH)} fill="rgba(217,35,35,.14)" stroke={RED} strokeWidth="3.2" pointerEvents="none" />
+          : <ellipse key={'m' + t.sq} cx={p.x} cy={p.y} rx={rr * 0.15} ry={rr * 0.15 * Math.cos(TH)} fill={RED} stroke={PAPER} strokeWidth="1.2" pointerEvents="none" /> })}
+        {selected && <polygon points={poly(selected, 0.04)} fill="rgba(122,28,28,.12)" stroke="#7a1c1c" strokeWidth="3.6" strokeLinejoin="miter" pointerEvents="none" />}
 
         {/* rank / file letters on the front and left rims */}
         {Array.from({ length: 8 }, (_, i) => {
@@ -224,7 +230,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
             slide = { ['--dx' as string]: `${((a.x - p.x) / k).toFixed(1)}px`, ['--dy' as string]: `${((a.y - p.y) / k).toFixed(1)}px` } as React.CSSProperties
           }
           const key = sq + t + (w ? 'w' : 'b') + (slide ? last!.key : '')
-          const lift = sel ? 5 * p.s : 0
+          const lift = sel ? 4 : 0
           if (V === 'a' || V === 'b') {
             const H = PC_H * (t === 'k' ? 1.12 : t === 'q' ? 1.02 : 1) * C * p.s, Wd = (H * 140) / 291
             return (
