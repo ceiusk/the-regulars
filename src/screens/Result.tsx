@@ -50,7 +50,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
     return () => { clearTimeout(a); clearTimeout(b) }
   }, [e.mirrorEnding])
   const closing =
-    e.result === 'win' ? viLine(story.playerWinLine) : e.result === 'loss' ? viLine(story.playerLoseLine) : viLine(BOT_LINES[e.botId].draw[0])
+    e.result === 'win' ? viLine(story.playerWinLine, 'player') : e.result === 'loss' ? viLine(story.playerLoseLine, 'player') : viLine(BOT_LINES[e.botId].draw[0], e.botId)
   const voice = e.botId === 'mirror' ? 'system' : 'opponent'
   const headline = e.result === 'win' ? tr(['YOU WIN', 'BẠN THẮNG']) : e.result === 'loss' ? tr(['YOU LOSE', 'BẠN THUA']) : tr(['DRAW', 'HOÀ'])
   const flip = e.color === 'b'

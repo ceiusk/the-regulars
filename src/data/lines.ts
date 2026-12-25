@@ -106,6 +106,7 @@ export const LINES: Record<BotId, L> = {
   },
 }
 
+/** keyed `bot|english`, so each regular keeps their own Vietnamese even when two share an english line */
 export const VI_LINES: Record<string, string> = Object.fromEntries(
-  Object.values(LINES).flatMap((l) => Object.values(l).flatMap((ps) => ps.map(([en, vi]) => [en, vi] as const))),
+  Object.entries(LINES).flatMap(([bot, l]) => Object.values(l).flatMap((ps) => ps.map(([en, vi]) => [`${bot}|${en}`, vi] as const))),
 )

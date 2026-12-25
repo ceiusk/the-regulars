@@ -78,7 +78,8 @@ export class SpeechDirector {
   private ctx(c: Ctx, ev: SpeechEvent, vars: Record<string, string | number> = {}): Spoken | null {
     const pool = CTX_LINES[this.botId][c]
     if (!pool?.length) return null
-    let text = viLine(this.fresh(pool)!)
+    let text = viLine(this.fresh(pool)!, this.botId)
+    if (!text) return null
     for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v))
     this.cd[c] = ev.ply
     return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text }
@@ -117,7 +118,7 @@ export class SpeechDirector {
     }
     if (ev.ply >= 6 && ev.ply - this.lastBit >= 14 && r < 0.4) {
       const stages = BITS[this.botId]
-      const pool = stages[Math.min(this.bitCount, stages.length - 1)].map((l) => viLine(l).split('{n}').join(String(Math.max(1, this.memory.losses + 1)))).filter((l) => !this.used.has(l))
+      const pool = stages[Math.min(this.bitCount, stages.length - 1)].map((l) => viLine(l, this.botId).split('{n}').join(String(Math.max(1, this.memory.losses + 1)))).filter((l) => !this.used.has(l))
       this.bitCount++; this.lastBit = ev.ply
       if (pool.length) return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: pick(pool) }
     }
@@ -153,7 +154,7 @@ export class SpeechDirector {
       const lines = PLAYER_LINES[t]
       if (!lines) continue
       let text = this.fresh(lines)!
-      if (t === 'opening' && ev.openingName) text = `${ev.openingName}. ${viLine(text)}`
+      if (t === 'opening' && ev.openingName) text = `${ev.openingName}. ${viLine(text, 'player')}`
       return { voice: 'player', text }
     }
     return null
@@ -249,16 +250,18 @@ export class SpeechDirector {
     return this.commit(best.s, best.v, ev)
   }
 
-  private commit(s: Spoken, v: 'player' | 'opponent' | 'piece', ev: SpeechEvent): Spoken {
+  private commit(s: Spoken, v: 'player' | 'opponent' | 'piece', ev: SpeechEvent): Spoken | null {
+    const text = viLine(s.text, s.voice === 'player' ? 'player' : s.voice === 'piece' ? s.piece?.t : this.botId)
+    if (!text) return null // a Vietnamese line of '' means this speaker says nothing here
     this.counts[v]++
     this.used.add(s.text)
     this.lastLine = ev.ply
     if (v === 'piece') this.lastPieceLine = ev.ply
     if (s.voice === 'player') this.playerLines.push(s.text)
     this.pending = s.voice === 'piece' ? this.pending : { ply: ev.ply, text: s.text, by: s.voice === 'player' ? 'player' : 'opponent' }
-    return { ...s, text: viLine(s.text) }
+    return { ...s, text }
   }
 
-  declineLine(): Spoken { return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: pick(BOT_DECLINE[this.botId]) } }
-  botLine(cat: BotCat): Spoken { return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: pick(BOT_LINES[this.botId][cat]) } }
+  declineLine(): Spoken { return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: viLine(pick(BOT_DECLINE[this.botId]), this.botId) } }
+  botLine(cat: BotCat): Spoken { return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text: viLine(pick(BOT_LINES[this.botId][cat]), this.botId) } }
 }

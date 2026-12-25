@@ -699,7 +699,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="overlay intro" onClick={begin}>
             <div className="band introband">
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
-              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!)) : viLine(firstEncounter ? story.introLine : story.rematchLine) }} side="right" /></div>
+              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
               <small className="tap">{story.chapter} · {story.subtitle} — {tr(['tap to start', 'chạm để bắt đầu'])}</small>
             </div>
           </div>
