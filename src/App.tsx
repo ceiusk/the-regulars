@@ -55,7 +55,7 @@ export default function App() {
     <div className="app" key={epoch}>
       {screen === 'title' && <Title onPlay={() => setScreen('mode')} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
       {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); setScreen('picker') }} />}
-      {screen === 'picker' && <OpponentPicker onSitDown={(o) => play(o.id)} opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten }))} />}
+      {screen === 'picker' && <OpponentPicker onSitDown={(o) => play(o.id)} opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten, beaten: store.getFlags()[o.id].beaten }))} />}
       {screen === 'game' && (
         <Game key={gameKey} resume={resume} botId={bot} mode={mode} colorPref={!store.getFlags()[bot].met && !touched ? 'w' : color} settings={settings}
           onExit={() => { store.clearGame(); setResume(null); setScreen('picker') }} onResult={(id) => { setResultId(id); setScreen('result') }} />
