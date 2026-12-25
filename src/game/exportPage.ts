@@ -1,34 +1,38 @@
 import { shareFile } from '../platform/share'
-import { createElement } from 'react'
 import type { ScoreEntry } from './types'
 import { storyOf } from '../data/story'
-import { Piece, Silhouette, INK, PAPER } from '../components/Piece'
-import { ART, posY } from '../components/BotFace'
+import { getLang, tr } from '../i18n'
+import { viTitle, viStyle, viMate } from '../data/resultVi'
+import { INK, PAPER } from '../components/Piece'
+import { HERO, heroSrc } from './heroArt'
+import { posY } from '../components/BotFace'
 
 const W = 1080
 const H = 1920
-const DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'
+let DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'
+let MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'
 const RED = '#d92323'
+const SANS = '"Be Vietnam Pro", -apple-system, "Helvetica Neue", Arial, sans-serif' // Vietnamese accents need one font that has them
 
-type Render = (el: ReturnType<typeof createElement>) => string
-let render: Render | null = null
 const cache = new Map<string, Promise<HTMLImageElement>>()
-
-function img(markup: string, w: number, h: number): Promise<HTMLImageElement> {
-  const svg = markup.replace(/^<svg[^>]*>/, (tag) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" ${tag.slice(5).replace(/ (width|height)="[^"]*"/g, '')}`)
-  const key = svg
-  let p = cache.get(key)
+function img(url: string): Promise<HTMLImageElement> {
+  let p = cache.get(url)
   if (!p) {
-    p = new Promise((res, rej) => {
-      const i = new Image()
-      i.onload = () => res(i)
-      i.onerror = () => rej(new Error('svg load failed'))
-      i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
-    })
-    cache.set(key, p)
+    p = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image load failed: ' + url)); i.src = import.meta.env.BASE_URL + url })
+    cache.set(url, p)
   }
   return p
+}
+
+/** cover-fit draw of the opponent's own panel art, in the same black-and-white screentone look as the result screen */
+function art(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number, eye: number, darken = 1) {
+  const k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
+  ctx.filter = `grayscale(1) contrast(1.25) brightness(${darken})`
+  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * (posY(eye, im.height / im.width, w / h) / 100), dw, dh)
+  ctx.filter = 'none'
+  dots(ctx, x, y, w, h, 7, 1.5, 'rgba(0,0,0,0.28)')
+  ctx.restore()
 }
 
 function dots(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, step = 9, r = 1.6, color = 'rgba(17,17,17,0.35)') {
@@ -78,25 +82,27 @@ async function drawBoard(ctx: CanvasRenderingContext2D, fen: string, x: number, 
     ctx.strokeStyle = RED; ctx.lineWidth = 7
     ctx.strokeRect(x + c * sq + 4, y + r * sq + 4, sq - 8, sq - 8)
   }
-  const jobs: Promise<void>[] = []
+  const list: { r: number; t: string; white: boolean; px: number; py: number }[] = []
   rows.forEach((row, rr) => {
     let cc = 0
     for (const ch of row) {
       if (/\d/.test(ch)) { cc += Number(ch); continue }
-      const t = ch.toLowerCase() as 'p', white = ch === ch.toUpperCase()
       const c = flipped ? 7 - cc : cc, r = flipped ? 7 - rr : rr
-      const px = x + c * sq, py = y + r * sq
-      const markup = render!(createElement(Piece, { t, white }))
-      jobs.push(img(markup, 100, 100).then((im) => { ctx.drawImage(im, px, py, sq, sq) }))
+      list.push({ r, t: ch.toLowerCase(), white: ch === ch.toUpperCase(), px: x + c * sq, py: y + r * sq })
       cc++
     }
   })
-  await Promise.all(jobs)
+  list.sort((a, b) => a.r - b.r) // far rows first so near pieces overlap them
+  for (const p of list) {
+    const im = await img(`spr/${p.white ? 'w' : 'b'}${p.t}.png`)
+    const h = sq * 1.45, w = (h * im.width) / im.height
+    ctx.drawImage(im, p.px + (sq - w) / 2, p.py + sq * 0.96 - h, w, h)
+  }
 }
 
 export async function renderExport(e: ScoreEntry): Promise<Blob> {
-  try { await Promise.all(['400 40px "Bebas Neue"', 'bold 24px "JetBrains Mono"', '400 24px "JetBrains Mono"'].map((f) => document.fonts.load(f))) } catch { /* fall back to system fonts */ }
-  if (!render) { const m = await import('react-dom/server'); render = (el) => m.renderToStaticMarkup(el) }
+  try { await Promise.all(['400 40px "Bebas Neue"', '600 24px "Be Vietnam Pro"', 'bold 24px "JetBrains Mono"', '400 24px "JetBrains Mono"'].map((f) => document.fonts.load(f))) } catch { /* fall back to system fonts */ }
+  if (getLang() === 'vi') { DISPLAY = SANS; MONO = SANS } else { DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'; MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace' } // Vietnamese accents need one font that has them
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')!
@@ -112,64 +118,61 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
 
   // 1: eye close-up and chapter number
   frame(ctx, M, ys[0], pw, hs[0])
-  const a = ART[e.botId]
-  const face = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `${import.meta.env.BASE_URL}assets/panels/${e.botId}-idle.jpg` })
-  ctx.save(); ctx.beginPath(); ctx.rect(M, ys[0], pw, hs[0]); ctx.clip()
-  const sc = Math.max(pw / face.width, hs[0] / face.height), dw = face.width * sc, dh = face.height * sc
-  ctx.drawImage(face, M + (pw - dw) / 2, ys[0] - (posY(a.idle, a.r, pw / hs[0]) / 100) * (dh - hs[0]), dw, dh)
-  ctx.restore()
+  const heart = e.reason === 'out of hearts'
+  const which = e.result === 'win' ? 'idle' : 'picked'
+  const artIm = await img(heroSrc(e.botId, which))
+  const eye = HERO[e.botId][which].eye
+  if (artIm) art(ctx, artIm, M, ys[0], pw, hs[0], eye)
   border(ctx, M, ys[0], pw, hs[0])
   ctx.fillStyle = INK; ctx.fillRect(M, ys[0] + hs[0] - 96, 360, 96)
-  text(ctx, `CH.${e.chapterNo}`, M + 22, ys[0] + hs[0] - 22, 84, PAPER)
-  text(ctx, story.name.toUpperCase(), M + pw - 22, ys[0] + hs[0] - 24, 56, INK, DISPLAY, 'right')
+  text(ctx, `${story.chapter}`, M + 22, ys[0] + hs[0] - 22, 84, PAPER)
+  text(ctx, story.name.toUpperCase(), M + pw - 22, ys[0] + hs[0] - 24, 56, PAPER, DISPLAY, 'right', 0, true)
 
   // 2: opening
   frame(ctx, M, ys[1], pw, hs[1])
   dots(ctx, M, ys[1], pw, hs[1], 12, 1.4, 'rgba(17,17,17,0.10)')
   await drawBoard(ctx, e.openingFen, M + 40, ys[1] + 40, 300, e.color === 'b')
-  text(ctx, 'OPENING', M + 380, ys[1] + 110, 92)
+  text(ctx, tr(['OPENING', 'KHAI CUỘC']), M + 380, ys[1] + 110, 92)
   text(ctx, e.openingName.toUpperCase(), M + 380, ys[1] + 170, 40, INK, MONO)
-  text(ctx, `${e.moves.slice(0, 6).join(' ')}`, M + 380, ys[1] + 230, 30, INK, MONO)
+  // the board above is the position after 8 plies, so list those 8 moves, numbered, four plies a line
+  const numbered = e.moves.slice(0, 8).map((m, i) => (i % 2 ? m : `${i / 2 + 1}.${m}`))
+  text(ctx, numbered.slice(0, 4).join(' '), M + 380, ys[1] + 226, 30, INK, MONO)
+  text(ctx, numbered.slice(4).join(' '), M + 380, ys[1] + 270, 30, INK, MONO)
   border(ctx, M, ys[1], pw, hs[1])
 
   // 3: turning point
   frame(ctx, M, ys[2], pw, hs[2])
   await drawBoard(ctx, e.turningFen, M + pw - 340, ys[2] + 40, 300, e.color === 'b', e.turningSq)
-  text(ctx, 'TURNING', M + 40, ys[2] + 130, 110)
-  text(ctx, 'POINT', M + 40, ys[2] + 235, 110)
-  text(ctx, `after ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} moves, the page turned`, M + 40, ys[2] + 300, 28, INK, MONO)
+  text(ctx, tr(['TURNING', 'ĐIỂM']), M + 40, ys[2] + 130, 110)
+  text(ctx, tr(['POINT', 'NGOẶT']), M + 40, ys[2] + 235, 110)
+  text(ctx, tr([`after ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} moves, the page turned`, `sau ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} nước, trang truyện lật`]), M + 40, ys[2] + 300, 28, INK, MONO)
   border(ctx, M, ys[2], pw, hs[2])
 
   // 4: climax
   frame(ctx, M, ys[3], pw, hs[3], INK)
+  const heroIm = artIm ?? null
+  if (heroIm) art(ctx, heroIm, M, ys[3], pw, hs[3], eye, e.result === 'win' ? 1.05 : 0.75)
   ctx.save(); ctx.beginPath(); ctx.rect(M, ys[3], pw, hs[3]); ctx.clip()
-  const cx = M + pw / 2, cy = ys[3] + hs[3] / 2
-  ctx.fillStyle = '#2b2b2b'
-  for (let i = 0; i < 70; i++) {
-    const a = (i / 70) * Math.PI * 2, wv = 0.012 + ((i * 37) % 10) / 400, r1 = 80 + ((i * 53) % 90)
-    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a - wv) * 900, cy + Math.sin(a - wv) * 900); ctx.lineTo(cx + Math.cos(a + wv) * 900, cy + Math.sin(a + wv) * 900); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.fill()
-  }
-  const comp = e.comp ?? [{ t: 'k' as const, atk: true, x: 38, y: 56, s: 60, r: -5 }, { t: 'k' as const, atk: false, x: 74, y: 40, s: 34, r: 8 }]
-  for (const c of comp) {
-    const sz = (c.s / 100) * pw * 0.9
-    const markup = render(createElement(Silhouette, { t: c.t, fill: c.atk ? PAPER : c.t === 'k' ? RED : INK, stroke: PAPER, face: c.atk ? INK : PAPER, w: 100 }))
-    const im = await img(markup, 100, 100)
-    ctx.save(); ctx.translate(M + (c.x / 100) * pw, ys[3] + (c.y / 100) * hs[3]); ctx.rotate((c.r * Math.PI) / 180)
-    ctx.drawImage(im, -sz / 2, -sz / 2, sz, sz); ctx.restore()
+  const cx = M + pw / 2, cy = ys[3] + hs[3] * 0.42
+  ctx.fillStyle = e.result === 'win' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.85)'
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2, wv = 0.012 + ((i * 37) % 10) / 400, r1 = 330 + ((i * 53) % 90)
+    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a - wv) * 1200, cy + Math.sin(a - wv) * 1200); ctx.lineTo(cx + Math.cos(a + wv) * 1200, cy + Math.sin(a + wv) * 1200); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.fill()
   }
   ctx.restore()
   border(ctx, M, ys[3], pw, hs[3])
-  text(ctx, e.sfx, M + pw / 2, ys[3] + hs[3] / 2 + 60, 230, PAPER, DISPLAY, 'center', -0.08, true)
-  ctx.strokeStyle = INK; ctx.lineWidth = 2
-  const res = e.mateName ?? (e.result === 'win' ? 'YOU WIN' : e.result === 'loss' ? 'YOU LOSE' : 'DRAW')
-  text(ctx, res.toUpperCase(), M + pw / 2, ys[3] + hs[3] - 26, 52, PAPER, DISPLAY, 'center')
+  const vi = getLang() === 'vi'
+  const word = heart ? (vi ? 'GỤC!' : 'DOWN!') : e.result === 'win' ? (vi ? 'THẮNG!' : 'WIN!') : e.result === 'loss' ? (vi ? 'THUA' : 'LOSS') : (vi ? 'HOÀ' : 'DRAW')
+  text(ctx, word, M + 36, ys[3] + hs[3] - 118, 124, e.result === 'win' || e.result === 'draw' ? PAPER : RED, SANS, 'left', -0.05, true)
+  ctx.fillStyle = INK; ctx.fillRect(M + 28, ys[3] + hs[3] - 92, 640, 64)
+  text(ctx, (e.mateName ? viMate(e.mateName) : e.reason === 'out of hearts' ? tr([`out of hearts on move ${Math.max(1, Math.ceil(e.moves.length / 2))}`, `hết tim ở nước ${Math.max(1, Math.ceil(e.moves.length / 2))}`]) : e.reason).toUpperCase(), M + 44, ys[3] + hs[3] - 44, 44, PAPER, SANS)
 
   // 5: result
   frame(ctx, M, ys[4], pw, hs[4])
   dots(ctx, M, ys[4], pw, hs[4], 12, 1.5, 'rgba(17,17,17,0.12)')
-  text(ctx, e.result === 'win' ? 'WIN' : e.result === 'loss' ? 'LOSS' : 'DRAW', M + 40, ys[4] + 100, 90, e.result === 'win' ? INK : INK)
-  text(ctx, e.title.toUpperCase(), M + 40, ys[4] + 170, 62)
-  text(ctx, e.playstyle.toUpperCase(), M + 40, ys[4] + 222, 40, INK, MONO)
+  text(ctx, tr(e.result === 'win' ? ['WIN', 'THẮNG'] : e.result === 'loss' ? ['LOSS', 'THUA'] : ['DRAW', 'HOÀ']), M + 40, ys[4] + 100, 90, e.result === 'win' ? INK : INK)
+  text(ctx, viTitle(e.title).toUpperCase(), M + 40, ys[4] + 170, 62)
+  text(ctx, viStyle(e.playstyle).toUpperCase(), M + 40, ys[4] + 222, 40, INK, MONO)
   text(ctx, `THE REGULARS · ${new Date(e.date).toLocaleDateString()}`, M + pw - 30, ys[4] + hs[4] - 24, 26, INK, MONO, 'right')
   border(ctx, M, ys[4], pw, hs[4])
 

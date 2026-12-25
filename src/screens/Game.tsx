@@ -237,7 +237,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       moves: sans, finalFen: chess.fen(), openingFen: G.recs[oIdx]?.fen ?? chess.fen(), turningFen: G.recs[tIdx]?.fen ?? chess.fen(),
       turningSq: G.recs[tIdx]?.to ?? 'e4', openingName: opening, mateName: mate?.name, sfx: sfxWord,
       stats: { captures: st.captures, sacrifices: st.sacrifices, longestThinkMs: st.longestThinkMs, accuracy, plies },
-      comp, flag: reason === 'flag', matingPiece: mate?.piece,
+      comp, flag: reason === 'flag', matingPiece: mate?.piece, hp: mode === 'nightmare' ? G.hp : undefined,
     }
     // stamps and flags
     const fl = store.getFlags()
