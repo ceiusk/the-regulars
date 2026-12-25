@@ -64,7 +64,8 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 
 // the bot is losing by about 0.8 of a pawn or more: it offers a draw itself, and says yes when the player asks
 const DRAW_EVAL = -80
-const OFFER_AFTER_PLY = 24
+const OFFER_AFTER_PLY = 16
+const OFFER_FLOOR = 250 // cp under OFFER_AT: a bot that is already lost does not ask, the offer belongs to level or slightly worse positions
 const MAX_OFFERS = 2
 const OFFER_GAP = 16
 const acceptsDraw = (evalBot: number, ply: number, grudge: number) => ply >= 16 && evalBot <= (grudge > GRUDGE_ON ? -300 : DRAW_EVAL) // a bitter bot only takes a draw when it is lost anyway
@@ -499,9 +500,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const botOffer = useCallback(async () => {
     const ply = G.chess.history().length
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
-    G.lowStreak = evalBot <= OFFER_AT[botId] ? G.lowStreak + 1 : 0
+    G.lowStreak = evalBot <= OFFER_AT[botId] && evalBot > OFFER_AT[botId] - OFFER_FLOOR ? G.lowStreak + 1 : 0
     if (G.grudge > GRUDGE_ON) return // not while it is sore
-    if (G.lowStreak < 3 || ply < OFFER_AFTER_PLY || G.drawOffers >= MAX_OFFERS || ply - G.lastOfferPly < OFFER_GAP) return
+    if (G.lowStreak < 2 || ply < OFFER_AFTER_PLY || G.drawOffers >= MAX_OFFERS || ply - G.lastOfferPly < OFFER_GAP) return
     G.drawOffers++; G.lastOfferPly = ply
     const t0 = performance.now()
     showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'offer', mode === 'nightmare') })
