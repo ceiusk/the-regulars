@@ -4,20 +4,19 @@ import sharp from 'sharp'
 import { mkdirSync, readdirSync } from 'node:fs'
 
 const SRC = 'assets-upload/regulars', OUT = 'public/assets/regulars'
-const CROP_BOTTOM = { intern: 0.072, queen: 0.055, sumo: 0.03 } // table or chessboard edges show under the hands in these frames; the hands are kept
-const MAX_W = 704
+const CROP_BOTTOM = {} // v3 frames have no table edge under the hands
+const OUT_W = 704, OUT_H = 880 // every frame the same size (a few gremlin frames come 1296x1616), so the figure never jumps between moods
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
-for (const who of readdirSync(SRC)) {
+for (const who of readdirSync(SRC).filter((n) => !n.includes('.'))) {
   mkdirSync(`${OUT}/${who}`, { recursive: true })
-  for (const f of readdirSync(`${SRC}/${who}`)) {
+  for (const f of readdirSync(`${SRC}/${who}`).filter((n) => n.endsWith('.webp'))) {
     let img = sharp(`${SRC}/${who}/${f}`)
     const meta = await img.metadata()
     const cut = Math.round(meta.height * (CROP_BOTTOM[who] ?? 0))
     if (cut) img = img.extract({ left: 0, top: 0, width: meta.width, height: meta.height - cut })
-    const w = Math.min(MAX_W, meta.width)
-    const { data, info } = await img.resize({ width: w }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const { data, info } = await img.resize(OUT_W, OUT_H, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
     const { width: W, height: H } = info
     // background colour: median of the top rows and both side columns (the sitter never touches them)
     const rs = [], gs = [], bs = []
@@ -59,6 +58,9 @@ for (const who of readdirSync(SRC)) {
       if (n < W * 0.55) break
       for (let x = 0; x < W; x++) out[(y * W + x) * 4 + 3] = 0
     }
+    let x0 = W, x1 = 0, y0 = H
+    for (let p = 0; p < W * H; p++) if (out[p * 4 + 3] > 128) { const x = p % W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, (p / W) | 0) }
+    console.log(who, f, 'bbox x', x0, x1, 'top', y0)
     await sharp(out, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 88, alphaQuality: 92 }).toFile(`${OUT}/${who}/${f}`)
   }
 }

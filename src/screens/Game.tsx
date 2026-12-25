@@ -92,7 +92,7 @@ interface Ctx {
   lowStreak: number // player moves in a row with the bot clearly behind
   grudge: number // 0-100: how sore the bot is after the player turned its draw offer down; fades every move
   bodyLv: Level // the face's evaluation level, with a dead band so it does not flicker
-  tension: number // rises on checks and sudden drops, falls every move
+  sore: number // how sour the face looks (0-100): jumps when the player turns a draw down, eases every move. The engine's grudge is this scaled per person.
   evalSm: number | null // opponent-side eval in pawns, smoothed
   offering: { at: number; t0: number; resolve: (yes: boolean) => void } | null
   afterCut: (() => void) | null
@@ -118,11 +118,12 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   useEffect(() => { setMoodOn(mood.k); if (mood.k === 'calm') return; const t = setTimeout(() => setMoodOn('calm'), 2400); return () => clearTimeout(t) }, [mood])
   const [lostHeart, setLostHeart] = useState(0)
   const [, setBodyTick] = useState(0)
-  const [flash, setFlash] = useState<BodyMood | null>(null)
+  const [flash, setFlash] = useState<BodyMood | 'special' | null>(null)
   const [blink, setBlink] = useState(false)
+  const [thinkLong, setThinkLong] = useState(false) // the opponent has been thinking for a while: eyes closed
   const [bodyReady, setBodyReady] = useState(false)
   const flashT = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const flashBody = useCallback((m: BodyMood) => { setFlash(m); clearTimeout(flashT.current); flashT.current = setTimeout(() => setFlash(null), 800) }, [])
+  const flashBody = useCallback((m: BodyMood | 'special', ms = 800) => { setFlash(m); clearTimeout(flashT.current); flashT.current = setTimeout(() => setFlash(null), ms) }, [])
   useEffect(() => { // now and then a focused opponent blinks: the closed-eyes frame for 120 ms
     let t: ReturnType<typeof setTimeout>, u: ReturnType<typeof setTimeout>
     const loop = () => { t = setTimeout(() => { setBlink(true); u = setTimeout(() => setBlink(false), 120); loop() }, 3000 + Math.random() * 3500) }
@@ -142,7 +143,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       eval: 0, turnStart: performance.now(), clock: { w: startMs(mode), b: startMs(mode) }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
       speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
-      drawBlocked: 0, drawOffers: 0, lastOfferPly: -99, lowStreak: 0, grudge: 0, bodyLv: 2, tension: 0, evalSm: null, offering: null, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
+      drawBlocked: 0, drawOffers: 0, lastOfferPly: -99, lowStreak: 0, grudge: 0, bodyLv: 2, sore: 0, evalSm: null, offering: null, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
     }
   }
   if (resume && !g.current.started && g.current.chess.history().length === 0 && resume.botId === botId) {
@@ -152,7 +153,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       // saves from before the Nightmare clock carry 10 min: cap them
       c.clock = { w: Math.min(resume.clock.w, startMs(mode)), b: Math.min(resume.clock.b, startMs(mode)) }
        c.recs = resume.recs as Ctx['recs']; c.stats = resume.stats as Ctx['stats']; c.turningIdx = resume.turningIdx
-      c.endgame = resume.endgame; c.lastCapturePly = resume.lastCapturePly; c.playerThinks = resume.playerThinks; c.hp = (resume as { hp?: number }).hp ?? NM_HEALTH; c.drawOffers = resume.drawOffers ?? 0; c.lastOfferPly = resume.lastOfferPly ?? -99; c.lowStreak = resume.lowStreak ?? 0; c.grudge = resume.grudge ?? (resume.bitter ? 60 : 0); c.started = true; c.turnStart = performance.now()
+      c.endgame = resume.endgame; c.lastCapturePly = resume.lastCapturePly; c.playerThinks = resume.playerThinks; c.hp = (resume as { hp?: number }).hp ?? NM_HEALTH; c.drawOffers = resume.drawOffers ?? 0; c.lastOfferPly = resume.lastOfferPly ?? -99; c.lowStreak = resume.lowStreak ?? 0; c.grudge = resume.grudge ?? (resume.bitter ? 60 : 0); c.sore = c.grudge; c.started = true; c.turnStart = performance.now()
     } catch { store.clearGame() }
   }
   const G = g.current
@@ -347,8 +348,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       const sign = G.botColor === 'w' ? 1 : -1, eb = (evalAfter * sign) / 100, eb0 = (evalBefore * sign) / 100
       G.evalSm = smooth(G.evalSm, eb)
       G.bodyLv = nextLevel(G.bodyLv, G.evalSm)
-      G.tension = G.tension * 0.6 + (chess.inCheck() && chess.turn() === G.botColor ? 0.6 : 0) + (eb - eb0 < -0.6 ? 0.4 : 0)
-      if (Math.abs(eb - eb0) > 1.8) flashBody(eb - eb0 > 0 ? 'smug' : 'shocked') // a big swing: react for 0.8 s, then settle by the position
+      if (Math.abs(eb - eb0) > 1.8) flashBody(eb - eb0 > 0 ? 'smug' : 'shocked', 1000) // a big swing: react for 1 s, then settle by the position
       setBodyTick((t) => t + 1)
     }
     const facts: MoveFacts = moveFacts(chess, m, evalBefore, evalAfter, G.endgame)
@@ -474,7 +474,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const panic = mode !== 'normal' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', bitter: G.grudge > GRUDGE_ON, grudge: GRUDGE_ATTACKS[botId] ? Math.round(G.grudge * GRUDGE_K[botId]) : 0, mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
     const epoch = G.epoch
+    const tl = setTimeout(() => setThinkLong(true), 2000)
     const [res] = await Promise.all([engine(req), sleep(d)])
+    clearTimeout(tl); setThinkLong(false)
     if (G.over || G.dead || epoch !== G.epoch) return
     // no usable reply (engine error or timeout): play any legal move rather than leave the player waiting
     let mv = res.move
@@ -500,14 +502,17 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (G.over || G.dead) return
     if (yes) { await finish('draw', 'agreement'); return }
     G.grudge = Math.min(100, G.grudge + Math.round(75 * GRUDGE_K[botId]))
+    G.sore = Math.min(100, G.sore + 75)
     setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
     setBodyTick((t) => t + 1)
-    showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'sour', mode === 'nightmare') })
+    flashBody('special', 1200) // the one-off sore frame for 1.2 s, then the plain grudge face
+    if (botId !== 'monk') showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'sour', mode === 'nightmare') })
     force()
   }, [G, botId, mode, finish, showSpoken])
 
   const afterPlayerMove = useCallback(async (m: Move, thinkMs: number) => {
     G.grudge = Math.max(0, G.grudge - 5) // the sulk eases by the move
+    G.sore = Math.max(0, G.sore - 5)
     await processMove(m, true, thinkMs)
     G.busy = false
     force()
@@ -621,14 +626,14 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (ply < G.drawBlocked) { showSpoken(G.speech.declineLine()); return }
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
     if (acceptsDraw(evalBot, ply, G.grudge)) { showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'take', mode === 'nightmare') }); void finish('draw', 'agreement') }
-    else { G.drawBlocked = ply + 10; showSpoken(G.speech.declineLine()); force() }
+    else { G.drawBlocked = ply + 10; flashBody('smug', 1000); showSpoken(G.speech.declineLine()); force() } // turning the player's offer down: a gloating second
   }
   const resign = () => { setPanel(null); void finish('loss', 'resign') }
 
   // ----- derived render data
   const seated = use25 || use3d
-  const baseMood = moodOf(G.bodyLv, G.tension, G.grudge)
-  const bodyMood: BodyMood = flash ?? (blink && baseMood === 'focused' ? 'closed' : baseMood)
+  const baseMood = moodOf(G.bodyLv, G.sore)
+  const bodyMood: BodyMood | 'special' = flash ?? (thinkLong || (blink && baseMood === 'focused') ? 'closed' : baseMood)
   const lean: Lean = G.bodyLv === 0 ? 'deep' : G.bodyLv >= 3 ? 'in' : G.bodyLv <= 1 ? 'back' : 'mid'
   const chess = G.chess
   const board = chess.board()

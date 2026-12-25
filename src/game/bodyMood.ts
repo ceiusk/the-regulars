@@ -12,13 +12,13 @@ export const nextLevel = (lv: Level, e: number): Level => {
   return l as Level
 }
 
-const HARSH: BodyMood[] = ['smug', 'pleased', 'focused', 'annoyed', 'pressured']
+const HARSH: BodyMood[] = ['smug', 'pleased', 'focused', 'pressured', 'annoyed']
 
-/** Face for the evaluation level. A grudge shows one step harsher than the position justifies, and past 60 it is the grudge face itself. */
-export const moodOf = (lv: Level, tension: number, grudge: number): BodyMood => {
-  const base: BodyMood = lv === 4 ? 'smug' : lv === 3 ? 'pleased' : lv === 2 ? 'focused' : lv === 1 ? (tension >= 0.5 ? 'pressured' : 'annoyed') : 'pressured'
-  if (grudge >= 60) return 'grudge'
-  return grudge >= 25 ? HARSH[Math.min(4, HARSH.indexOf(base) + 1)] : base
+/** Face for the evaluation level: slightly behind is pressured, badly behind is annoyed. A grudge shows one step harsher, and from 30 up it is the grudge face itself. */
+export const moodOf = (lv: Level, grudge: number): BodyMood => {
+  const base: BodyMood = lv === 4 ? 'smug' : lv === 3 ? 'pleased' : lv === 2 ? 'focused' : lv === 1 ? 'pressured' : 'annoyed'
+  if (grudge >= 30) return 'grudge'
+  return grudge >= 10 ? HARSH[Math.min(4, HARSH.indexOf(base) + 1)] : base
 }
 
 /** Smoothed eval update: half the new reading each move. */
