@@ -101,6 +101,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const reduced = settings.intensity === 'reduced'
   const [, force] = useReducer((n: number) => n + 1, 0)
   const [mood, setMood] = useState<{ k: Mood; n: number }>({ k: 'calm', n: 0 })
+  const [moodOn, setMoodOn] = useState<Mood>('calm') // same 2.4 s window BotFace uses, so the whole panel can react
+  useEffect(() => { setMoodOn(mood.k); if (mood.k === 'calm') return; const t = setTimeout(() => setMoodOn('calm'), 2400); return () => clearTimeout(t) }, [mood])
   const [lostHeart, setLostHeart] = useState(0)
   const workerRef = useRef<Worker | null>(null)
   const flags = useMemo(() => store.getFlags(), [])
@@ -614,18 +616,17 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
-        <section className={'seat opp' + clockCls(oppRem)}>
-          <div className="seat-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} /></div>
-          <div className="seat-body">
-            <div className="seat-head">
-              <b className="nm">{story.name.toUpperCase()}</b>
-              <span className="mono">{story.rating} · {story.chapter}</span>
-              {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
-            </div>
-            <div className="seat-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="left" className="seatb" />}</div>
-            <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
+      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+        <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
+          <BotFace id={botId} mood={mood.k} nonce={mood.n} />
+          <i className="sl" /><i className="shade" />
+          <div className="o-head">
+            <b className="nm">{story.name.toUpperCase()}</b>
+            <span className="mono">{story.rating} · {story.chapter}</span>
+            {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
           </div>
+          <div className="o-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" className="seatb" />}</div>
+          <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
         </section>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
@@ -651,7 +652,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           )}
         </div>
         <section className={'seat me' + clockCls(myRem) + (mode === 'nightmare' && G.hp <= 2 ? ' low' : '')}>
-          <div className="seat-art me"><Piece t="k" white={G.playerColor === 'w'} /></div>
           <div className="seat-body">
             <div className="seat-head">
               <b className="nm">{tr(['YOU', 'BẠN'])}</b>
@@ -672,7 +672,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
                 </div>
               )}
             </div>
-            <div className="seat-say">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
+            <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
             <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
           </div>
         </section>

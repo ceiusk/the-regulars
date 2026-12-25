@@ -15,6 +15,18 @@ export const ART: Record<BotId, { idle: number; picked: number; r: number }> = {
   mirror: { idle: 0.4, picked: 0.4, r: 300 / 230 },
 }
 
+// HD frames (public/assets/panels/hd): eye line (fraction of height) and height / width per frame
+type F = { e: number; r: number }
+const HD: Record<BotId, { idle: F; picked: F }> = {
+  intern: { idle: { e: 0.5, r: 1509 / 900 }, picked: { e: 0.5, r: 1221 / 732 } },
+  gremlin: { idle: { e: 0.44, r: 1509 / 936 }, picked: { e: 0.5, r: 1221 / 756 } },
+  accountant: { idle: { e: 0.4, r: 1509 / 1017 }, picked: { e: 0.43, r: 1221 / 822 } },
+  monk: { idle: { e: 0.3, r: 1389 / 1185 }, picked: { e: 0.3, r: 1128 / 963 } },
+  sumo: { idle: { e: 0.27, r: 1389 / 1734 }, picked: { e: 0.28, r: 1128 / 1407 } },
+  queen: { idle: { e: 0.3, r: 1476 / 1848 }, picked: { e: 0.27, r: 1194 / 1497 } },
+  mirror: { idle: { e: 0.38, r: 1476 / 1068 }, picked: { e: 0.4, r: 1194 / 864 } },
+}
+
 /** object-position y (%) that puts the eyes a little above the middle of a box with the given width/height ratio */
 export const posY = (e: number, r: number, box: number) => {
   const H = r, B = 1 / box // image height and box height, in units of box width
@@ -42,11 +54,11 @@ export function BotFace({ id, mood, nonce, className }: { id: BotId; mood: Mood;
     return () => clearTimeout(t)
   }, [mood, nonce])
   const picked = live !== 'calm'
-  const a = ART[id]
+  const a = HD[id]
   return (
     <div ref={ref} className={`botface ${live} ${className ?? ''}`} data-bot={id}>
-      <img src={`${BASE}assets/panels/${id}-idle.jpg`} alt="" draggable={false} style={{ opacity: picked ? 0 : 1, objectPosition: `50% ${posY(a.idle, a.r, box)}%` }} />
-      <img src={`${BASE}assets/panels/${id}-picked.jpg`} alt="" draggable={false} style={{ opacity: picked ? 1 : 0, objectPosition: `50% ${posY(a.picked, a.r, box)}%` }} />
+      <img src={`${BASE}assets/panels/hd/${id}-idle.webp`} alt="" draggable={false} style={{ opacity: picked ? 0 : 1, objectPosition: `50% ${posY(a.idle.e, a.idle.r, box)}%` }} />
+      <img src={`${BASE}assets/panels/hd/${id}-picked.webp`} alt="" draggable={false} style={{ opacity: picked ? 1 : 0, objectPosition: `50% ${posY(a.picked.e, a.picked.r, box)}%` }} />
     </div>
   )
 }
