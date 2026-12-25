@@ -402,21 +402,22 @@ export class CutDirector {
       return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number], solo: false }
     }
     if (ty === 'p') { // a tiny pawn seen from behind, low, facing the towering victim
-      const pos = ap.clone().addScaledVector(dir, -0.8); pos.y = 0.22
-      this.focus(pos, vp.clone().setY(0.95), 62, aspect); this.roll = 0.08
+      const pos = ap.clone().addScaledVector(dir, -1.7).addScaledVector(perp, 1.3); pos.y = 0.1 // small at the bottom, the victim towering to the top edge
+      this.focus(pos, vp.clone().addScaledVector(dir, -0.8).setY(1.0), 62, aspect); this.roll = 0.08
       return { ink: atk?.color === 'w', cen: [0.5, 0.35], solo: false }
     }
     if (ty === 'k') { // one slow low angle: the king's shadow falls over the victim
-      const pos = T.clone().addScaledVector(dir, 2.3); pos.y = 0.14
-      this.focus(pos, ap.clone().setY(1.1), 62, aspect); this.roll = -0.06
-      return { ink: false, cen: [0.5, 0.3], solo: false }
+      const pos = ap.clone().addScaledVector(dir, -2.6).addScaledVector(perp, 0.9); pos.y = 0.15 // the king's back huge in the foreground, the victim ahead of him
+      this.focus(pos, vp.clone().setY(0.9), 64, aspect); this.roll = -0.06
+      return { ink: atk?.color === 'w', cen: [0.5, 0.3], solo: false }
     }
     if (ty === 'q') { // three thin slits: the queen crosses from a different side in each
       const a = [-0.9, 0.9, 0.4][i] ?? 0, S = T.clone().addScaledVector(dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a), -0.8)
       if (atk) { atk.mesh.position.set(S.x, 0, S.z); atk.mesh.quaternion.identity(); atk.mesh.scale.set(1, 1, 1) }
-      const mid = S.clone().add(T).multiplyScalar(0.5), side = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a + Math.PI / 2), pos = mid.clone().addScaledVector(side, (i === 1 ? -1 : 1) * 1.9); pos.y = 0.7
-      this.focus(pos, mid.clone().setY(0.75), 70, aspect); this.roll = (i - 1) * 0.12
-      return { ink: i !== 1, cen: [0.5, 0.5], solo: false }
+      atk?.mesh.quaternion.setFromAxisAngle(this.bigAxis(), [0.5, -0.5, 0.9][i] ?? 0) // a different pose in each slit
+      const side = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a + Math.PI / 2), pos = S.clone().addScaledVector(side, 2.3); pos.y = 0.8
+      this.focus(pos, S.clone().setY(0.8), 85, aspect); this.roll = (i - 1) * 0.12
+      return { ink: true, cen: [0.5, 0.5], solo: true } // one whole white queen on black, the victim only appears in the next shot
     }
     if (ty === 'n') {
       if (i === 1) return crown()

@@ -133,6 +133,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
 
   // ----- render state
   const [cuts, setCuts] = useState<Cut[]>([])
+  const lastBigCut = useRef(-1e9)
   const [selected, setSelected] = useState<string | null>(null)
   const [targets, setTargets] = useState<{ sq: string; capture: boolean }[]>([])
   const [last, setLast] = useState<{ from: string; to: string; key: number } | null>(null)
@@ -412,6 +413,11 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       evalForPlayer: G.eval * (G.playerColor === 'w' ? 1 : -1),
     })
     const cut = planCut(facts, m, line ?? undefined)
+    if (cut && cut.kind === 'capture' && cut.panels === 3) { // two full cuts never run back to back: a reply capture soon after gets the short version
+      const now = performance.now()
+      if (now - lastBigCut.current < 9000) cut.panels = 2
+      else lastBigCut.current = now
+    }
     if (line) showSpoken(line, m.to)
     if (cut && cut.tier > 1) pushCut(cut)
     else if (cut) { setHitWord({ word: cut.sfx, sq: m.to, key: ply }); setTimeout(() => setHitWord((h) => (h && h.key === ply ? null : h)), 700) }
