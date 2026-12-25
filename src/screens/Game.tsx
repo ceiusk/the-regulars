@@ -135,7 +135,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const [slash, setSlash] = useState<{ sq: string; key: number } | null>(null)
   const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; piece?: Spoken & { sq?: string }; k: number }>({ k: 0 })
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
-  const [panel, setPanel] = useState<null | 'moves' | 'resign'>(null)
+  const [panel, setPanel] = useState<null | 'moves' | 'resign' | 'menu'>(null)
   const [intro, setIntro] = useState(!G.started)
   const [now, setNow] = useState(0)
   const [fail3d, setFail3d] = useState(false)
@@ -576,6 +576,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const myRem = remaining(G.playerColor)
   const capByMe = capturedBy(G.playerColor)
   const capByBot = capturedBy(botSide)
+  const ahead = capByMe.reduce((n, c) => n + VAL[c], 0) / 100 - capByBot.reduce((n, c) => n + VAL[c], 0) / 100 // pawns ahead, + when the player is
   void now
 
   const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
@@ -614,16 +615,18 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         </div>
       )}
       <main className={'col game' + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
-        <section className={'panel opp' + clockCls(oppRem)}>
-          <div className="eyebox"><BotFace id={botId} mood={mood.k} nonce={mood.n} /></div>
-          <div className="who">
-            <b className="nm">{story.name.toUpperCase()}</b>
-            <span className="mono">{story.rating} · {story.chapter}</span>
-            <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}</div>
+        <section className={'seat opp' + clockCls(oppRem)}>
+          <div className="seat-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} /></div>
+          <div className="seat-body">
+            <div className="seat-head">
+              <b className="nm">{story.name.toUpperCase()}</b>
+              <span className="mono">{story.rating} · {story.chapter}</span>
+              {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
+            </div>
+            <div className="seat-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="left" className="seatb" />}</div>
+            <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
           </div>
-          {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
         </section>
-        <div className="lane top">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" />}</div>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
             <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
@@ -647,36 +650,48 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           )}
         </div>
-        <div className="lane bottom">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" />}</div>
-        <section className={'panel me' + clockCls(myRem)}>
-          <div className="who">
-            <b className="nm">{tr(['YOU', 'BẠN'])}</b>
-            <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])} · {G.playerColor === 'w' ? tr(['WHITE', 'TRẮNG']) : tr(['BLACK', 'ĐEN'])}</span>
-            <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}</div>
-          </div>
-          {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
-          {mode === 'nightmare' && (
-            <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
-              {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
-                const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
-                return (
-                  <svg key={i} viewBox="0 0 24 24" className={v === 0 && lostHeart ? 'lost' : ''}>
-                    <defs><clipPath id={'hc' + i}><rect x="0" y="0" width={v === 2 ? 24 : v === 1 ? 12 : 0} height="24" /></clipPath></defs>
-                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#f4f1ea" stroke="#111" strokeWidth="2" />
-                    <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#d92323" stroke="#111" strokeWidth="2" clipPath={`url(#hc${i})`} />
-                  </svg>
-                )
-              })}
+        <section className={'seat me' + clockCls(myRem) + (mode === 'nightmare' && G.hp <= 2 ? ' low' : '')}>
+          <div className="seat-art me"><Piece t="k" white={G.playerColor === 'w'} /></div>
+          <div className="seat-body">
+            <div className="seat-head">
+              <b className="nm">{tr(['YOU', 'BẠN'])}</b>
+              <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
+              {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
+              {mode === 'nightmare' && (
+                <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
+                  {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
+                    const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
+                    return (
+                      <svg key={i} viewBox="0 0 24 24" className={v === 0 && lostHeart ? 'lost' : ''}>
+                        <defs><clipPath id={'hc' + i}><rect x="0" y="0" width={v === 2 ? 24 : v === 1 ? 12 : 0} height="24" /></clipPath></defs>
+                        <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#f4f1ea" stroke="#111" strokeWidth="2" />
+                        <path d="M12 21C4 15 2 11 2 7.5A5 5 0 0 1 12 6a5 5 0 0 1 10 1.5C22 11 20 15 12 21Z" fill="#d92323" stroke="#111" strokeWidth="2" clipPath={`url(#hc${i})`} />
+                      </svg>
+                    )
+                  })}
+                </div>
+              )}
             </div>
-          )}
+            <div className="seat-say">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
+            <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
+          </div>
         </section>
-        <nav className={'controls' + (mode === 'normal' ? ' five' : '')}>
-          <button onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
+        <nav className="dock">
           {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
-          <button onClick={offerDraw}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
-          <button onClick={() => { const s = store.getSettings(); s.sound = !s.sound; store.saveSettings(s); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
+          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
+
+        {panel === 'menu' && (
+          <div className="overlay" onClick={() => setPanel(null)}>
+            <div className="panelbox sheet menusheet" onClick={(e) => e.stopPropagation()}>
+              <button onClick={() => { setPanel(null); offerDraw() }}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
+              <button onClick={() => { const st = store.getSettings(); st.sound = !st.sound; store.saveSettings(st); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
+              <button className="danger" onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
+              <button onClick={() => setPanel(null)}>{tr(['CLOSE', 'ĐÓNG'])}</button>
+            </div>
+          </div>
+        )}
 
         {panel === 'moves' && (
           <div className="overlay" onClick={() => setPanel(null)}>
