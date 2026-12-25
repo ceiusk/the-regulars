@@ -14,6 +14,7 @@ export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 
 export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
 /** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
 export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'capture' && s.panels === 3
+const lastVar: Record<string, number> = {} // which of a piece's two attacks it used last: never the same twice in a row
 const HOLD = 240 // ms the inverted frame is held on the blow
 
 const FILES = 'abcdefgh'
@@ -42,7 +43,7 @@ const LAYOUT: Record<number, number[][][]> = {
   6: [[[0, 0], [1, 0], [1, 0.36], [0, 0.43]], [[0, 0.46], [1, 0.39], [1, 1], [0, 1]]], // rook: a wide low panel straight down the file
   7: [[[0.05, 0.92], [0.9, 0.05], [1, 0.12], [0.12, 1]], [[0, 0], [0.87, 0], [0, 0.9], [0, 0.9]], [[1, 0.18], [1, 1], [0.18, 1], [0.18, 1]]], // bishop: a thin diagonal slit, then the page cut in two triangles along it
   8: [[[0, 0], [1, 0], [1, 1], [0, 1]]], // pawn: one full panel, a tiny pawn in front of the towering victim
-  9: [[[0, 0], [0.33, 0], [0.28, 1], [0, 1]], [[0.355, 0], [0.66, 0], [0.64, 1], [0.31, 1]], [[0.685, 0], [1, 0], [1, 1], [0.665, 1]]], // queen: three tall slits side by side, one flash after another
+  9: [[[0, 0.02], [1, 0], [1, 0.3], [0, 0.38]], [[0, 0.34], [1, 0.42], [1, 0.68], [0, 0.62]], [[0, 0.66], [1, 0.72], [1, 1], [0, 1]]], // queen: three wide diagonal bands stacked down the page, flashing in one after another
   10: [[[0, 0], [1, 0], [1, 1], [0, 1]]], // king: one full-screen low angle
   3: [[[0, 0], [1, 0], [1, 0.3], [0, 0.37]], [[0, 0.395], [1, 0.325], [1, 0.665], [0, 0.72]], [[0, 0.745], [1, 0.69], [1, 1], [0, 1]]],
 }
@@ -126,6 +127,7 @@ export class CutDirector {
   private wordSpr: THREE.Sprite | null = null
   private inv = false
   private burst = false
+  private variant = 0
   private ghosts: THREE.Object3D[] = []
   private cracks: THREE.Object3D[] = []
   private crackMats: THREE.Material[] = []
@@ -238,6 +240,8 @@ export class CutDirector {
       const m = sc.makePiece('p', spec.mover); m.position.copy(this.T); sc.root.add(m)
       this.pawn = { mesh: m, type: 'p', color: spec.mover, sq: spec.to }
     }
+    const lt0 = this.atk?.type ?? '', ov = (globalThis as { __cutVariant?: number }).__cutVariant
+    this.variant = !this.big ? 0 : ov ?? (lastVar[lt0] = 1 - (lastVar[lt0] ?? 1))
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
     sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 2 : 0 })
@@ -340,7 +344,7 @@ export class CutDirector {
     const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     if (atk) {
       const ty = atk.type, pos = A.clone(), far = T.clone().addScaledVector(dir, -(ty === 'r' || ty === 'b' ? this.pathLen() : ty === 'p' ? 1.8 : ty === 'k' ? 3.2 : 2.7))
-      let th = 0, sx = 1, sy = 1, y = 0, tr = 0 // tr: how much of a speed trail to draw
+      let th = 0, sx = 1, sy = 1, y = 0, tr = 0, spin = 0 // tr: how much of a speed trail to draw
       const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
       if (t < tl.tF) { // wind-up, away from the target
         pos.lerpVectors(A, far, ease((t - 150) / (tl.tF - 150)))
@@ -365,6 +369,15 @@ export class CutDirector {
         } else if (ty === 'k') { // slow, long wind-up, one heavy blow
           pos.lerpVectors(far, T, Math.pow(u, 4)); th = 0.5 * (1 - sm(0, 0.75, u)) - 0.6 * sm(0.85, 1, u); sy = 1 + 0.2 * sm(0.85, 1, u); sx = 1 - 0.08 * sm(0.85, 1, u)
         } else { pos.lerpVectors(far, T, Math.pow(u, 1.8)); th = 0.42 * (1 - sm(0, 0.3, u)) - 0.3 * u; tr = sm(0.5, 0.8, u) }
+        if (this.variant === 1) { // the second attack of each piece
+          const Y = new THREE.Vector3(0, 1, 0)
+          if (ty === 'n') spin = 12.57 * sm(0.3, 0.9, u) // a spinning drop
+          else if (ty === 'r') { pos.lerpVectors(far, T, sm(0.45, 1, u)); y = u < 0.55 ? 1.8 * sm(0, 0.5, u) : 1.8 * (1 - sm(0.55, 1, u)); th = -0.3 * sm(0.5, 1, u); this.rookF = 0; tr = 0 } // a hammer: up, then straight down
+          else if (ty === 'b') { pos.lerpVectors(far, T, sm(0.2, 1, u)); y = 1.3 * Math.sin(Math.PI * sm(0.2, 1, u)); spin = 12.57 * sm(0.3, 0.9, u); th = 0; tr = sm(0.3, 0.7, u); this.rookF = 0 } // a leaping spin
+          else if (ty === 'p') { const jab = Math.sin(Math.PI * sm(0, 0.4, u)); pos.lerpVectors(far, T, Math.max(0.45 * jab, sm(0.55, 1, u))); y = 0.25 * Math.sin(Math.PI * sm(0.55, 1, u)); th = -0.5 * jab } // a jab, then the real one
+          else if (ty === 'q') { const v = dir.clone().applyAxisAngle(Y, 6.283 * sm(0, 0.8, u)).multiplyScalar(-1.6 * (1 - sm(0.8, 1, u))); pos.set(T.x + v.x, 0, T.z + v.z); tr = 1; th = 0.2 } // a full circle round the victim, then in
+          else if (ty === 'k') { y = 2.4 * Math.sin(Math.PI * sm(0.25, 1, u)); pos.lerpVectors(far, T, sm(0.5, 1, u)); th = 0.3 * (1 - sm(0, 0.5, u)) } // a high leap and a stomp
+        }
       } else {
         pos.copy(T); this.rookF = 1
         const u = ease(post / 240)
@@ -375,6 +388,7 @@ export class CutDirector {
       }
       atk.mesh.position.set(pos.x, y, pos.z)
       atk.mesh.quaternion.setFromAxisAngle(ax, th); if (ty === 'n') atk.mesh.quaternion.multiply(this.facing())
+      if (spin) atk.mesh.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin))
       atk.mesh.scale.set(sx, sy, sx)
       for (let i = 0; i < 2; i++) { // afterimages: the same piece left behind along the line of the run
         let g = this.ghosts[i]
@@ -402,8 +416,8 @@ export class CutDirector {
       return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number], solo: false }
     }
     if (ty === 'p') { // a tiny pawn seen from behind, low, facing the towering victim
-      const pos = ap.clone().addScaledVector(dir, -1.7).addScaledVector(perp, 1.3); pos.y = 0.1 // small at the bottom, the victim towering to the top edge
-      this.focus(pos, vp.clone().addScaledVector(dir, -0.8).setY(1.0), 62, aspect); this.roll = 0.08
+      const pos = ap.clone().addScaledVector(dir, -1.9).addScaledVector(perp, 1.4); pos.y = 0.04 // small at the bottom, the victim towering to the top edge
+      this.focus(pos, vp.clone().addScaledVector(dir, -0.6).setY(1.5), 72, aspect); this.roll = 0.08
       return { ink: atk?.color === 'w', cen: [0.5, 0.35], solo: false }
     }
     if (ty === 'k') { // one slow low angle: the king's shadow falls over the victim
@@ -411,13 +425,15 @@ export class CutDirector {
       this.focus(pos, vp.clone().setY(0.9), 64, aspect); this.roll = -0.06
       return { ink: atk?.color === 'w', cen: [0.5, 0.3], solo: false }
     }
-    if (ty === 'q') { // three thin slits: the queen crosses from a different side in each
-      const a = [-0.9, 0.9, 0.4][i] ?? 0, S = T.clone().addScaledVector(dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a), -0.8)
-      if (atk) { atk.mesh.position.set(S.x, 0, S.z); atk.mesh.quaternion.identity(); atk.mesh.scale.set(1, 1, 1) }
-      atk?.mesh.quaternion.setFromAxisAngle(this.bigAxis(), [0.5, -0.5, 0.9][i] ?? 0) // a different pose in each slit
-      const side = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a + Math.PI / 2), pos = S.clone().addScaledVector(side, 2.3); pos.y = 0.8
-      this.focus(pos, S.clone().setY(0.8), 85, aspect); this.roll = (i - 1) * 0.12
-      return { ink: true, cen: [0.5, 0.5], solo: true } // one whole white queen on black, the victim only appears in the next shot
+    if (ty === 'q') { // three bands: the whole white queen dashes left to right, right to left, then at the viewer
+      const cam = T.clone().addScaledVector(perp, 3.1), R = new THREE.Vector3(perp.z, 0, -perp.x), e = ease(lt / 0.32)
+      const from = i === 0 ? T.clone().addScaledVector(R, -1.4) : i === 1 ? T.clone().addScaledVector(R, 1.4) : T.clone().addScaledVector(perp, -0.8)
+      const to = i === 0 ? T.clone().addScaledVector(R, 1.4) : i === 1 ? T.clone().addScaledVector(R, -1.4) : T.clone().addScaledVector(perp, 1.2)
+      const q = from.lerp(to, e)
+      if (atk) { atk.mesh.position.set(q.x, 0, q.z); atk.mesh.quaternion.setFromAxisAngle(this.bigAxis(), i === 0 ? 0.45 : i === 1 ? -0.45 : 0.1); atk.mesh.scale.set(1, 1, 1) }
+      const pos = cam.clone(); pos.y = 0.8
+      this.focus(pos, T.clone().setY(0.75), 46, aspect); this.roll = (i - 1) * 0.08
+      return { ink: true, cen: [0.5, 0.5], solo: true }
     }
     if (ty === 'n') {
       if (i === 1) return crown()
@@ -510,7 +526,7 @@ export class CutDirector {
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
     if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.atk?.type === 'k' ? 5 : 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
     this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkLine.set(wantInv ? '#000000' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
-    if (!this.hit && this.crackAt < 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
+    if (!this.hit && this.crackAt < 0 && this.variant === 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
     this.poseBig(t, now)
     if (this.hit && !held && this.atk && now - this.impactAt - HOLD > 250) this.clearAround(this.atk.mesh.position, now - this.impactAt - HOLD)
     this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
@@ -598,7 +614,7 @@ export class CutDirector {
       paintLettering(c, word, ({ n: 'n', r: 'r', k: 'r', b: 'b', q: 'b' } as Record<string, WordStyle>)[this.atk?.type ?? ''], Math.floor(this.impactAt) % 97)
       this.wordTex!.needsUpdate = true
     }
-    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: 0.8, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
+    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
@@ -764,10 +780,12 @@ export class CutDirector {
       add(g); return g
     }
     const hole = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
-    if (ty === 'n' || ty === 'k') { // a crater with radial cracks
+    if (ty === 'n' || ty === 'k' || (ty === 'r' && this.variant === 1)) { // a crater with radial cracks
       hole(0.45)
       for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
       for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
+    } else if (ty === 'b' && this.variant === 1) { // two crossing cuts
+      for (const a of [-0.8, 0.8]) { const ang = da + a; branch(O.clone().addScaledVector(V(ang), -2.5), ang, 5, 0.1, 0.02, 1, 'both') }
     } else if (ty === 'r') { // the whole path of the charge tears open behind the rook, wide and black, slabs thrown up on both sides one after another
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
       branch(far, da, L + 0.5, 0.32, 0.06, 1, true, { at: 0, trench: true })
@@ -781,6 +799,9 @@ export class CutDirector {
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
       branch(far, da, L + 1.2, 0.11, 0.02, 1, 'both', { at: 0, trench: true }) // one clean slash, tapered at both ends
       branch(far.clone().addScaledVector(this.perp, 0.17).addScaledVector(this.dir, 0.5), da, L * 0.8, 0.05, 0.02, 1, 'both', { at: 0, trench: true }) // the other half of the floor sits slightly off the line
+    } else if (ty === 'q' && this.variant === 1) { // the circle she ran round the victim, with cracks off it
+      const rg = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.34, 48).rotateX(-Math.PI / 2), ink); this.crackGeos.push(rg.geometry); rg.position.copy(O); rg.renderOrder = 6; add(rg)
+      for (let i = 0; i < 6; i++) branch(O.clone().addScaledVector(V((i / 6) * 6.283), 1.2), (i / 6) * 6.283 + R(-0.3, 0.3), R(0.8, 1.6), 0.09, 0.4, 1)
     } else if (ty === 'q') { // three crossing cuts that meet at her square
       for (const a of [-0.9, 0.9, 0.4]) { const ang = da + a; branch(O.clone().addScaledVector(V(ang), -2.6), ang, 5.2, 0.1, 0.02, 1, 'both') }
     } else { // smaller damage
@@ -1011,7 +1032,7 @@ export class CutDirector {
     if (this.ringAt < 0) return
     const k = (now - this.ringAt) / (spec.kind === 'promo' ? 520 : this.big ? 600 : 560)
     ring.visible = k < 1
-    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : this.big ? 0.5 + 3.2 * ease(k) : 0.4 + 1.9 * ease(k))
+    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : this.big ? (0.5 + 3.2 * ease(k)) * (this.variant === 1 && this.atk?.type === 'k' ? 1.8 : 1) : 0.4 + 1.9 * ease(k))
     m.color.copy(spec.kind === 'capture' ? (this.inv ? PAPER : INK) : RED); m.opacity = 1 - k * k
   }
 }
