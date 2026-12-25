@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { RegularOpponent } from './data';
 import { tr } from '../i18n'
 import { readIndex, writeIndex } from './storage';
@@ -10,6 +10,29 @@ interface OpponentSelectProps {
 }
 
 const BASE = import.meta.env.BASE_URL
+
+// Room mood per person: light colour [r,g,b], epithet [en, vi], chapter.
+const MOOD: Record<string, { ar: number; rgb: string; ch: string; epi: [string, string] }> = {
+  intern: { ar: 0.601, rgb: '255, 196, 120', ch: 'CH.1', epi: ['counter duty', 'trực quầy'] },
+  gremlin: { ar: 0.615, rgb: '140, 235, 170', ch: 'CH.2', epi: ['double pudding', 'pudding đôi'] },
+  accountant: { ar: 0.649, rgb: '255, 236, 170', ch: 'CH.3', epi: ['snack fund', 'quỹ ăn vặt'] },
+  monk: { ar: 0.719, rgb: '255, 170, 90', ch: 'CH.4', epi: ['the wobbly table', 'cái bàn khập khiễng'] },
+  sumo: { ar: 1.377, rgb: '255, 120, 96', ch: 'CH.5', epi: ['good push', 'cú đẩy đẹp'] },
+  queen: { ar: 1.354, rgb: '214, 160, 255', ch: 'CH.6', epi: ['deadline', 'hạn chót'] },
+  mirror: { ar: 0.767, rgb: '110, 225, 255', ch: 'CH.7', epi: ['', ''] },
+}
+const RAYS = Array.from({ length: 40 }, (_, i) => {
+  const a = (i / 40) * Math.PI * 2, w = 0.035 + ((i * 7) % 5) * 0.012
+  const p = (r: number, d: number) => `${50 + Math.cos(a + d) * r},${50 + Math.sin(a + d) * r}`
+  return `${p(0, 0)} ${p(80, -w)} ${p(80, w)}`
+})
+const MOTES = Array.from({ length: 16 }, (_, i) => ({
+  l: (i * 61) % 100, t: (i * 37) % 80, s: 2 + (i % 3), d: -((i * 1.7) % 9), u: 7 + (i % 5) * 2,
+}))
+const LAMPS = [6, 27, 49, 71, 92]
+const CUPS = [16, 58, 84]
+const NEAR_FACTOR = 1.55 // foreground slides this much faster than the far room
+const GHOST_FACTOR = 0.55 // big name behind the panel slides slower than the panel
 const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
 const LAST_INDEX_KEY = 'last-opponent-index';
@@ -21,6 +44,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
   const [isPicked, setIsPicked] = useState(false);
   const [isShaking, setIsShaking] = useState(false);
   const [isPopping, setIsPopping] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(() =>
@@ -41,6 +65,8 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
   } | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const popTimerRef = useRef<number | null>(null);
+  const leaveTimerRef = useRef<number | null>(null);
+  const dirRef = useRef(1);
 
   const activeOpponent = opponents[activeIndex];
   const lastIndex = opponents.length - 1;
@@ -69,6 +95,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
     return () => {
       if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
       if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+      if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
     };
   }, []);
 
@@ -76,6 +103,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
     (next: number) => {
       const clamped = Math.max(0, Math.min(lastIndex, next));
       if (clamped !== activeIndex) {
+        dirRef.current = clamped > activeIndex ? 1 : -1;
         setActiveIndex(clamped);
         setIsPicked(false);
         setIsPopping(false);
@@ -127,7 +155,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
   }, [activeOpponent.locked, triggerShake]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    if (leaving || (event.button !== 0 && event.pointerType === 'mouse')) return;
     const target = event.target as HTMLElement;
     const onPanel = Boolean(target.closest('[data-panel-frame="true"]'));
     pointerStartRef.current = {
@@ -201,6 +229,13 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
   const clampedProgress = Math.max(0, Math.min(1, baseProgress + dragProgressDelta));
   const panoramaTranslateX = -clampedProgress * panoramaRangePx;
 
+  const nearTranslateX = -clampedProgress * panoramaRangePx * NEAR_FACTOR;
+  const sitDown = () => {
+    if (leaving) return;
+    setLeaving(true);
+    leaveTimerRef.current = window.setTimeout(() => onSitDown(activeOpponent), 520);
+  };
+  const mood = MOOD[activeOpponent.id];
   const panelVisualTranslateX = isDragging ? dragOffsetPx : 0;
   const showPickedState = isPicked && !activeOpponent.locked;
 
@@ -208,66 +243,119 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
     <main className="regulars-shell" aria-label="Chọn đối thủ THE REGULARS">
       <section
         ref={stageRef}
-        className={`scene-stage${showPickedState ? ' is-picked' : ''}`}
+        className={`scene-stage${showPickedState ? ' is-picked' : ''}${leaving ? ' is-leaving' : ''}${activeOpponent.locked ? ' is-locked' : ''}`}
+        style={{ '--glow': mood.rgb } as CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => finishPointer(e, false)}
         onPointerCancel={(e) => finishPointer(e, true)}
       >
-        <div className="panorama-layer" aria-hidden="true">
-          <img
-            ref={panoramaImgRef}
-            src={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`}
-            alt=""
-            className={`panorama-image${isDragging ? ' is-dragging' : ''}`}
-            draggable={false}
-            onLoad={measureLayout}
-            style={{ transform: `translate3d(${panoramaTranslateX}px, 0, 0)` }}
-          />
-          <div className="panorama-wash" />
+        <div className="world" style={{ animationName: activeIndex % 2 ? 'dolly-b' : 'dolly-a' }}>
+          <div className="panorama-layer" aria-hidden="true">
+            <img
+              ref={panoramaImgRef}
+              src={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`}
+              alt=""
+              className={`panorama-image${isDragging ? ' is-dragging' : ''}`}
+              draggable={false}
+              onLoad={measureLayout}
+              style={{ transform: `translate3d(${panoramaTranslateX}px, 0, 0)` }}
+            />
+            <div className="panorama-wash" />
+            <div className="room-glow" />
+            {MOTES.map((m, i) => (
+              <i key={i} className="mote" style={{ left: `${m.l}%`, top: `${m.t}%`, width: m.s, height: m.s, animationDelay: `${m.d}s`, animationDuration: `${m.u}s` }} />
+            ))}
+          </div>
         </div>
 
         <div className="panel-layer">
           <div
             className={`panel-track${isDragging ? ' is-dragging' : ''}`}
-            style={{ transform: `translate3d(${panelVisualTranslateX}px, 0, 0)` }}
+            style={{ transform: `translate3d(${panelVisualTranslateX}px, 0, 0)`, '--dx': `${panelVisualTranslateX}px` } as CSSProperties}
           >
-            <div
-              className={`panel-frame${isPopping ? ' is-popping' : ''}${isShaking ? ' is-shaking' : ''}`}
-              data-panel-frame="true"
-              data-opponent-id={activeOpponent.id}
-              data-state={showPickedState ? 'picked' : 'idle'}
-              role="button"
-              tabIndex={0}
-              aria-label={
-                activeOpponent.locked
-                  ? 'Đối thủ bị khóa'
-                  : `Chọn ${activeOpponent.displayName}, rating ${activeOpponent.displayRating}`
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  triggerPick();
-                }
-              }}
-            >
-              <img
-                src={BASE + activeOpponent.idleSrc}
-                alt={activeOpponent.locked ? 'Đối thủ chưa mở khóa' : activeOpponent.displayName}
-                className="panel-img"
-                style={{ display: showPickedState ? 'none' : 'block' }}
-                draggable={false}
-              />
-              {!activeOpponent.locked && (
-                <img
-                  src={BASE + activeOpponent.pickedSrc}
-                  alt={activeOpponent.displayName}
-                  className="panel-img"
-                  style={{ display: showPickedState ? 'block' : 'none' }}
-                  draggable={false}
-                />
-              )}
+            <div className="ghost-name" aria-hidden="true" key={`g${activeIndex}`}>
+              {activeOpponent.displayName.toUpperCase()}
             </div>
+            <svg className="rays" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {RAYS.map((pts, i) => <polygon key={i} points={pts} />)}
+            </svg>
+            <div className="panel-enter" key={activeIndex} style={{ '--dir': dirRef.current } as CSSProperties}>
+              <div className="panel-pose">
+                <div className="panel-backing" aria-hidden="true" />
+                <div
+                  className={`panel-frame${isPopping ? ' is-popping' : ''}${isShaking ? ' is-shaking' : ''}`}
+                  data-panel-frame="true"
+                  style={{ '--ar': mood.ar } as CSSProperties}
+                  data-opponent-id={activeOpponent.id}
+                  data-state={showPickedState ? 'picked' : 'idle'}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={
+                    activeOpponent.locked
+                      ? 'Đối thủ bị khóa'
+                      : `Chọn ${activeOpponent.displayName}, rating ${activeOpponent.displayRating}`
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      triggerPick();
+                    }
+                  }}
+                >
+                  <img
+                    src={BASE + activeOpponent.idleSrc}
+                    alt={activeOpponent.locked ? 'Đối thủ chưa mở khóa' : activeOpponent.displayName}
+                    className="panel-img"
+                    style={{ display: showPickedState ? 'none' : 'block' }}
+                    draggable={false}
+                  />
+                  {!activeOpponent.locked && (
+                    <img
+                      src={BASE + activeOpponent.pickedSrc}
+                      alt={activeOpponent.displayName}
+                      className="panel-img"
+                      style={{ display: showPickedState ? 'block' : 'none' }}
+                      draggable={false}
+                    />
+                  )}
+                  {activeOpponent.locked && (
+                    <>
+                      <img src={BASE + activeOpponent.idleSrc} alt="" className="panel-img glitch glitch-a" draggable={false} />
+                      <img src={BASE + activeOpponent.idleSrc} alt="" className="panel-img glitch glitch-b" draggable={false} />
+                      <span className="crt-lines" />
+                      <span className="crt-roll" />
+                    </>
+                  )}
+                </div>
+                <span className="rating-tag" aria-hidden="true">
+                  <small>{mood.ch}</small>
+                  {activeOpponent.displayRating}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="near-layer" aria-hidden="true">
+          <div
+            className={`near-track${isDragging ? ' is-dragging' : ''}`}
+            style={{ transform: `translate3d(${nearTranslateX}px, 0, 0)`, width: `${viewportWidth + panoramaRangePx * NEAR_FACTOR}px` }}
+          >
+            {LAMPS.map((x, i) => (
+              <div key={x} className="lamp" style={{ left: `${x}%`, animationDelay: `${-i * 1.3}s`, '--len': `${10 + (i % 3) * 12}px` } as CSSProperties}>
+                <b className="cord" />
+                <b className="shade" />
+                <b className="bulb" />
+              </div>
+            ))}
+            <div className="table-top" />
+            {CUPS.map((x, i) => (
+              <div key={x} className="cup" style={{ left: `${x}%` }}>
+                <svg viewBox="0 0 24 30" className="steam"><path d="M8 28C4 22 12 18 8 12C5 8 10 4 8 0" /><path d="M16 28C12 21 20 18 16 11" style={{ animationDelay: `${-1.1 - i}s` }} /></svg>
+                <b />
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -280,24 +368,28 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
           }
         }}
       >
-        <div className="identity-row">
+        <div className="identity-row" key={`i${activeIndex}`}>
           <h1 className="opponent-name">{activeOpponent.displayName}</h1>
-          <span className="opponent-rating">{activeOpponent.displayRating}</span>
+          <span className="strength" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, i) => (
+              <i key={i} className={!activeOpponent.locked && i < Math.ceil(activeOpponent.rating / 300) ? 'on' : ''} style={{ height: 6 + i * 2 }} />
+            ))}
+          </span>
         </div>
 
         <div className="dialogue-slot" aria-live="polite">
           {showPickedState ? (
-            <p className="opponent-quote">&ldquo;{activeOpponent.quote}&rdquo;</p>
-          ) : null}
+            <p className="opponent-quote" key="q">&ldquo;{activeOpponent.quote}&rdquo;</p>
+          ) : (
+            <p className="opponent-epithet" key="e">
+              {mood.ch}{mood.epi[0] ? ` · ${tr(mood.epi)}` : ''}
+            </p>
+          )}
         </div>
 
         <div className="action-slot">
           {showPickedState ? (
-            <button
-              type="button"
-              className="sit-down-button"
-              onClick={() => onSitDown(activeOpponent)}
-            >
+            <button type="button" className="sit-down-button" onClick={sitDown}>
               {tr(['Sit down', 'Ngồi xuống'])}
             </button>
           ) : null}
