@@ -13,7 +13,7 @@ export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 
 /** local-space clip planes of a broken piece's chunk; the default never clips */
 export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
 /** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
-export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => (s.kind === 'capture' && s.panels === 3) || s.kind === 'mate' // checkmate is the biggest blow of the game: the mating piece strikes the king with its own attack
+export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => (s.kind === 'capture' && s.panels === 3) || s.kind === 'mate' || s.kind === 'check' // checkmate is the biggest blow of the game: the mating piece strikes the king with its own attack
 /** painted words are kept: each is drawn, measured and uploaded once (ahead of the first cut when the board is idle), and the same texture is reused */
 interface WordArt { tex: THREE.CanvasTexture; box: [number, number, number, number] }
 const wordArts = new Map<string, WordArt>()
@@ -41,7 +41,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
+  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : k === 'check' ? { tF: 520, hit: 840, total: 2000, at: [0, 70, 140] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -240,7 +240,7 @@ export class CutDirector {
     sc.tweens.length = 0
     for (const it of sc.items.values()) it.mesh.scale.set(1, 1, 1) // a move tween cut short must not leave a piece half-grown
     this.A = sqPos(spec.from); this.T = sqPos(spec.to); this.dest = this.T.clone()
-    if (spec.kind === 'mate') { const kg = [...sc.items.values()].find((i) => i.type === 'k' && i.color !== spec.mover); if (kg) this.T = kg.mesh.position.clone().setY(0) } // the mating piece strikes the king where it stands, then goes back to its own square
+    if (spec.kind === 'mate' || spec.kind === 'check') { const kg = [...sc.items.values()].find((i) => i.type === 'k' && i.color !== spec.mover); if (kg) this.T = kg.mesh.position.clone().setY(0) } // the mating piece strikes the king where it stands, then goes back to its own square
     this.F.copy(this.T)
     this.dir = this.T.clone().sub(this.A).setY(0)
     if (this.dir.lengthSq() < 1e-4) this.dir.set(0, 0, -1)
@@ -321,7 +321,7 @@ export class CutDirector {
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
     if (this.big) {
       this.dropChunks(); this.removeEyes(); this.dropCracks(); this.ghosts.forEach((g) => g.parent?.remove(g)); this.ghosts = []; sc.whiteTone(false)
-      if (this.spec?.kind === 'mate') { if (this.vic) { this.vic.mesh.visible = true; if (!this.vic.mesh.parent) sc.root.add(this.vic.mesh) } } // the king stands again for the board behind the result
+      if (this.spec?.kind === 'mate' || this.spec?.kind === 'check') { if (this.vic) { this.vic.mesh.visible = true; if (!this.vic.mesh.parent) sc.root.add(this.vic.mesh) } } // the king stands again for the board behind the result
       else if (this.vic?.mesh.parent) sc.root.remove(this.vic.mesh)
       if (this.atk) { this.atk.mesh.position.copy(this.dest); this.atk.mesh.position.y = 0; this.atk.mesh.quaternion.identity(); this.atk.mesh.scale.set(1, 1, 1) }
       if (this.wordSpr) this.wordSpr.visible = false
@@ -429,6 +429,7 @@ export class CutDirector {
         else if (ty === 'b') { pos.addScaledVector(dir, 0.9 * ease(post / 260)); sy = 1.2 - 0.2 * u }
         else { sx = 1.06 - 0.06 * u; sy = 0.94 + 0.06 * u }
       }
+      if (this.spec?.kind === 'check' && this.hit) pos.copy(T).addScaledVector(dir, -1.15 * ease(post / 350))
       if (this.spec?.kind === 'mate' && this.hit) pos.copy(T).addScaledVector(dir, -1.15 * ease(post / 350)) // the winner stands over the fallen king, not on him
       atk.mesh.position.set(pos.x, y, pos.z)
       atk.mesh.quaternion.setFromAxisAngle(ax, th); if (ty === 'n') atk.mesh.quaternion.multiply(this.facing())
@@ -446,6 +447,11 @@ export class CutDirector {
       const fall = new THREE.Vector3(0, 1, 0).cross(dir).normalize()
       vic.mesh.quaternion.setFromAxisAngle(fall, th); vic.mesh.scale.set(1, 1, 1)
       vic.mesh.position.set(T.x + dir.x * 0.6 * ease(f), 0.36 * Math.sin(th), T.z + dir.z * 0.6 * ease(f))
+    }
+    if (vic && this.broke && this.spec?.kind === 'check') { // the king reels back from the blow and rights himself: check, not mate
+      const th = 0.45 * Math.sin(Math.min(1, post / 700) * Math.PI) * Math.exp(-post / 900)
+      vic.mesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0).cross(dir).normalize(), th); vic.mesh.scale.set(1, 1, 1)
+      vic.mesh.position.set(T.x + dir.x * 0.3 * th, 0, T.z + dir.z * 0.3 * th)
     }
     if (vic && vic.mesh.parent && !this.broke) {
       let amp = 0, th = 0, sx = 1, sy = 1
@@ -576,7 +582,7 @@ export class CutDirector {
     const held = this.hit && now < this.holdEnd
     if (held) t = tl.hit
     else if (this.hit) t = now - this.t0
-    if (this.hit && !this.broke) { this.broke = true; if (this.spec?.kind !== 'mate') this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
+    if (this.hit && !this.broke) { this.broke = true; if (this.spec?.kind !== 'mate' && this.spec?.kind !== 'check') this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
     const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
     if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.atk?.type === 'k' ? 5 : 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
