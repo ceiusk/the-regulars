@@ -142,7 +142,7 @@ export class CutDirector {
   private inv = false
   private burst = false
   private variant = 0
-  private rehearsing: { timers: number[]; pieces: THREE.Object3D[] } | null = null
+  private warmTimers: number[] = [] // the timers that warm up the words
   private ghosts: THREE.Object3D[] = []
   private cracks: THREE.Object3D[] = []
   private crackMats: THREE.Material[] = []
@@ -231,7 +231,6 @@ export class CutDirector {
   // ------------------------------------------------------------------ start / stop
   start(spec: CutSpec) {
     const sc = this.sc
-    if (spec.id >= 0) this.abortRehearsal()
     if (this.active) this.stop()
     this.spec = spec; this.tl = cutTimeline(spec); this.hit = false; this.active = true; this.ringAt = -1
     this.dropCracks(); this.crackAt = -1
@@ -257,7 +256,7 @@ export class CutDirector {
       this.pawn = { mesh: m, type: 'p', color: spec.mover, sq: spec.to }
     }
     const lt0 = this.atk?.type ?? '', ov = (globalThis as { __cutVariant?: number }).__cutVariant
-    this.variant = !this.big || spec.id < 0 ? 0 : ov ?? (lastVar[lt0] = 1 - (lastVar[lt0] ?? 1))
+    this.variant = !this.big ? 0 : ov ?? (lastVar[lt0] = 1 - (lastVar[lt0] ?? 1))
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
     sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 2 : 0 })
@@ -295,39 +294,15 @@ export class CutDirector {
     this.size = ''
   }
 
-  /**
-   * Play one whole big cut unseen while the board is idle (the stage canvas is hidden), a step at a time, and paint and upload every
-   * word: shaders, textures and geometry are all ready before the first real cut, so it does not hitch. A real cut cancels it at once.
-   */
+  /** paint, measure and upload every impact word while the board is idle, so the first cut does not stall on them */
   rehearse() {
-    const sc = this.sc
-    if (this.rehearsing || this.active || sc.dying || sc.tweens.length) return
-    const timers: number[] = [], pieces: THREE.Object3D[] = [], rh = { timers, pieces }
-    this.rehearsing = rh
-    const jobs: (() => void)[] = []
-    for (const [k, ws] of Object.entries(BIG_WORDS)) for (const w of ws) jobs.push(() => sc.renderer.initTexture(wordArt(w.normalize('NFC').toUpperCase(), WORD_STYLE[k]).tex))
-    let t0 = 0, n1 = 0
-    jobs.push(() => {
-      const [w, h] = this.wh(); if (!w || !h) { this.abortRehearsal(); return }
-      const a = sc.makePiece('n', 'w'), v = sc.makePiece('q', 'b'), from = 'f3', to = 'd4'
-      a.position.copy(sqPos(from)); v.position.copy(sqPos(to)); sc.root.add(a, v); pieces.push(a, v)
-      sc.dying = { atk: { mesh: a, type: 'n', color: 'w', sq: to }, victim: { mesh: v, type: 'q', color: 'b', sq: to }, from: sqPos(from), to: sqPos(to), arc: 0, timer: 0 }
-      this.start({ id: -1, kind: 'capture', panels: 3, mover: 'w', from, to, word: BIG_WORDS.n[0] })
-      this.rehearsing = rh; t0 = this.t0
-    })
-    const at = (ms: () => number) => jobs.push(() => { if (this.active && this.spec?.id === -1) this.render(ms()) })
-    at(() => t0 + 450); at(() => (n1 = t0 + this.tl.hit + 20)); at(() => n1 + 100); at(() => n1 + HOLD + 60); at(() => n1 + HOLD + 400); at(() => n1 + HOLD + 900)
-    jobs.push(() => this.abortRehearsal())
-    jobs.forEach((j, i) => timers.push(window.setTimeout(() => { if (this.rehearsing === rh) j() }, 400 + i * 90)))
+    const sc = this.sc, timers = this.warmTimers
+    let i = 0
+    for (const [k, ws] of Object.entries(BIG_WORDS)) for (const w of ws) timers.push(window.setTimeout(() => sc.renderer.initTexture(wordArt(w.normalize('NFC').toUpperCase(), WORD_STYLE[k]).tex), 500 + 120 * i++))
   }
   private abortRehearsal() {
-    const rh = this.rehearsing; if (!rh) return
-    this.rehearsing = null
-    rh.timers.forEach((t) => clearTimeout(t))
-    if (this.active && this.spec?.id === -1) this.stop()
-    for (const m of rh.pieces) this.sc.root.remove(m)
-    if (this.sc.dying && rh.pieces.includes(this.sc.dying.atk.mesh)) this.sc.dying = null
-    this.sc.dirty = true
+    this.warmTimers.forEach((t) => clearTimeout(t))
+    this.warmTimers = []
   }
 
   /** end the cut (finished or tapped away): leave the board as the move left it */
