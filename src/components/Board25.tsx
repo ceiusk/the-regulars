@@ -18,15 +18,16 @@ const PC_H = 1.82 // sprite height in squares
 /** layout for a given stage size: scale C (px per square) chosen so the whole board plus the tallest back-row piece fits */
 /** where the table starts: the opponent sits behind this line, hands resting on it */
 export const EDGE = 128
+const YS = 1.4 // ranks are spaced wider than files so the board fills the table without leaving the 78% width
 const BOARD_W = 0.78 // share of the screen width the board takes, table shows on both sides
 function layout(w: number, h: number) {
   const sP = (v: number) => D / (D - v * Math.sin(TH))
-  const proj1 = (v: number) => v * Math.cos(TH) * sP(v)
+  const proj1 = (v: number) => v * Math.cos(TH) * sP(v) * YS
   const wUnit = 2 * 4.12 * sP(4.12) // front edge width in squares
   const top = proj1(-3.5) - PC_H * 1.12 * sP(-3.5), bot = proj1(4.12) + 0.42
   const C = Math.max(20, Math.min((w * BOARD_W) / wUnit, (h - EDGE + 12) / (bot - top)))
   const THICK = 0.42 * C
-  const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: w / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s, s } }
+  const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: w / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s * YS, s } }
   // far king tips land just over the table edge, in front of the sitter's hands
   return { C, THICK, proj, y0: EDGE - 32 - top * C, W: w, H: h }
 }
