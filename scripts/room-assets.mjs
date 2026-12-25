@@ -274,7 +274,15 @@ async function buildFrameSet(id, count, skinTarget) {
       const ge = out[o + 1] - Math.max(out[o], out[o + 2])
       if (ge > 0) out[o + 1] = Math.round(Math.max(out[o], out[o + 2]) + ge * 0.12)
     }
-    await sharp(out, { raw: { width: bw, height: bh, channels: 4 } }).webp({ quality: 88, alphaQuality: 92, effort: 5 }).toFile(`${OUT}/frames/${id}/${f.name}.webp`)
+    let frameBuf = out
+    if (id === 'intern' && f.name === 'idle_02') {
+      // idle_02 is drawn about 8% wider than idle_01; squeeze it to the same silhouette width so the 550ms frame swap does not pop
+      const nw = Math.round(bw * 0.92), padL = Math.floor((bw - nw) / 2)
+      const scaled = await sharp(out, { raw: { width: bw, height: bh, channels: 4 } }).resize(nw, bh, { fit: 'fill' }).raw().toBuffer()
+      frameBuf = Buffer.alloc(bw * bh * 4)
+      for (let y = 0; y < bh; y++) scaled.copy(frameBuf, (y * bw + padL) * 4, y * nw * 4, (y + 1) * nw * 4)
+    }
+    await sharp(frameBuf, { raw: { width: bw, height: bh, channels: 4 } }).webp({ quality: 88, alphaQuality: 92, effort: 5 }).toFile(`${OUT}/frames/${id}/${f.name}.webp`)
   }
   return { id, frames: names.length, canvas: `${bw}x${bh}`, skinBefore: before?.join(','), skinAfter: null, target: skinTarget.join(',') }
 }
