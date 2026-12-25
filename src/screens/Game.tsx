@@ -104,6 +104,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const reduced = settings.intensity === 'reduced'
   const [, force] = useReducer((n: number) => n + 1, 0)
   const [mood, setMood] = useState<{ k: Mood; n: number }>({ k: 'calm', n: 0 })
+  const [tall, setTall] = useState(() => matchMedia('(min-height: 800px)').matches) // tall phones: bigger opponent panel, speech inside it
+  useEffect(() => { const m = matchMedia('(min-height: 800px)'), f = () => setTall(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   const [moodOn, setMoodOn] = useState<Mood>('calm') // same 2.4 s window BotFace uses, so the whole panel can react
   useEffect(() => { setMoodOn(mood.k); if (mood.k === 'calm') return; const t = setTimeout(() => setMoodOn('calm'), 2400); return () => clearTimeout(t) }, [mood])
   const [lostHeart, setLostHeart] = useState(0)
@@ -648,7 +650,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       )}
       <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} /><i className="sl" /><i className="shade" /></div>
+          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={tall ? 0.42 : 0.58} /><i className="sl" /><i className="shade" /></div>
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>
