@@ -6,6 +6,7 @@ import { readIndex, writeIndex } from './storage';
 
 interface OpponentSelectProps {
   opponents: RegularOpponent[];
+  onBack?: () => void;
   onSitDown: (opponent: RegularOpponent) => void;
 }
 
@@ -34,7 +35,7 @@ const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
 const LAST_INDEX_KEY = 'last-opponent-index';
 
-export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectProps) {
+export default function OpponentSelect({ opponents, onSitDown, onBack }: OpponentSelectProps) {
   const [activeIndex, setActiveIndex] = useState<number>(() =>
     readIndex(LAST_INDEX_KEY, opponents.length, 0),
   );
@@ -247,6 +248,11 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
         onPointerUp={(e) => finishPointer(e, false)}
         onPointerCancel={(e) => finishPointer(e, true)}
       >
+        {onBack && (
+          <button type="button" className="picker-back" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={onBack}>
+            {tr(['BACK', 'QUAY LẠI'])}
+          </button>
+        )}
         <div className="world" style={{ animationName: activeIndex % 2 ? 'dolly-b' : 'dolly-a' }}>
           <div className="panorama-layer" aria-hidden="true">
             <img
