@@ -18,7 +18,7 @@ export function preloadBody(id: BotId): Promise<void> {
 export function OpponentBody({ id, mood, lean, laugh }: { id: BotId; mood: BodyMood | 'special'; lean: Lean; laugh?: boolean }) {
   useEffect(() => { void preloadBody(id) }, [id])
   return (
-    <div className={`obody lean-${lean}${laugh ? ' laugh' : ''}`} data-bot={id}>
+    <div className={`obody lean-${lean}${laugh ? ' laugh' : ''}${mood === 'special' ? ' bright' : ''}`} data-bot={id}>
       <div className="obody-in">
         {frames(id).map((m) => <img key={m} src={src(id, m)} alt="" draggable={false} decoding="sync" style={{ opacity: m === (mood === 'special' ? SPECIAL[id] ?? 'grudge' : mood) ? 1 : 0 }} />)}
       </div>

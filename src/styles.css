@@ -706,7 +706,9 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 @keyframes olaugh { 0%, 100% { translate: 0 0; } 50% { translate: 1.5px -1.5px; } }
 body.reduced .obody-in, body.reduced .obody.laugh { animation: none; }
 body.reduced .obody { transition: none; }
-.col.game.seated .o-say { top: calc(100% + 40px); bottom: auto; }
+.col.game.seated .o-say { top: 40px; bottom: auto; left: auto; right: 8px; width: 36%; } /* beside the head, above the shoulder: never across the face, hands or pieces */
+.col.game.seated .stage-opp .bubble.seatb { max-width: 100%; font-size: 12.5px; line-height: 1.2; padding: 5px 8px; white-space: normal; }
+.obody.bright { filter: none; } /* the one-off sore pose is shown at full brightness */
 .col.game.seated .stage-opp .shade { display: none; }
 .col.game.seated .board-wrap.b25w { border-top: 0; background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }
 .col.game.seated .board-wrap.b25w:has(svg.b25.vb) { background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }
