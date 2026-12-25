@@ -555,7 +555,7 @@ export class Scene3D {
     this.renderer.setSize(w, h, false)
     this.res.value.set(w * this.px, h * this.px)
     this.camera.aspect = w / h
-    this.camera.fov = (2 * Math.atan(Math.tan((39 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
+    this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
     this.camera.updateProjectionMatrix()
     this.dirty = true
   }

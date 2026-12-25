@@ -672,3 +672,15 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .col.game.nm .drawoffer { background: #1a1312; color: #eee1d4; }
 .drawoffer button { background: #fff; color: #111; border: 2px solid #111; font-weight: 800; letter-spacing: .06em; }
 .drawoffer button.danger { background: #c4231f; color: #fff; }
+
+/* tall phones (844, 932): the opponent panel and the board take the extra height, controls stay at the bottom */
+.col.game { background: var(--paper2, #e9e3d4); }
+.col.game.nm { background: #14100f; }
+.board-wrap:not(.b3):not(.b25w) { margin-block: auto; }
+@media (min-height: 800px) {
+  .col.game { --game-chrome: 302px; }
+  .stage-opp { height: 196px; }
+  .o-say { top: auto; bottom: 8px; }
+  .stage-opp .caps { bottom: auto; top: 40px; left: 12px; }
+  .stage-opp .bubble.seatb { max-width: 80%; }
+}
