@@ -67,7 +67,7 @@
   pointer-events: auto;
   touch-action: none;
   filter: blur(2.2px) brightness(.6) saturate(.86);
-  transition: filter 380ms ease;
+  transition: filter 180ms ease;
   z-index: 1;
 }
 .room-person.is-focus {
@@ -228,6 +228,9 @@
 /* ---------- small top control: only a small faint BACK ---------- */
 .room-ui { pointer-events: auto; position: absolute; z-index: 20; display: flex; align-items: center; min-height: 44px; padding: 8px 1px; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: #f4f1ea; border-bottom: 1px solid rgba(244, 241, 234, .55); cursor: pointer; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 2px 12px rgba(0, 0, 0, .7); }
 .room-back { left: calc(env(safe-area-inset-left, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 12px); opacity: .58; font-size: 9.5px; border-bottom-color: rgba(244, 241, 234, .38); transition: opacity 200ms ease; }
+.room-sit { left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 26px); transform: translateX(-50%); font-size: 11px; letter-spacing: .18em; border-bottom-color: rgba(244, 241, 234, .8); animation: sit-in 240ms ease both; }
+.regulars-shell .room-sit:active { transform: translateX(-50%); }
+@keyframes sit-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .room-back:active, .room-back:focus-visible { opacity: 1; }
 .room-back:focus-visible, .verdict-actions button:focus-visible { outline: 1.5px solid #f4f1ea; outline-offset: 4px; }
 .room-ui:disabled { opacity: .4; cursor: default; }

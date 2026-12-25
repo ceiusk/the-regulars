@@ -99,7 +99,7 @@ function PersonSprite({ id, alt, picked, cut }: { id: RegularId; alt: string; pi
   return <img className="person-img" src={src} alt={alt} draggable={false} />;
 }
 const BREATHE_DELAY: Record<RegularId, string> = {
-  intern: '-0.6s', gremlin: '-1.1s', accountant: '-2.4s', monk: '-1.7s', sumo: '-0.3s', queen: '-2.9s', mirror: '0s',
+  intern: '0s', gremlin: '-1.1s', accountant: '-2.4s', monk: '-1.7s', sumo: '-0.3s', queen: '-2.9s', mirror: '0s',
 };
 const BREATHE_DUR: Record<RegularId, string> = {
   gremlin: '2.8s', intern: '3.6s', accountant: '4.0s', queen: '4.5s', sumo: '5.0s', monk: '6.0s', mirror: '0s',
@@ -138,7 +138,9 @@ function betweenCam(a: Camera, b: Camera, t: number, dip: number): Camera {
 }
 
 function coverS(vw: number, vh: number): number {
-  return Math.max(vw / (WORLD_W * 0.94), vh / (WORLD_H * 0.94));
+  const base = Math.max(vw / (WORLD_W * 0.94), vh / (WORLD_H * 0.94));
+  // on desktop the room fits in one view and the people look clustered; zoom in a bit so they spread to their corners and the camera pans
+  return vw >= 760 ? base * 1.25 : base;
 }
 
 // Wide shot that fills the whole viewport height: the room overflows the width and is never letterboxed.
@@ -292,7 +294,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     mountedRef.current = true;
     const idx = resultRef.current ? Math.max(0, opponents.findIndex((o) => o.id === resultRef.current!.botId)) : activeIndex;
     const target = opponents[idx] ?? opponents[0];
-    setCameraNow(wideCam(vp.w, vp.h, layoutById[target.id].camera_center_x * WORLD_W));
+    setCameraNow(wideCam(vp.w, vp.h, WORLD_W / 2));
     setWide(true);
     const timer = window.setTimeout(() => {
       setWide(false);
@@ -316,7 +318,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   useEffect(() => {
     if (!mountedRef.current) return;
     const to = wide
-      ? wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W)
+      ? wideCam(vp.w, vp.h, WORLD_W / 2)
       : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked);
     setCameraNow(to);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -330,7 +332,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       setPickedCutId(null);
       setLeaving(false);
       setWide(true);
-      setCameraNow(wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W));
+      setCameraNow(wideCam(vp.w, vp.h, WORLD_W / 2));
       timer = window.setTimeout(() => {
         setWide(false);
         animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 900, 0);
@@ -419,14 +421,18 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       triggerShake(id);
       return;
     }
-    if (pickedId === id) return; // already holding the picked pose
+    if (pickedId === id) {
+      // second selection: sit down and enter the match
+      pushIntoMatch(id);
+      return;
+    }
     cancelHold();
     setIntroOn(false);
     setPickedId(id);
     animateTo(focusCam(layoutById[id], vp.w, vp.h, true), 380, 0);
     // 120ms: hard cut to picked_01; hold it, then fade the ink frame and push the camera into the match
     cutTimerRef.current = window.setTimeout(() => setPickedCutId(id), PICK_CUT_MS);
-    leaveTimerRef.current = window.setTimeout(() => pushIntoMatch(id), PICK_HOLD_MS);
+    // no auto push: the player must select (tap) a second time to sit down
   }, [activeIndex, animateTo, cancelHold, focusIndex, layoutById, leaving, opponents, pickedId, pushIntoMatch, result, triggerShake, vp.h, vp.w, wide]);
 
   // ----- keyboard (desktop)
@@ -482,7 +488,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     const neighborIndex = activeIndex + dir;
     const neighbor = neighborIndex >= 0 && neighborIndex <= lastIndex ? neighborIndex : null;
     const base = wide
-      ? wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W)
+      ? wideCam(vp.w, vp.h, WORLD_W / 2)
       : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false);
     const progress = neighbor === null ? 0 : clamp(Math.abs(dx) / (vp.w * 0.62), 0, 1);
     dragRef.current = { neighbor, progress, base };
@@ -554,7 +560,8 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   // ----- derived visual state
   const resultOn = Boolean(result) && !leaving;
   const hasFocus = !wide && !dragging;
-  const focusId: RegularId | null = hasFocus ? activeOpponent.id : null;
+  // keep the subject sharp during the wide establishing shot so it does not pop when focus activates
+  const focusId: RegularId | null = wide ? activeOpponent.id : (hasFocus ? activeOpponent.id : null);
   const mirrorMood = shakeId === 'mirror' ? 'grudge_anger' : pickedId === 'mirror' ? 'smug' : mirrorFlash ?? 'focused';
   const mirrorL = layoutById.mirror;
   const mirrorBox = {
@@ -711,10 +718,23 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
         </button>
       )}
 
+      {pickedId && !leaving && !result && (
+        <button
+          type="button"
+          className="room-ui room-sit"
+          data-ui="true"
+          onPointerDown={stopPointer}
+          onPointerUp={stopPointer}
+          onClick={() => pushIntoMatch(pickedId)}
+        >
+          {tr(['SIT DOWN', 'NGỒI XUỐNG'])}
+        </button>
+      )}
+
       {introOn && !result && !pickedId && !leaving && (
         <div className="room-intro" aria-hidden="true">
           <p className="intro-eyebrow">THE REGULARS</p>
-          <p className="intro-line">{tr(['Swipe to move along the room. Tap the one in focus to sit down.', 'Quẹt để lia qua phòng. Chạm người đang ở gần để ngồi xuống.'])}</p>
+          <p className="intro-line">{tr(['Swipe to move along the room. Tap once to look, tap again to sit down.', 'Quẹt để lia qua phòng. Chạm một lần để nhìn, chạm lần nữa để ngồi xuống.'])}</p>
         </div>
       )}
 
