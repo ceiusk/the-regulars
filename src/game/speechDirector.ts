@@ -154,7 +154,7 @@ export class SpeechDirector {
       const lines = PLAYER_LINES[t]
       if (!lines) continue
       let text = this.fresh(lines)!
-      if (t === 'opening' && ev.openingName) text = `${ev.openingName}. ${viLine(text, 'player')}`
+      if (t === 'opening' && ev.openingName) text = [ev.openingName, viLine(text, 'player')].filter(Boolean).join('. ')
       return { voice: 'player', text }
     }
     return null
@@ -236,7 +236,7 @@ export class SpeechDirector {
     if (this.botId === 'mirror' && this.playerLines.length && ev.tier >= 1 && ev.ply - this.lastEcho > 8 && Math.random() < 0.3) {
       const text = pick(this.playerLines)
       this.lastEcho = ev.ply
-      return this.commit({ voice: 'system', text: `> "${text}"` }, 'opponent', ev)
+      return this.commit({ voice: 'system', text: `> "${viLine(text, 'player')}"` }, 'opponent', ev)
     }
     const total = this.counts.player + this.counts.opponent + this.counts.piece
     let best = options[0]
@@ -251,7 +251,7 @@ export class SpeechDirector {
   }
 
   private commit(s: Spoken, v: 'player' | 'opponent' | 'piece', ev: SpeechEvent): Spoken | null {
-    const text = viLine(s.text, s.voice === 'player' ? 'player' : s.voice === 'piece' ? s.piece?.t : this.botId)
+    const text = viLine(s.text, s.voice === 'player' ? 'player' : s.voice === 'piece' ? s.piece?.t ?? '' : this.botId)
     if (!text) return null // a Vietnamese line of '' means this speaker says nothing here
     this.counts[v]++
     this.used.add(s.text)
