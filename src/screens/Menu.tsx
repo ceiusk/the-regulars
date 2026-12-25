@@ -17,10 +17,10 @@ export function Title({ onPlay, onScorebook, onSettings }: { onPlay: () => void;
       <CafeScene enterRef={enter} />
       <div className="t-lang seg" role="group" aria-label="language"><button className={getLang() === 'vi' ? 'on' : ''} onClick={() => setLang('vi')}>VI</button><button className={getLang() === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button></div>
       <div className="t-box">
-        <button className="t-play" onClick={go}><img src={`${BASE}logo.png`} alt="" width="26" height="26" />{tr(['STEP INSIDE', 'VÀO QUÁN'])}</button>
-        <div className="t-row"><button onClick={onScorebook}>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</button><i aria-hidden>·</i><button onClick={onSettings}>{tr(['SETTINGS', 'CÀI ĐẶT'])}</button></div>
+        <button onClick={onScorebook}>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</button>
+        <button className="t-play" onClick={go}><img src={`${BASE}logo.png`} alt="" width="24" height="24" />{tr(['STEP INSIDE', 'VÀO QUÁN'])}</button>
+        <button onClick={onSettings}>{tr(['SETTINGS', 'CÀI ĐẶT'])}</button>
       </div>
-      <div className="t-wipe" />
     </div>
   )
 }
@@ -44,7 +44,7 @@ export function ModePick({ mode, color, onColor, onPick, onBack }: { mode: Mode;
             <button key={c.id} className={'m-card ' + (night ? 'night' : 'day') + (locked ? ' locked' : '') + (c.id === mode ? ' on' : '') + (night && shake ? ' shake' : '')}
               onAnimationEnd={() => setShake(false)}
               onClick={() => { if (locked) { setShake(true); return } onPick(c.id as Mode) }}>
-              <i style={{ backgroundImage: `url(${BASE}assets/menu/cafe_front.webp)`, backgroundPosition: c.id === 'normal' ? '12% 63%' : c.id === 'rapid' ? '78% 66%' : '78% 58%' }} />
+              <i style={{ backgroundImage: `url(${BASE}assets/menu/base.webp)`, backgroundPosition: c.id === 'normal' ? '12% 63%' : c.id === 'rapid' ? '78% 66%' : '78% 58%' }} />
               <b>{c.name}</b><span>{c.line}</span>{locked && <em>{tr(['LOCKED', 'ĐÃ KHOÁ'])}</em>}
             </button>
           )
