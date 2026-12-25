@@ -13,7 +13,7 @@ export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 
 /** local-space clip planes of a broken piece's chunk; the default never clips */
 export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
 /** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
-export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'capture' && s.panels === 3
+export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => (s.kind === 'capture' && s.panels === 3) || s.kind === 'mate' // checkmate is the biggest blow of the game: the mating piece strikes the king with its own attack
 /** painted words are kept: each is drawn, measured and uploaded once (ahead of the first cut when the board is idle), and the same texture is reused */
 interface WordArt { tex: THREE.CanvasTexture; box: [number, number, number, number] }
 const wordArts = new Map<string, WordArt>()
@@ -41,7 +41,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] }
+  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -142,6 +142,7 @@ export class CutDirector {
   private inv = false
   private burst = false
   private variant = 0
+  private dest = new THREE.Vector3() // where the attacker really ends up (the victim's square in a capture, its own square in a mate)
   private warmTimers: number[] = [] // the timers that warm up the words
   private ghosts: THREE.Object3D[] = []
   private cracks: THREE.Object3D[] = []
@@ -238,7 +239,9 @@ export class CutDirector {
     if (spec.kind !== 'capture' && sc.dying) sc.flushDying()
     sc.tweens.length = 0
     for (const it of sc.items.values()) it.mesh.scale.set(1, 1, 1) // a move tween cut short must not leave a piece half-grown
-    this.A = sqPos(spec.from); this.T = sqPos(spec.to); this.F.copy(this.T)
+    this.A = sqPos(spec.from); this.T = sqPos(spec.to); this.dest = this.T.clone()
+    if (spec.kind === 'mate') { const kg = [...sc.items.values()].find((i) => i.type === 'k' && i.color !== spec.mover); if (kg) this.T = kg.mesh.position.clone().setY(0) } // the mating piece strikes the king where it stands, then goes back to its own square
+    this.F.copy(this.T)
     this.dir = this.T.clone().sub(this.A).setY(0)
     if (this.dir.lengthSq() < 1e-4) this.dir.set(0, 0, -1)
     this.dir.normalize()
@@ -318,8 +321,9 @@ export class CutDirector {
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
     if (this.big) {
       this.dropChunks(); this.removeEyes(); this.dropCracks(); this.ghosts.forEach((g) => g.parent?.remove(g)); this.ghosts = []; sc.whiteTone(false)
-      if (this.vic?.mesh.parent) sc.root.remove(this.vic.mesh)
-      if (this.atk) { this.atk.mesh.position.copy(this.T); this.atk.mesh.position.y = 0; this.atk.mesh.quaternion.identity(); this.atk.mesh.scale.set(1, 1, 1) }
+      if (this.spec?.kind === 'mate') { if (this.vic) { this.vic.mesh.visible = true; if (!this.vic.mesh.parent) sc.root.add(this.vic.mesh) } } // the king stands again for the board behind the result
+      else if (this.vic?.mesh.parent) sc.root.remove(this.vic.mesh)
+      if (this.atk) { this.atk.mesh.position.copy(this.dest); this.atk.mesh.position.y = 0; this.atk.mesh.quaternion.identity(); this.atk.mesh.scale.set(1, 1, 1) }
       if (this.wordSpr) this.wordSpr.visible = false
       this.hit = true
     } else if (sc.dying) sc.flushDying()

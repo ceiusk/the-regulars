@@ -25,7 +25,7 @@ import type { EngineRequest, EngineResponse } from '../engine/engine'
 import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
-import { planCut, nextCutId } from '../game/panelDirector'
+import { planCut, nextCutId, mateWord } from '../game/panelDirector'
 import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
 import { detectMate } from '../game/mates'
@@ -608,7 +608,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const topCut = cuts[0]
   const scope = G.over || intro ? [] : scopeTargets(chess)
   const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
-  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.sfx } : null), [stageOn, topCut])
+  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
   const mateColor = null as 'w' | 'b' | null
