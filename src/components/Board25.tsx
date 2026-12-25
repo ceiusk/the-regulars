@@ -95,22 +95,45 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
   const left = [proj(-4, -4, y0), proj(-4, 4, y0)], right = [proj(4, -4, y0), proj(4, 4, y0)]
   const fk = (p: { x: number; y: number }, dy = 0) => `${p.x.toFixed(1)},${(p.y + dy).toFixed(1)}`
 
+  // Tap resolution on the visible silhouette of each piece (sprite alpha), front piece first, so the visible part of a back-row
+  // piece selects it even when the piece in front is closer to the finger. Own piece beats enemy when nothing is selected; a legal
+  // target beats whatever overlaps it when something is.
+  const spr = useRef(new Map<string, ImageData | null>()).current
+  useEffect(() => {
+    for (const k of ['w', 'b']) for (const t of ['p', 'n', 'b', 'r', 'q', 'k']) {
+      if (spr.has(k + t)) continue
+      spr.set(k + t, null)
+      const im = new Image()
+      im.onload = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext('2d'); if (!x) return; x.drawImage(im, 0, 0); spr.set(k + t, x.getImageData(0, 0, c.width, c.height)) }
+      im.src = `${import.meta.env.BASE_URL}spr/${k}${t}.png`
+    }
+  }, [spr])
+  const solid = (pc: { sq: string; t: PK; w: boolean }, px: number, py: number) => {
+    const img = spr.get((pc.w ? 'w' : 'b') + pc.t)
+    if (!img) return false
+    const p = at(pc.sq), lift = selected === pc.sq ? 5 * p.s : 0
+    const H = PC_H * (pc.t === 'k' ? 1.12 : pc.t === 'q' ? 1.02 : 1) * C * p.s, Wd = (H * 140) / 291
+    const u = (px - p.x + Wd / 2) / Wd, v = (py - (p.y - lift) + H - 9 * p.s) / H
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return false
+    return img.data[((Math.floor(v * img.height) * img.width + Math.floor(u * img.width)) << 2) + 3] > 60
+  }
   const svgRef = useRef<SVGSVGElement>(null)
-  // Tap resolution: a legal-target tile wins; otherwise the piece whose body is nearest the finger; otherwise the tile under it.
   const tap = (e: React.MouseEvent<SVGSVGElement>) => {
     if (disabled) return
     const el = e.target as SVGElement
-    if (el.dataset?.t) { onSquare(el.dataset.sq!); return }
     const r = svgRef.current!.getBoundingClientRect()
     const px = e.clientX - r.left, py = e.clientY - r.top
-    let best: string | null = null, bd = 1e9
-    for (const pc of pieces) {
-      const p = at(pc.sq), h = C * PH * p.s
-      const dx = px - p.x, dy = py - (p.y - 0.42 * h)
-      const d = Math.hypot(dx * 1.15, dy)
-      if (d < bd && d < 0.55 * h) { bd = d; best = pc.sq }
-    }
-    if (best) { onSquare(best); return }
+    const front = pieces.slice().reverse() // pieces are sorted far to near
+    const hits = (tol: number) => front.filter((pc) => solid(pc, px, py) || (tol > 0 && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => solid(pc, px + Math.cos((i * Math.PI) / 4) * tol, py + Math.sin((i * Math.PI) / 4) * tol))))
+    const own = flipped ? 'b' : 'w'
+    const choose = (hs: typeof front) => (hs.find((h) => h.w === (own === 'w')) ?? hs[0])?.sq
+    const exact = hits(0)
+    const tgt = exact.find((h) => targets.some((t) => t.sq === h.sq))
+    if (selected && tgt) { onSquare(tgt.sq); return }
+    const ownHit = exact.find((h) => h.w === (own === 'w'))
+    if (el.dataset?.t && !ownHit) { onSquare(el.dataset.sq!); return }
+    const hit = choose(exact) ?? choose(hits(7))
+    if (hit) { onSquare(hit); return }
     if (el.dataset?.sq) onSquare(el.dataset.sq)
   }
 
