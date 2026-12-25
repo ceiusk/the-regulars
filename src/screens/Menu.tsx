@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { getFlags } from '../game/storage'
+import { CafeScene } from '../components/CafeScene'
 import { tr, getLang, setLang } from '../i18n'
 import type { ColorPref, Mode } from '../game/types'
 
@@ -7,13 +8,11 @@ const BASE = import.meta.env.BASE_URL
 
 export function Title({ onPlay, onScorebook, onSettings }: { onPlay: () => void; onScorebook: () => void; onSettings: () => void }) {
   return (
-    <div className="screen title" style={{ backgroundImage: `url(${BASE}cafe_day.jpg)` }}>
-      <div className="t-fade" />
+    <div className="screen title">
+      <CafeScene />
       <div className="t-lang seg" role="group" aria-label="language"><button className={getLang() === 'vi' ? 'on' : ''} onClick={() => setLang('vi')}>VI</button><button className={getLang() === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button></div>
       <div className="t-box">
-        <small>{tr(['CH.0 · BACK ROOM · OPEN TILL 2AM', 'CH.0 · PHÒNG SAU · MỞ TỚI 2 GIỜ SÁNG'])}</small>
-        <h1>THE REGULARS</h1>
-        <button className="t-play" onClick={onPlay}>{tr(['PLAY', 'CHƠI'])}</button>
+        <button className="t-play" onClick={onPlay}>{tr(['STEP INSIDE', 'VÀO QUÁN'])}</button>
         <div className="t-row"><button onClick={onScorebook}>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</button><button onClick={onSettings}>{tr(['SETTINGS', 'CÀI ĐẶT'])}</button></div>
       </div>
     </div>
@@ -39,7 +38,7 @@ export function ModePick({ mode, color, onColor, onPick, onBack }: { mode: Mode;
             <button key={c.id} className={'m-card ' + (night ? 'night' : 'day') + (locked ? ' locked' : '') + (c.id === mode ? ' on' : '') + (night && shake ? ' shake' : '')}
               onAnimationEnd={() => setShake(false)}
               onClick={() => { if (locked) { setShake(true); return } onPick(c.id as Mode) }}>
-              <i style={{ backgroundImage: `url(${BASE}cafe_day.jpg)` }} />
+              <i style={{ backgroundImage: `url(${BASE}assets/menu/cafe_front.webp)`, backgroundPosition: c.id === 'normal' ? '12% 63%' : c.id === 'rapid' ? '78% 66%' : '78% 58%' }} />
               <b>{c.name}</b><span>{c.line}</span><em>{locked ? tr(['LOCKED', 'ĐÃ KHOÁ']) : c.sub}</em>
             </button>
           )
