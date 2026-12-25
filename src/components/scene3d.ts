@@ -277,7 +277,7 @@ export class Scene3D {
   private toonMat(black: boolean, t?: PieceKind) {
     const crown = t === 'k' ? '#ffc21a' : t === 'q' ? '#ea4f86' : null
     const k = (black ? 'tb' : 'tw') + (crown ? t : '')
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? 1.5 : 99 }, uCl: { value: noClip() } } })
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? (t === 'k' ? 1.72 : 1.78) : 99 }, uCl: { value: noClip() } } })
     return this.mats[k] as THREE.ShaderMaterial
   }
   private outlineMat(w = 0.03, paper = false) {

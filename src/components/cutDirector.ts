@@ -268,7 +268,7 @@ export class CutDirector {
     if (this.backMat) { this.backMat.uniforms.uBg.value.copy(PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#ffffff' : '#bdb8ab') }
     this.t0 = performance.now()
     if (!this.ring) {
-      const g = new THREE.RingGeometry(0.86, 1, 56); g.rotateX(-Math.PI / 2)
+      const g = new THREE.RingGeometry(0.95, 1, 56); g.rotateX(-Math.PI / 2)
       this.ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthTest: false, depthWrite: false }))
       this.ring.renderOrder = 30
     }
@@ -808,10 +808,13 @@ export class CutDirector {
     })()
     const hatchMat = new THREE.MeshBasicMaterial({ map: hatch, side: THREE.DoubleSide }); this.crackMats.push(hatchMat)
     const camSide = this.perp
-    const branch = (start: THREE.Vector3, ang: number, L: number, w0: number, jit: number, depth: number, flat: boolean | 'both' = false, ud: Record<string, unknown> = {}): THREE.Mesh => {
-      const pts = [start.clone()]; let a = ang
-      for (let d = 0.16; d < L; d += 0.16) { a += (Math.random() - 0.5) * jit; pts.push(pts[pts.length - 1].clone().addScaledVector(V(a), 0.16 * R(0.8, 1.3))) }
-      const ws = pts.map((_, i) => flat === 'both' ? w0 * Math.pow(Math.sin((Math.PI * (i + 0.5)) / pts.length), 0.7) * R(0.9, 1.1) + 0.008 : flat ? w0 * R(0.8, 1.15) : w0 * (1 - i / (pts.length - 1)) + 0.012)
+    const branch = (start: THREE.Vector3, ang: number, L: number, w0: number, jit: number, depth: number, flat: boolean | 'both' = false, ud: Record<string, unknown> = {}, over?: THREE.Vector3[]): THREE.Mesh => {
+      const pts = over ?? [start.clone()]; let a = ang, sg = Math.random() < 0.5 ? -1 : 1
+      if (!over) {
+        if (jit >= 0.3) for (let d = 0; d < L;) { const st = R(0.28, 0.65); d += st; a += sg * R(0.15, 0.55) * (jit / 0.45); if (Math.random() < 0.7) sg = -sg; pts.push(pts[pts.length - 1].clone().addScaledVector(V(a), st)) } // hard, straight pieces with sharp kinks, like a brittle break
+        else for (let d = 0.16; d < L; d += flat === true ? 0.27 : 0.16) { a += (Math.random() - 0.5) * jit; pts.push(pts[pts.length - 1].clone().addScaledVector(V(a), (flat === true ? 0.27 : 0.16) * R(0.8, 1.3))) }
+      }
+      const ws = pts.map((_, i) => flat === 'both' ? w0 * Math.pow(Math.sin((Math.PI * (i + 0.5)) / pts.length), 0.7) * R(0.9, 1.1) + 0.008 : flat ? w0 * R(0.55, 1.35) : w0 * Math.pow(1 - i / (pts.length - 1), 0.75) + 0.012)
       const nrm = pts.map((_, i) => { const tg = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]); return new THREE.Vector3(-tg.z, 0, tg.x).normalize() })
       const strip = (o1: (w: number) => number, o2: (w: number) => number, mat: THREE.Material, order: number, uv = false) => {
         const pos: number[] = [], idx: number[] = [], uvs: number[] = []; let len = 0
@@ -832,15 +835,15 @@ export class CutDirector {
         strip((w) => -w - 0.045, (w) => w + 0.045, paper, 5)
         m = strip((w) => -w, (w) => w, ink, 6)
         strip((w) => (sg < 0 ? -w : w - 0.2), (w) => (sg < 0 ? -w + 0.2 : w), hatchMat, 7, true)
-      } else m = strip((w) => -w, (w) => w, ink, 6)
-      if (depth < 1 && pts.length > 5) { const k = Math.floor(pts.length * R(0.35, 0.65)); branch(pts[k], a + (Math.random() < 0.5 ? -1 : 1) * R(0.5, 0.9), L * 0.45, w0 * 0.5, jit, depth + 1) }
+      } else { strip((w) => -w - 0.035, (w) => w + 0.035, paper, 5); m = strip((w) => -w, (w) => w, ink, 6) } // a white chip along the edge, then the black split
+      if (depth < 1 && pts.length > 4) for (const f of [0.3, 0.62]) { const k = Math.floor(pts.length * (f + R(-0.08, 0.08))); branch(pts[k], a + (Math.random() < 0.5 ? -1 : 1) * R(0.5, 1.0), L * 0.4, w0 * 0.55, jit, depth + 1) }
       return m
     }
     /** a thin broken slab: an irregular polygon with the square's hatching on its top and a dark jagged edge */
     const slab = (p: THREE.Vector3, size: number, o: { ax?: THREE.Vector3; tilt?: number; lift?: number; yaw?: number } = {}): THREE.Group => {
-      const g = new THREE.Group(), n = 7, pts: THREE.Vector2[] = []
-      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + R(-0.25, 0.25), r = size * 0.5 * R(0.4, 1.15); pts.push(new THREE.Vector2(Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.7)) }
-      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.045, bevelEnabled: false }); geo.rotateX(-Math.PI / 2)
+      const g = new THREE.Group(), n = 5, pts: THREE.Vector2[] = []
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + R(-0.3, 0.3), r = size * 0.5 * R(0.45, 1.25); pts.push(new THREE.Vector2(Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.7)) }
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.07, bevelEnabled: false }); geo.rotateX(-Math.PI / 2)
       const ed = new THREE.EdgesGeometry(geo, 20); this.crackGeos.push(geo, ed)
       const dark = (Math.round(p.x + 3.5) + Math.round(3.5 - p.z)) % 2 === 0 // slabs from light squares stay plain white, like the board
       g.add(new THREE.Mesh(geo, [dark ? hatchMat : paper, ink]), new THREE.LineSegments(ed, line))
@@ -848,7 +851,14 @@ export class CutDirector {
       g.position.set(p.x, 0.04, p.z); g.userData = { slab: true, yaw: o.yaw ?? R(0, 6.28), ax: o.ax ?? new THREE.Vector3(R(-1, 1), 0, R(-1, 1)).normalize(), tilt: o.tilt ?? R(0.15, 0.45), lift: o.lift ?? R(0.05, 0.12) }
       add(g); return g
     }
-    const hole = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
+    const hole = (r: number) => { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283, k = r * (i % 2 ? R(0.55, 0.8) : R(1, 1.45)); i ? sh.lineTo(Math.cos(a) * k, Math.sin(a) * k) : sh.moveTo(k, 0) } const m = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
+    /** a ring crack: a short run of straight pieces round the point of impact, like the web on broken glass */
+    const arcCrack = (c: THREE.Vector3, r: number, a0: number, span: number, w: number) => {
+      const pts: THREE.Vector3[] = []; const n = Math.max(2, Math.round(span / 0.3))
+      for (let i = 0; i <= n; i++) { const a = a0 + (span * i) / n, k = r * R(0.92, 1.08); pts.push(c.clone().addScaledVector(V(a), k)) }
+      branch(pts[0], a0, 0, w, 0, 1, false, {}, pts)
+    }
+    const web = (c: THREE.Vector3, rs: number[]) => { for (const r of rs) for (let k = 0; k < 3; k++) arcCrack(c, r, R(0, 6.28), R(0.6, 1.3), 0.075) }
     if (this.variant === 1 && ty === 'n') { // two hoof prints and a fan of cracks thrown the way the kick went
       hole(0.32)
       for (let i = 0; i < 6; i++) branch(O, da + (i - 2.5) * 0.28 + R(-0.1, 0.1), R(2.2, 3.6), 0.13, 0.35, 0)
@@ -875,14 +885,14 @@ export class CutDirector {
         slab(c.clone().addScaledVector(this.perp, (i % 2 ? 1 : -1) * 1.0), 0.5, { lift: R(0.1, 0.2) })
       }
     } else if (ty === 'n' || ty === 'k') { // a crater with radial cracks
-      hole(0.45)
-      for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
+      hole(0.45); web(O, [0.9, 1.6])
+      for (let i = 0; i < 12; i++) branch(O, (i / 12) * 6.283 + R(-0.2, 0.2), R(1.6, 3.6), 0.085, 0.45, 0)
       for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
     } else if (ty === 'b' && this.variant === 1) { // two crossing cuts
       for (const a of [-0.8, 0.8]) { const ang = da + a; branch(O.clone().addScaledVector(V(ang), -2.5), ang, 5, 0.1, 0.02, 1, 'both') }
     } else if (ty === 'r') { // the whole path of the charge tears open behind the rook, wide and black, slabs thrown up on both sides one after another
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
-      branch(far, da, L + 0.5, 0.32, 0.06, 1, true, { at: 0, trench: true })
+      branch(far, da, L + 0.5, 0.24, 0.06, 1, true, { at: 0, trench: true })
       let sd = 1
       for (let d = 0.6; d < L - 0.9; d += R(0.9, 1.3)) {
         sd = -sd; const P = far.clone().addScaledVector(this.dir, d)

@@ -63,41 +63,48 @@ export function paintLettering(c: HTMLCanvasElement, word: string, style: WordSt
   g.clearRect(0, 0, c.width, c.height)
   const ch = [...word.normalize('NFC').toUpperCase()].filter((x) => GLYPH[x])
   const n = ch.length
-  const big = (i: number) => (i === 0 || i === n - 1 ? 1.28 : 0.84 + R(0, 0.12)) // first and last much bigger
-  const H = 0.42 * c.height
+  const big = (i: number) => 0.8 + 0.5 * Math.sin(Math.PI * (n > 1 ? (i + 0.35) / (n - 0.3) : 0.5)) + R(-0.05, 0.08) // the middle swells, the ends are smaller: a punched balloon
+  const H = 0.36 * c.height
   let x = 0
   const items = ch.map((k, i) => {
     const sc = big(i), w = WIDTH[k] * sc * 0.9, rec = { k, sc, x: x + w / 2 }
-    x += w * 0.9 // overlapping
+    x += w * 0.98 // letters touch but do not sit on each other
     return rec
   })
   const total = x + 0.1
   const fit = Math.min(1, (c.width * 0.8) / (total * H))
   const bend = style === 'b' ? 0.5 : style === 'r' ? 0.1 : 0.3 // how much the line of the word bends along the blow
-  g.save(); g.translate(c.width / 2, c.height * 0.76); g.scale(fit, fit)
+  g.save(); g.translate(c.width / 2, c.height * 0.8); g.scale(fit, fit)
   const jit = items.map(() => ({ b: R(-0.07, 0.07), r: R(-1, 1) }))
-  const draw = (dx: number, dy: number, mode: 'shadow' | 'main') => {
+  const draw = (dx: number, dy: number, mode: 'halo' | 'ext' | 'main') => {
     items.forEach((it, i) => {
       const t = n > 1 ? i / (n - 1) : 0.5, cx = (it.x - total / 2) * H
       const baseline = (style === 'r' ? 0 : jit[i].b) * H + Math.sin(t * Math.PI) * (-bend * 0.18 * H) + (t - 0.5) * bend * 0.4 * H
       g.save(); g.translate(cx + dx, baseline + dy)
-      g.rotate((t - 0.5) * bend * 0.7 + jit[i].r * (style === 'n' ? 0.14 : 0.05))
+      g.rotate((t - 0.5) * bend * 0.7 + (i % 2 ? 1 : -1) * 0.07 + jit[i].r * (style === 'n' ? 0.14 : 0.05)) // neighbours tilt against each other, as if jolted
       g.transform(1, 0, style === 'b' ? -0.42 : -0.2, 1, 0, 0)
       g.scale(it.sc * H * 0.85, it.sc * H * (style === 'r' ? 1.0 : 0.96)); g.translate(-0.5, -1)
       const polys = GLYPH[it.k]()
       const path = () => { g.beginPath(); for (const p of polys) { g.moveTo(p[0][0], p[0][1]); for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]); g.closePath() } }
       const px = 1 / (it.sc * H * 0.85)
       g.lineJoin = 'miter'; g.miterLimit = 6
-      if (mode === 'shadow') { path(); g.fillStyle = '#111'; g.fill(); g.lineWidth = 14 * px; g.strokeStyle = '#111'; g.stroke() }
+      if (mode === 'halo') { path(); g.lineWidth = 34 * px; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fill() } // a white rim lifts the word off the picture
+      else if (mode === 'ext') { path(); g.lineWidth = 13 * px; g.strokeStyle = '#111'; g.stroke(); g.fillStyle = '#111'; g.fill() } // the black body of the letter: depth
       else {
-        path(); g.lineWidth = 17 * px; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fill() // the white gap
-        g.lineWidth = 7 * px; g.strokeStyle = '#111'; g.stroke() // the thin ink line
-        g.fillStyle = '#ff2038'; g.fill()
+        path(); g.lineWidth = 15 * px; g.strokeStyle = '#111'; g.stroke()
+        const gr = g.createLinearGradient(0, 0, 0, 1); gr.addColorStop(0, '#ff5a68'); gr.addColorStop(0.5, '#ff2038'); gr.addColorStop(1, '#b30a1e')
+        g.save(); path(); g.clip() // the face is lit from the top left: a pale edge, then the gradient shifted over it, then one streak
+        g.fillStyle = '#ffc9d0'; g.fillRect(-1, -2, 3, 4)
+        g.translate(0.035, 0.04); path(); g.fillStyle = gr; g.fill(); g.translate(-0.035, -0.04)
+        g.fillStyle = 'rgba(255,255,255,0.3)'; g.rotate(-0.5); g.fillRect(-1, 0.6, 3, 0.03)
+        g.restore()
       }
       g.restore()
     })
   }
-  if (style === 'r') draw(0.045 * H, 0.05 * H, 'shadow') // heavy, shaking: a black echo behind
+  const ex = 0.05 * H, ey = 0.06 * H // the letters stand on a block of black, down and to the right
+  for (let k = 0; k <= 4; k++) draw((ex * k) / 4, (ey * k) / 4, 'halo')
+  for (let k = 0; k <= 5; k++) draw((ex * k) / 5, (ey * k) / 5, 'ext')
   draw(0, 0, 'main')
   if (style === 'n') { // a few shards fly off the letters
     for (let i = 0; i < 5; i++) { const a = R(0, 6.28), d = R(0.7, 0.95) * H, sz = R(0.07, 0.12) * H; g.save(); g.translate(Math.cos(a) * d * 1.6, Math.sin(a) * d * 0.5 - 0.3 * H); g.rotate(R(0, 6.28)); g.fillStyle = '#ff2038'; g.strokeStyle = '#111'; g.lineWidth = 4; g.beginPath(); g.moveTo(-sz, sz * 0.4); g.lineTo(sz, 0); g.lineTo(-sz * 0.3, -sz); g.closePath(); g.fill(); g.stroke(); g.restore() }
