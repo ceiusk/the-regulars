@@ -14,6 +14,8 @@ import './result.css'
 import { shareOrDownload } from '../game/exportPage'
 import { sfx } from '../game/audio'
 import { STAMP_TEXT } from '../data/story'
+import { viTitle, viStyle, viMate, viStamp } from '../data/resultVi'
+import { ART, posY } from '../components/BotFace'
 
 export function Climax({ e }: { e: ScoreEntry }) {
   const comp = e.comp ?? [{ t: 'k' as const, atk: true, x: 38, y: 58, s: 56, r: -5 }, { t: 'k' as const, atk: false, x: 76, y: 38, s: 32, r: 8 }]
@@ -41,7 +43,8 @@ const REASON: Record<string, [string, string]> = {
   resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'CẠN SẠCH TIM'],
 }
 const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['NO HEARTS', 'HẾT TIM'] }
-const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'CỜ CHỚP 10+0'], nightmare: ['NIGHTMARE', 'ÁC MỘNG'] } as const
+const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE', 'NIGHTMARE'] } as const
+const BOX = 6 / 5 // hero panel width / height (css aspect-ratio)
 const base = (p: string) => import.meta.env.BASE_URL + p
 
 function Hearts({ hp }: { hp: number }) {
@@ -101,10 +104,11 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
     e.result === 'win' ? viLine(story.playerWinLine) : e.result === 'loss' ? viLine(story.playerLoseLine) : viLine(BOT_LINES[e.botId].draw[0])
   const voice = e.botId === 'mirror' ? 'system' : 'opponent'
   const reasonLabel = tr(REASON[e.reason] ?? [e.reason.toUpperCase()])
-  const sub = e.mateName ?? reasonLabel
+  const sub = e.mateName ? viMate(e.mateName) : reasonLabel
   const mode = MODE_LABEL[e.mode] ?? MODE_LABEL.normal
   const idle = reg ? base(reg.idleSrc) : '', picked = reg ? base(reg.pickedSrc) : ''
   const acc = e.stats.accuracy
+  const a = ART[e.botId], yIdle = posY(a.idle, a.r, BOX), yPicked = posY(a.picked, a.r, BOX) // portrait framing shared with the game screen
   const hp = e.mode === 'nightmare' ? (kind === 'hearts' ? 0 : e.hp ?? NM_HEARTS * 2) : null
   return (
     <div className={'screen result rk-' + kind}>
@@ -116,11 +120,11 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
         <div className="r-art">
           {kind === 'draw' ? (
             <>
-              <img className="a1" src={idle} alt="" /><img className="a2" src={picked} alt="" />
+              <img className="a1" src={idle} alt="" style={{ objectPosition: `30% ${yIdle}%` }} /><img className="a2" src={picked} alt="" style={{ objectPosition: `70% ${yPicked}%` }} />
               <svg className="r-slash" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M62 0L38 100" stroke={INK} strokeWidth="2.6" vectorEffect="non-scaling-stroke" /><path d="M63.4 0L39.4 100" stroke={PAPER} strokeWidth="1.2" vectorEffect="non-scaling-stroke" /></svg>
             </>
           ) : (
-            <img className="a1" src={kind === 'win' ? idle : picked} alt="" />
+            <img className="a1" src={kind === 'win' ? idle : picked} alt="" style={{ objectPosition: `50% ${kind === 'win' ? yIdle : yPicked}%` }} />
           )}
           <i className="r-tone" />
           <div className="r-rays"><SpeedLines seed={e.chapterNo + 5} color={kind === 'win' ? '#ffffff' : kind === 'draw' ? '#8a8578' : '#000'} count={kind === 'win' ? 40 : 56} inner={kind === 'win' ? 34 : 30} cx={kind === 'win' ? 38 : 40} cy={42} /></div>
@@ -138,8 +142,8 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
 
       <section className="r-title">
         <small>{tr(['CHAPTER TITLE', 'TÊN CHƯƠNG'])}</small>
-        <b>{e.title}</b>
-        <span>{e.playstyle}</span>
+        <b>{viTitle(e.title)}</b>
+        <span>{viStyle(e.playstyle)}</span>
       </section>
 
       {e.mirrorEnding && (
@@ -160,7 +164,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
           </div>
         </div>
       )}
-      {e.newStamp && <div className="stamp-notice"><span className="stamp">STAMP</span> {story.name}: {STAMP_TEXT[e.botId]}</div>}
+      {e.newStamp && <div className="stamp-notice"><span className="stamp">{tr(['STAMP', 'DẤU'])}</span> {story.name}: {viStamp(e.botId, STAMP_TEXT[e.botId])}</div>}
 
       <section className="r-lower">
         <div className="r-pos">

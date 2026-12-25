@@ -1,15 +1,16 @@
 import { shareFile } from '../platform/share'
 import type { ScoreEntry } from './types'
 import { storyOf } from '../data/story'
-import { getLang } from '../i18n'
+import { getLang, tr } from '../i18n'
+import { viTitle, viStyle, viMate } from '../data/resultVi'
 import { INK, PAPER } from '../components/Piece'
 import { REGULARS } from '../regulars/data'
 import { ART, posY } from '../components/BotFace'
 
 const W = 1080
 const H = 1920
-const DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'
-const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'
+let DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'
+let MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'
 const RED = '#d92323'
 const SANS = '"Be Vietnam Pro", -apple-system, "Helvetica Neue", Arial, sans-serif' // Vietnamese accents need one font that has them
 
@@ -100,7 +101,8 @@ async function drawBoard(ctx: CanvasRenderingContext2D, fen: string, x: number, 
 }
 
 export async function renderExport(e: ScoreEntry): Promise<Blob> {
-  try { await Promise.all(['400 40px "Bebas Neue"', 'bold 24px "JetBrains Mono"', '400 24px "JetBrains Mono"'].map((f) => document.fonts.load(f))) } catch { /* fall back to system fonts */ }
+  try { await Promise.all(['400 40px "Bebas Neue"', '600 24px "Be Vietnam Pro"', 'bold 24px "JetBrains Mono"', '400 24px "JetBrains Mono"'].map((f) => document.fonts.load(f))) } catch { /* fall back to system fonts */ }
+  if (getLang() === 'vi') { DISPLAY = SANS; MONO = SANS } else { DISPLAY = '"Bebas Neue", Impact, "Arial Narrow", "Helvetica Neue", sans-serif'; MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace' } // Vietnamese accents need one font that has them
   const canvas = document.createElement('canvas')
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')!
@@ -131,7 +133,7 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   frame(ctx, M, ys[1], pw, hs[1])
   dots(ctx, M, ys[1], pw, hs[1], 12, 1.4, 'rgba(17,17,17,0.10)')
   await drawBoard(ctx, e.openingFen, M + 40, ys[1] + 40, 300, e.color === 'b')
-  text(ctx, 'OPENING', M + 380, ys[1] + 110, 92)
+  text(ctx, tr(['OPENING', 'KHAI CUỘC']), M + 380, ys[1] + 110, 92)
   text(ctx, e.openingName.toUpperCase(), M + 380, ys[1] + 170, 40, INK, MONO)
   text(ctx, `${e.moves.slice(0, 6).join(' ')}`, M + 380, ys[1] + 230, 30, INK, MONO)
   border(ctx, M, ys[1], pw, hs[1])
@@ -139,9 +141,9 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   // 3: turning point
   frame(ctx, M, ys[2], pw, hs[2])
   await drawBoard(ctx, e.turningFen, M + pw - 340, ys[2] + 40, 300, e.color === 'b', e.turningSq)
-  text(ctx, 'TURNING', M + 40, ys[2] + 130, 110)
-  text(ctx, 'POINT', M + 40, ys[2] + 235, 110)
-  text(ctx, `after ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} moves, the page turned`, M + 40, ys[2] + 300, 28, INK, MONO)
+  text(ctx, tr(['TURNING', 'ĐIỂM']), M + 40, ys[2] + 130, 110)
+  text(ctx, tr(['POINT', 'NGOẶT']), M + 40, ys[2] + 235, 110)
+  text(ctx, tr([`after ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} moves, the page turned`, `sau ${e.moves.length ? Math.max(1, Math.round(e.moves.length / 2)) : 0} nước, trang truyện lật`]), M + 40, ys[2] + 300, 28, INK, MONO)
   border(ctx, M, ys[2], pw, hs[2])
 
   // 4: climax
@@ -161,14 +163,14 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   const word = heart ? (vi ? 'HẾT TIM' : 'NO HEARTS') : e.result === 'win' ? (vi ? 'THẮNG!' : 'WIN!') : e.result === 'loss' ? (vi ? 'THUA' : 'LOSS') : (vi ? 'HOÀ' : 'DRAW')
   text(ctx, word, M + 40, ys[3] + hs[3] - 120, 200, e.result === 'win' || e.result === 'draw' ? PAPER : RED, SANS, 'left', -0.05, true)
   ctx.fillStyle = INK; ctx.fillRect(M + 28, ys[3] + hs[3] - 92, 640, 64)
-  text(ctx, (e.mateName ?? e.reason).toUpperCase(), M + 44, ys[3] + hs[3] - 44, 44, PAPER, SANS)
+  text(ctx, (e.mateName ? viMate(e.mateName) : e.reason).toUpperCase(), M + 44, ys[3] + hs[3] - 44, 44, PAPER, SANS)
 
   // 5: result
   frame(ctx, M, ys[4], pw, hs[4])
   dots(ctx, M, ys[4], pw, hs[4], 12, 1.5, 'rgba(17,17,17,0.12)')
-  text(ctx, e.result === 'win' ? 'WIN' : e.result === 'loss' ? 'LOSS' : 'DRAW', M + 40, ys[4] + 100, 90, e.result === 'win' ? INK : INK)
-  text(ctx, e.title.toUpperCase(), M + 40, ys[4] + 170, 62)
-  text(ctx, e.playstyle.toUpperCase(), M + 40, ys[4] + 222, 40, INK, MONO)
+  text(ctx, tr(e.result === 'win' ? ['WIN', 'THẮNG'] : e.result === 'loss' ? ['LOSS', 'THUA'] : ['DRAW', 'HOÀ']), M + 40, ys[4] + 100, 90, e.result === 'win' ? INK : INK)
+  text(ctx, viTitle(e.title).toUpperCase(), M + 40, ys[4] + 170, 62)
+  text(ctx, viStyle(e.playstyle).toUpperCase(), M + 40, ys[4] + 222, 40, INK, MONO)
   text(ctx, `THE REGULARS · ${new Date(e.date).toLocaleDateString()}`, M + pw - 30, ys[4] + hs[4] - 24, 26, INK, MONO, 'right')
   border(ctx, M, ys[4], pw, hs[4])
 
