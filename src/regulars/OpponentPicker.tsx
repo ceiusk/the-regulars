@@ -44,7 +44,8 @@ const FOCUS_FIGURE = 0.5; // focused cutout height as a share of the viewport he
 const FOCUS_BOTTOM = 0.9; // focused cutout bottom edge
 const PICK_ZOOM = 1.03; // small lean-in when the person looks up at you
 const ESTABLISH_MS = 900; // wide establishing shot before the camera pushes into the first person
-const PICK_HOLD_MS = 860; // picked pose + ink frame hold before the camera pushes into the match
+const PICK_CUT_MS = 120; // tap -> hard cut to picked_01 (room dims first)
+const PICK_HOLD_MS = 900; // tap -> picked_01 held, then the ink frame fades and the camera pushes into the match
 const PICK_PUSH_MS = 420; // camera push into the match
 const INTRO_MS = 3200; // title + hint fade in, hold about 2s, fade out
 const MIRROR_SCREEN = { left: 2060, top: 460, width: 140, height: 140 }; // world patch holding the CRT glass from room/interior.webp
@@ -65,17 +66,38 @@ const MOOD: Record<RegularId, { ch: string; epi: [string, string] }> = {
   mirror: { ch: 'CH.7', epi: ['', ''] },
 };
 
-// Subtle idle loops: a feathered (soft-mask) patch of the same cutout around one hand / prop, with small,
-// slow motion and pauses. The soft mask has no rectangle seam, so the sprite never tears.
-type LoopSpec = { cx: number; cy: number; rx: number; ry: number; origin: string; name: string; dur: string; delay: string };
-const LOOPS: Partial<Record<RegularId, LoopSpec>> = {
-  intern: { cx: 28.6, cy: 43, rx: 15, ry: 11, origin: '33% 47%', name: 'loop-write', dur: '3.8s', delay: '-0.4s' },
-  gremlin: { cx: 68, cy: 45.5, rx: 15, ry: 11, origin: '68% 47%', name: 'loop-device', dur: '4.4s', delay: '-1.1s' },
-  accountant: { cx: 48, cy: 45, rx: 15, ry: 11, origin: '52% 49%', name: 'loop-write-b', dur: '4.6s', delay: '-2.2s' },
-  monk: { cx: 36, cy: 25.8, rx: 9.5, ry: 9, origin: '44% 46%', name: 'loop-sip', dur: '7.6s', delay: '-2.8s' },
-  sumo: { cx: 47.5, cy: 25.5, rx: 10.5, ry: 10, origin: '52% 46%', name: 'loop-bite', dur: '5.6s', delay: '-1.6s' },
-  queen: { cx: 67, cy: 46, rx: 14, ry: 10, origin: '71% 50%', name: 'loop-write', dur: '5.1s', delay: '-3.1s' },
+// Picker v4 activity frames: hard frame swaps on one shared canvas per character, ping-pong per README.
+// 2-frame loops play 1-2; 4-frame loops play 1-2-3-4-3-2. `step` is ms per frame; Monk also rests longer on frame 1.
+const FRAMES: Partial<Record<RegularId, { count: number; step: number; holdFirst?: number }>> = {
+  intern: { count: 2, step: 550 },
+  gremlin: { count: 2, step: 380 },
+  accountant: { count: 4, step: 600 },
+  monk: { count: 2, step: 900, holdFirst: 1800 },
+  sumo: { count: 4, step: 500 },
+  queen: { count: 2, step: 650 },
 };
+const frameSeq = (count: number) => (count <= 2 ? [1, 2] : [1, 2, 3, 4, 3, 2]);
+
+// The activity frame and the breathing transform are independent layers; picked swaps to picked_01 (hard cut).
+function PersonSprite({ id, alt, picked, cut }: { id: RegularId; alt: string; picked: boolean; cut: boolean }) {
+  const spec = FRAMES[id];
+  const [pos, setPos] = useState(0);
+  useEffect(() => {
+    if (!spec || picked) return;
+    const seq = frameSeq(spec.count);
+    const frameNo = seq[pos % seq.length];
+    const delay = frameNo === 1 && spec.holdFirst ? spec.holdFirst : spec.step;
+    const timer = window.setTimeout(() => setPos((p) => (p + 1) % seq.length), delay);
+    return () => window.clearTimeout(timer);
+  }, [spec, picked, pos]);
+  const seq = spec ? frameSeq(spec.count) : [1];
+  const frameNo = seq[pos % seq.length];
+  const base = `${BASE}assets/room/frames/${id}`;
+  const src = cut
+    ? `${base}/picked_01.webp`
+    : spec ? `${base}/idle_0${frameNo}.webp` : `${BASE}assets/room/characters/${id}_room.webp`;
+  return <img className="person-img" src={src} alt={alt} draggable={false} />;
+}
 const BREATHE_DELAY: Record<RegularId, string> = {
   intern: '-0.6s', gremlin: '-1.1s', accountant: '-2.4s', monk: '-1.7s', sumo: '-0.3s', queen: '-2.9s', mirror: '0s',
 };
@@ -166,6 +188,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   const [wide, setWide] = useState(true);
   const [introOn, setIntroOn] = useState(() => !result);
   const [pickedId, setPickedId] = useState<RegularId | null>(() => (result ? result.botId : null));
+  const [pickedCutId, setPickedCutId] = useState<RegularId | null>(() => (result ? result.botId : null));
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [shakeId, setShakeId] = useState<RegularId | null>(null);
@@ -189,6 +212,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   const [cam, setCam] = useState<Camera>(initialWide);
   const animRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
+  const cutTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const resultRef = useRef<ScoreEntry | null | undefined>(result);
   const mountedRef = useRef(false);
@@ -242,8 +266,22 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   useEffect(() => () => {
     stopAnim();
     if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+    if (cutTimerRef.current !== null) window.clearTimeout(cutTimerRef.current);
     if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
   }, [stopAnim]);
+
+  // warm the v4 frame cache so hard frame swaps never show a blank frame
+  useEffect(() => {
+    for (const [id, spec] of Object.entries(FRAMES)) {
+      if (!spec) continue;
+      for (let i = 1; i <= spec.count; i++) {
+        const img = new Image();
+        img.src = `${BASE}assets/room/frames/${id}/idle_0${i}.webp`;
+      }
+      const pick = new Image();
+      pick.src = `${BASE}assets/room/frames/${id}/picked_01.webp`;
+    }
+  }, []);
 
   useEffect(() => {
     writeIndex('last-opponent-index', activeIndex);
@@ -289,6 +327,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     let timer: number | undefined;
     if (resultRef.current && !result) {
       setPickedId(null);
+      setPickedCutId(null);
       setLeaving(false);
       setWide(true);
       setCameraNow(wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W));
@@ -337,6 +376,11 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
+    if (cutTimerRef.current !== null) {
+      window.clearTimeout(cutTimerRef.current);
+      cutTimerRef.current = null;
+    }
+    setPickedCutId(null);
   }, []);
 
   const focusIndex = useCallback((index: number, ms = 760, dip = 0.2) => {
@@ -345,6 +389,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     cancelHold();
     setActiveIndex(clamped);
     setPickedId(null);
+    setPickedCutId(null);
     setLeaving(false);
     setWide(false);
     setDragging(false);
@@ -379,7 +424,8 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     setIntroOn(false);
     setPickedId(id);
     animateTo(focusCam(layoutById[id], vp.w, vp.h, true), 380, 0);
-    // hold the picked pose and ink frame, then the camera pushes into the match
+    // 120ms: hard cut to picked_01; hold it, then fade the ink frame and push the camera into the match
+    cutTimerRef.current = window.setTimeout(() => setPickedCutId(id), PICK_CUT_MS);
     leaveTimerRef.current = window.setTimeout(() => pushIntoMatch(id), PICK_HOLD_MS);
   }, [activeIndex, animateTo, cancelHold, focusIndex, layoutById, leaving, opponents, pickedId, pushIntoMatch, result, triggerShake, vp.h, vp.w, wide]);
 
@@ -592,8 +638,8 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
         {roomLayoutJson.characters.filter((c) => c.asset).map((lc) => {
           const id = lc.id as RegularId;
           const opp = byId[id];
-          const loop = LOOPS[id];
           const picked = pickedId === id;
+          const cut = pickedCutId === id;
           const isFocus = focusId === id;
           const classes = [
             'room-person',
@@ -603,7 +649,6 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
             shakeId === id ? 'is-shaking' : '',
             opp.locked ? 'is-locked' : '',
           ].filter(Boolean).join(' ');
-          const src = `${BASE}assets/room/characters/${id}_room.webp`;
           return (
             <button
               key={id}
@@ -621,42 +666,19 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
             >
               <span className="person-lift">
                 <span className="person-breathe" style={{ animationDelay: BREATHE_DELAY[id], animationDuration: BREATHE_DUR[id] }}>
-                  {picked && <span className="pick-tone" aria-hidden="true" />}
-                  <img className="person-img" src={src} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} draggable={false} />
-                  {loop && (
-                    <span
-                      className="hand-loop"
-                      aria-hidden="true"
-                      style={{
-                        WebkitMaskImage: `radial-gradient(ellipse ${loop.rx}% ${loop.ry}% at ${loop.cx}% ${loop.cy}%, #000 0%, #000 44%, rgba(0,0,0,.6) 64%, transparent 84%)`,
-                        maskImage: `radial-gradient(ellipse ${loop.rx}% ${loop.ry}% at ${loop.cx}% ${loop.cy}%, #000 0%, #000 44%, rgba(0,0,0,.6) 64%, transparent 84%)`,
-                        transformOrigin: loop.origin,
-                        animationName: loop.name,
-                        animationDuration: loop.dur,
-                        animationDelay: loop.delay,
-                      }}
-                    >
-                      <img className="person-img" src={src} alt="" draggable={false} />
-                    </span>
-                  )}
-                  {id === 'intern' && (
-                    <span className="brew-steam cup-intern" aria-hidden="true"><i /><i /><i /></span>
-                  )}
-                  {id === 'monk' && (
-                    <span className="brew-steam cup-monk" aria-hidden="true"><i /><i /><i /></span>
-                  )}
-                  {id === 'gremlin' && <span className="device-glow" aria-hidden="true" />}
-                  {picked && id === 'intern' && <span className="pick-fx fx-tap" aria-hidden="true"><i /><i /><i /></span>}
-                  {picked && id === 'gremlin' && <span className="pick-fx fx-screen" aria-hidden="true" />}
-                  {picked && id === 'accountant' && <span className="pick-fx fx-glint" aria-hidden="true" />}
-                  {picked && id === 'sumo' && (
+                  {cut && <span className="pick-tone" aria-hidden="true" />}
+                  <PersonSprite id={id} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} picked={picked} cut={cut} />
+                  {cut && id === 'intern' && <span className="pick-fx fx-tap" aria-hidden="true"><i /><i /><i /></span>}
+                  {cut && id === 'gremlin' && <span className="pick-fx fx-screen" aria-hidden="true" />}
+                  {cut && id === 'accountant' && <span className="pick-fx fx-glint" aria-hidden="true" />}
+                  {cut && id === 'sumo' && (
                     <>
                       <span className="pick-fx fx-clack" aria-hidden="true"><i /><i /></span>
                       <span className="pick-steam bento" aria-hidden="true"><i /><i /><i /></span>
                     </>
                   )}
-                  {picked && id === 'queen' && <span className="pick-fx fx-page" aria-hidden="true" />}
-                  {picked && (
+                  {cut && id === 'queen' && <span className="pick-fx fx-page" aria-hidden="true" />}
+                  {cut && (
                     <span className="pick-frame" aria-hidden="true"><i /><i /><i /><i /></span>
                   )}
                 </span>

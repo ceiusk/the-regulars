@@ -195,6 +195,92 @@ for (const c of layout.characters) {
   await sharp(r.rgba, { raw: { width: r.width, height: r.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 92, effort: 5 }).toFile(`${OUT}/${c.asset}`)
   rows.push({ id: c.id, px: `${r.width}x${r.height}`, ratio: (r.width / r.height).toFixed(3), skinBefore: r.before?.join(','), skinAfter: r.after?.join(','), target: SKIN_TARGET[c.id].join(',') })
 }
+// Picker v4 frames: idle ping-pong frames + picked_01 on one shared canvas per character.
+// Key the chroma green, despill, keep one union crop across every frame of a person (same canvas and anchor),
+// warm the room light and remap skin tone with one shared gain so frames never flicker in tone.
+const FRAME_SRC = `${SRC}/picker`
+const FRAME_SETS = { intern: 2, gremlin: 2, accountant: 4, monk: 2, sumo: 4, queen: 2 }
+function keyFrameRaw(data, W, H) {
+  const rgba = Buffer.alloc(W * H * 4)
+  for (let p = 0, i = 0, o = 0; p < W * H; p++, i += 3, o += 4) {
+    let r = data[i], g = data[i + 1], b = data[i + 2]
+    const dist = Math.hypot(r - KEY[0], g - KEY[1], b - KEY[2])
+    const ge = g - Math.max(r, b)
+    let a = sm(26, 96, dist) * (1 - sm(52, 88, ge))
+    if (dist < 12) a = 0
+    if (a > 0.04 && a < 0.995) {
+      r = clamp((r - (1 - a) * KEY[0]) / a)
+      g = clamp((g - (1 - a) * KEY[1]) / a)
+      b = clamp((b - (1 - a) * KEY[2]) / a)
+    }
+    const ge2 = g - Math.max(r, b)
+    if (ge2 > 0) g = Math.max(r, b) + ge2 * 0.08
+    rgba[o] = Math.round(r); rgba[o + 1] = Math.round(g); rgba[o + 2] = Math.round(b); rgba[o + 3] = Math.round(a * 255)
+  }
+  dropTopSlivers(rgba, W, H)
+  return rgba
+}
+async function buildFrameSet(id, count, skinTarget) {
+  const names = [...Array(count)].map((_, i) => `idle_0${i + 1}`).concat('picked_01')
+  const frames = []
+  for (const name of names) {
+    const { data, info } = await sharp(`${FRAME_SRC}/${id}/${name}.webp`).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    frames.push({ name, W: info.width, H: info.height, rgba: keyFrameRaw(data, info.width, info.height) })
+  }
+  const { W, H } = frames[0]
+  let x0 = W, y0 = H, x1 = 0, y1 = 0
+  for (const f of frames) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (f.rgba[(y * W + x) * 4 + 3] > 18) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  }
+  x0 = Math.max(0, x0 - 3); y0 = Math.max(0, y0 - 3); x1 = Math.min(W - 1, x1 + 3); y1 = Math.min(H - 1, y1 + 3)
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1
+
+  // measure the skin gain once on idle_01, after the same warm grade used on every frame
+  const warmPixel = (out, o) => { out[o] = clamp(out[o] * 1.016 + 1); out[o + 1] = clamp(out[o + 1] * 1.0); out[o + 2] = clamp(out[o + 2] * 0.968) }
+  let before = null, after = null, gain = null, mean = null
+  {
+    const ref = frames[0]
+    let sw = 0, sr = 0, sg = 0, sb = 0
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const o = (y * W + x) * 4
+      if (ref.rgba[o + 3] < 200) continue
+      const px = [ref.rgba[o], ref.rgba[o + 1], ref.rgba[o + 2]]
+      warmPixel(px, 0)
+      const w = skinWeight(px[0], px[1], px[2])
+      if (w > 0) { sw += w; sr += px[0] * w; sg += px[1] * w; sb += px[2] * w }
+    }
+    if (sw > 50 && skinTarget) {
+      mean = [sr / sw, sg / sw, sb / sw]
+      before = mean.map((v) => Math.round(v))
+      gain = [0, 1, 2].map((i) => skinTarget[i] / mean[i])
+    }
+  }
+  mkdirSync(`${OUT}/frames/${id}`, { recursive: true })
+  for (const f of frames) {
+    const out = Buffer.alloc(bw * bh * 4)
+    for (let y = 0; y < bh; y++) f.rgba.copy(out, y * bw * 4, ((y + y0) * W + x0) * 4, ((y + y0) * W + x0 + bw) * 4)
+    for (let o = 0; o < out.length; o += 4) {
+      if (out[o + 3] === 0) continue
+      warmPixel(out, o)
+      if (gain) {
+        const w = skinWeight(out[o], out[o + 1], out[o + 2])
+        if (w > 0) {
+          const k = w * 0.92
+          out[o] = Math.round(clamp(out[o] + (out[o] * (gain[0] - 1) + (skinTarget[0] - mean[0]) * 0.18) * k))
+          out[o + 1] = Math.round(clamp(out[o + 1] + (out[o + 1] * (gain[1] - 1) + (skinTarget[1] - mean[1]) * 0.18) * k))
+          out[o + 2] = Math.round(clamp(out[o + 2] + (out[o + 2] * (gain[2] - 1) + (skinTarget[2] - mean[2]) * 0.18) * k))
+        }
+      }
+      const ge = out[o + 1] - Math.max(out[o], out[o + 2])
+      if (ge > 0) out[o + 1] = Math.round(Math.max(out[o], out[o + 2]) + ge * 0.12)
+    }
+    await sharp(out, { raw: { width: bw, height: bh, channels: 4 } }).webp({ quality: 88, alphaQuality: 92, effort: 5 }).toFile(`${OUT}/frames/${id}/${f.name}.webp`)
+  }
+  return { id, frames: names.length, canvas: `${bw}x${bh}`, skinBefore: before?.join(','), skinAfter: null, target: skinTarget.join(',') }
+}
+const frameRows = []
+for (const [id, count] of Object.entries(FRAME_SETS)) frameRows.push(await buildFrameSet(id, count, SKIN_TARGET[id]))
+
 copyFileSync(`${SRC}/layout.json`, 'src/data/roomLayout.json')
 writeFileSync(`${OUT}/layout.json`, JSON.stringify(layout, null, 2) + '\n')
 
@@ -259,4 +345,5 @@ async function makeMirrorOverlay(mood) {
 mkdirSync(`${OUT}/mirror`, { recursive: true })
 for (const mood of ['focused', 'closed', 'smug', 'grudge_anger']) await makeMirrorOverlay(mood)
 console.table(rows)
+console.table(frameRows)
 console.log('room assets written to', OUT)

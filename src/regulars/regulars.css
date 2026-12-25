@@ -105,7 +105,6 @@
 }
 .room-person.is-picked .person-lift { transform: scale(1.02); }
 .room-person.is-picked .person-breathe { animation-play-state: paused; }
-.room-person.is-picked .hand-loop { animation-play-state: paused; }
 .room-shell.is-picking .room-person:not(.is-picked) { filter: blur(2.2px) brightness(.45) saturate(.64); }
 .room-shell.is-picking .room-mirror:not(.is-picked) { filter: blur(1.9px) brightness(.5) saturate(.66); }
 .room-shell.is-picking .room-bg-img { filter: brightness(.58) saturate(.86) contrast(1.03) blur(1.15px); }
@@ -118,66 +117,13 @@
   80% { transform: translateX(2px); }
 }
 
-/* idle patches: a soft-masked area of the SAME cutout around one hand or prop. The mask feathers to zero
-   before any edge, so small moves blend into the rest pixels instead of showing a clipped rectangle. */
-.hand-loop { position: absolute; inset: 0; display: block; pointer-events: none; z-index: 2; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-.hand-loop .person-img { position: absolute; left: 0; top: 0; }
-@keyframes loop-write {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  5% { transform: rotate(-.8deg) translate(-.06%, .02%); }
-  11% { transform: rotate(.45deg) translate(.05%, -.03%); }
-  17% { transform: rotate(-1deg) translate(-.05%, .02%); }
-  23% { transform: rotate(.25deg) translate(.03%, 0); }
-  30%, 56% { transform: rotate(0deg) translate(0, 0); }
-  63% { transform: rotate(-.55deg) translate(-.04%, .02%); }
-  71%, 100% { transform: rotate(0deg) translate(0, 0); }
-}
-@keyframes loop-write-b {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  7% { transform: rotate(.65deg) translate(.05%, .02%); }
-  14% { transform: rotate(-.5deg) translate(-.04%, 0); }
-  21% { transform: rotate(.9deg) translate(.05%, .03%); }
-  28%, 62% { transform: rotate(0deg) translate(0, 0); }
-  70% { transform: rotate(-.5deg) translate(-.04%, .01%); }
-  78%, 100% { transform: rotate(0deg) translate(0, 0); }
-}
-@keyframes loop-device {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  24% { transform: rotate(.35deg) translate(.02%, -.12%); }
-  38% { transform: rotate(-.2deg) translate(0, 0); }
-  62% { transform: rotate(.25deg) translate(-.02%, -.08%); }
-  78%, 100% { transform: rotate(0deg) translate(0, 0); }
-}
-@keyframes loop-sip {
-  0%, 58%, 100% { transform: rotate(0deg) translate(0, 0); }
-  72%, 86% { transform: rotate(-.8deg) translate(-.12%, -.48%); }
-  94% { transform: rotate(0deg) translate(0, 0); }
-}
-@keyframes loop-bite {
-  0%, 52%, 100% { transform: rotate(0deg) translate(0, 0); }
-  64% { transform: rotate(-.75deg) translate(-.2%, -.34%); }
-  72% { transform: rotate(-.35deg) translate(-.1%, -.16%); }
-  80% { transform: rotate(0deg) translate(0, 0); }
-}
-
-/* steam wisps at the coffee cup (Intern) and the teapot (Monk) */
-.brew-steam { position: absolute; pointer-events: none; z-index: 2; }
-.cup-intern { left: 4.5%; top: 24%; width: 11%; height: 14%; }
-.cup-monk { left: 68.5%; top: 42%; width: 10%; height: 14%; }
-.brew-steam i { position: absolute; bottom: 0; width: 2px; height: 48%; border-radius: 999px; background: linear-gradient(to top, rgba(246, 240, 228, 0), rgba(246, 240, 228, .62) 45%, rgba(246, 240, 228, 0)); filter: blur(1.8px); opacity: 0; animation: steam-rise 5.6s ease-out infinite; }
-.brew-steam i:nth-child(1) { left: 22%; animation-delay: -0.2s; }
-.brew-steam i:nth-child(2) { left: 50%; height: 62%; animation-delay: -2.1s; }
-.brew-steam i:nth-child(3) { left: 74%; animation-delay: -3.9s; }
+/* rising steam used by the picked Sumo bento puff */
 @keyframes steam-rise {
   0% { transform: translate3d(0, 4px, 0) scaleY(.5); opacity: 0; }
   20% { opacity: .42; }
   55% { transform: translate3d(-2px, -12px, 0) scaleY(1); opacity: .3; }
   100% { transform: translate3d(3px, -26px, 0) scaleY(1.3); opacity: 0; }
 }
-
-/* the handheld console's small screen glow */
-.device-glow { position: absolute; left: 61%; top: 41%; width: 15%; height: 7.5%; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at 50% 50%, rgba(140, 230, 255, .28), rgba(140, 230, 255, 0) 70%); mix-blend-mode: screen; filter: blur(1px); animation: device-flicker 3.6s linear infinite; }
-@keyframes device-flicker { 0%, 100% { opacity: .22; } 16% { opacity: .46; } 24% { opacity: .28; } 43% { opacity: .5; } 51% { opacity: .22; } 69% { opacity: .42; } 79% { opacity: .26; } }
 
 /* ---------- picked overlay: faint screentone, thin ink frame, one small prop beat per person ---------- */
 .pick-tone {
@@ -236,9 +182,6 @@
 /* Queen: page corner lifts */
 .fx-page { left: 80.5%; top: 45.5%; width: 6.5%; height: 5.5%; background: linear-gradient(135deg, #f4eddc 0 48%, #bdb4a0 48% 100%); clip-path: polygon(0 100%, 100% 100%, 100% 0); transform-origin: 0 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); animation: fx-page 860ms cubic-bezier(.3, .9, .3, 1) both; }
 @keyframes fx-page { 0%, 100% { opacity: 0; transform: rotate(0deg) translateY(1px); } 18%, 72% { opacity: 1; transform: rotate(-9deg) translateY(-1px); } }
-/* Monk: the tea steam stops while picked */
-.room-person.is-picked.is-monk .brew-steam i { animation-play-state: paused; opacity: .42; }
-
 .room-shell.is-leaving .pick-frame,
 .room-shell.is-leaving .pick-tone,
 .room-shell.is-leaving .pick-fx,
@@ -321,15 +264,10 @@
 .verdict-actions .verdict-leave { color: rgba(244, 241, 234, .82); border-bottom-color: rgba(244, 241, 234, .55); }
 
 /* ---------- reduced motion ---------- */
-body.reduced .hand-loop,
-body.reduced .person-breathe,
-body.reduced .brew-steam i,
-body.reduced .device-glow { animation: none; }
-body.reduced .hand-loop, body.reduced .brew-steam, body.reduced .device-glow { display: none; }
+body.reduced .person-breathe { animation: none; }
 body.reduced .pick-frame i, body.reduced .pick-tone, body.reduced .pick-steam i, body.reduced .mirror-static { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .hand-loop, .person-breathe, .brew-steam i, .device-glow { animation: none; }
-  .hand-loop, .brew-steam, .device-glow { display: none; }
+  .person-breathe { animation: none; }
   .pick-frame i, .pick-tone, .pick-steam i, .mirror-static { animation: none; }
   .room-person, .room-mirror, .room-bg-img, .mirror-screen img { transition: none; }
 }
