@@ -200,6 +200,10 @@ export class Scene3D {
     }
     if (this.extM) this.extM.visible = on
   }
+  /** the cut pages draw white pieces nearly flat white, so they read against a dark ground */
+  whiteTone(on: boolean) {
+    for (const k of Object.keys(this.mats)) if (/^tw/.test(k)) (this.mats[k].uniforms.uH.value as THREE.Vector2).set(on ? 0.3 : 0.72, on ? 0.12 : 0.42)
+  }
   /** outline weight of the pieces, 1 = normal */
   cutLines(k: number) {
     for (const m of Object.values(this.mats)) {
