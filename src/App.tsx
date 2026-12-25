@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { OpponentSelect } from './screens/OpponentSelect'
 import { Game } from './screens/Game'
 import { Result } from './screens/Result'
 import { Scorebook } from './screens/Scorebook'
@@ -15,7 +14,7 @@ import { configureFeedback, unlockAudio } from './game/audio'
 import type { BotId } from './data/story'
 import type { ColorPref, Mode } from './game/types'
 
-type Screen = 'title' | 'mode' | 'picker' | 'select' | 'game' | 'result' | 'scorebook' | 'settings'
+type Screen = 'title' | 'mode' | 'picker' | 'game' | 'result' | 'scorebook' | 'settings'
 
 export default function App() {
   const saved0 = useState(() => store.getGame())[0]
@@ -57,21 +56,16 @@ export default function App() {
       {screen === 'title' && <Title onPlay={() => setScreen('mode')} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
       {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); setScreen('picker') }} />}
       {screen === 'picker' && <OpponentPicker onSitDown={(o) => play(o.id)} opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten }))} />}
-      {screen === 'select' && (
-        <OpponentSelect mode={mode} color={color} onMode={setMode2} onColor={setColor2}
-          onPlay={play}
-          onScorebook={() => { setScreen('scorebook') }} onSettings={() => setScreen('settings')} />
-      )}
       {screen === 'game' && (
         <Game key={gameKey} resume={resume} botId={bot} mode={mode} colorPref={!store.getFlags()[bot].met && !touched ? 'w' : color} settings={settings}
           onExit={() => { store.clearGame(); setResume(null); setScreen('picker') }} onResult={(id) => { setResultId(id); setScreen('result') }} />
       )}
       {screen === 'result' && entry && (
-        <Result entry={entry} onRematch={() => play(entry.botId)} onScorebook={() => setScreen('scorebook')} onSelect={() => setScreen('select')} />
+        <Result entry={entry} onRematch={() => play(entry.botId)} onScorebook={() => setScreen('scorebook')} onSelect={() => setScreen('picker')} />
       )}
-      {screen === 'scorebook' && <Scorebook openId={resultId} onBack={() => { setResultId(''); setScreen('select') }} />}
-      {screen === 'settings' && <Settings settings={settings} onChange={change} onBack={() => setScreen('select')} onReset={() => { setSettings(store.getSettings()); setEpoch((e) => e + 1); setScreen('select') }} />}
-      {screen === 'result' && !entry && <div className="screen"><button onClick={() => setScreen('select')}>CH.0</button></div>}
+      {screen === 'scorebook' && <Scorebook openId={resultId} onBack={() => { setResultId(''); setScreen('title') }} />}
+      {screen === 'settings' && <Settings settings={settings} onChange={change} onBack={() => setScreen('title')} onReset={() => { setSettings(store.getSettings()); setEpoch((e) => e + 1); setScreen('title') }} />}
+      {screen === 'result' && !entry && <div className="screen"><button onClick={() => setScreen('title')}>CH.0</button></div>}
     </div>
   )
 }
