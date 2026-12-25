@@ -10,6 +10,7 @@ export const nextCutId = () => cutId++
 
 export const DURATION = { 1: 600, 2: 1200, 3: 2500 } as const
 /** how long a cut stays up (ms); the 3D stage has its own beats, see cutDirector */
+export const mateWord = () => tr(['MATE!', 'HẾT!'])
 export const cutMs = (c: Cut, three: boolean) => (three && c.kind ? cutTimeline({ kind: c.kind, panels: c.panels ?? 2 }).total : DURATION[c.tier])
 
 /** Which tier does this move earn? 0 means a quiet move: no cut, just a slide and a thock. */

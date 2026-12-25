@@ -533,7 +533,7 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 @keyframes c3word { 0% { opacity: 0; transform: translateX(-50%) rotate(var(--rot)) scale(2.6); } 60% { opacity: 1; } 100% { opacity: 1; transform: translateX(-50%) rotate(var(--rot)) scale(1); } }
 .c3d .sq-tag { top: calc(var(--sat) + 10px); left: 12px; }
 .c3d .c3line { opacity: 0; animation: fadein .2s ease-out both; bottom: calc(var(--sab) + 26px); z-index: 7; }
-.c3d .c3sub, .c3d .c3title { opacity: 0; animation: fadein .3s ease-out both; z-index: 7; }
+.c3d .c3sub, .c3d .c3title { background: var(--ink, #111); padding: 8px 0 10px; opacity: 0; animation: fadein .3s ease-out both; z-index: 7; }
 .c3d.k-mate .c3flash.hit { background: #fff; }
 .hitword { position: absolute; z-index: 8; transform: translate(-50%, -110%) rotate(-7deg); font-family: var(--display); font-size: 26px; letter-spacing: -.02em; color: var(--red); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; pointer-events: none; animation: hitword .7s ease-out both; text-transform: uppercase; }
 @keyframes hitword { 0% { opacity: 0; transform: translate(-50%, -80%) rotate(-7deg) scale(2); } 20% { opacity: 1; transform: translate(-50%, -110%) rotate(-7deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -150%) rotate(-7deg); } }
@@ -684,3 +684,5 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
   .stage-opp .caps { bottom: auto; top: 40px; left: 12px; }
   .stage-opp .bubble.seatb { max-width: 80%; }
 }
+
+.c3d.k-mate .c3line { bottom: auto; top: 3%; } /* the mate's name and chapter card own the bottom */
