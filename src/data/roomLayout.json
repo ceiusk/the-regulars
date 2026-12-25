@@ -1,0 +1,71 @@
+{
+  "room": {
+    "background": "room/interior.webp",
+    "foreground": "room/foreground.webp",
+    "chroma_key": "#00B140"
+  },
+  "characters": [
+    {
+      "id": "intern",
+      "asset": "characters/intern_room.webp",
+      "anchor_x": 0.1,
+      "anchor_y_bottom": 0.94,
+      "height_ratio": 0.54,
+      "camera_center_x": 0.12,
+      "skin_tone": "palest warm ivory, match sprite, no green spill"
+    },
+    {
+      "id": "gremlin",
+      "asset": "characters/gremlin_room.webp",
+      "anchor_x": 0.22,
+      "anchor_y_bottom": 0.96,
+      "height_ratio": 0.4,
+      "camera_center_x": 0.22,
+      "skin_tone": "pale tired, slight grey, match sprite"
+    },
+    {
+      "id": "accountant",
+      "asset": "characters/accountant_room.webp",
+      "anchor_x": 0.35,
+      "anchor_y_bottom": 0.9,
+      "height_ratio": 0.52,
+      "camera_center_x": 0.35,
+      "skin_tone": "pale neutral, match sprite"
+    },
+    {
+      "id": "monk",
+      "asset": "characters/monk_room.webp",
+      "anchor_x": 0.48,
+      "anchor_y_bottom": 0.87,
+      "height_ratio": 0.5,
+      "camera_center_x": 0.48,
+      "skin_tone": "warmer aged tan, deeper than Queen/Intern"
+    },
+    {
+      "id": "sumo",
+      "asset": "characters/sumo_room.webp",
+      "anchor_x": 0.61,
+      "anchor_y_bottom": 0.9,
+      "height_ratio": 0.54,
+      "camera_center_x": 0.61,
+      "skin_tone": "warm deeper tan, match sprite"
+    },
+    {
+      "id": "queen",
+      "asset": "characters/queen_room.webp",
+      "anchor_x": 0.75,
+      "anchor_y_bottom": 0.92,
+      "height_ratio": 0.54,
+      "camera_center_x": 0.75,
+      "skin_tone": "palest warm ivory, match sprite, no green spill"
+    },
+    {
+      "id": "mirror",
+      "asset": null,
+      "note": "CRT already in interior right corner, overlay screen states from sprite pack",
+      "anchor_x": 0.94,
+      "anchor_y_bottom": 0.72,
+      "camera_center_x": 0.92
+    }
+  ]
+}

@@ -1,409 +1,722 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { RegularOpponent } from './data';
-import { tr } from '../i18n'
+import { tr } from '../i18n';
 import { readIndex, writeIndex } from './storage';
+import roomLayoutJson from '../data/roomLayout.json';
+import type { ScoreEntry } from '../game/types';
 
 interface OpponentSelectProps {
   opponents: RegularOpponent[];
   onBack?: () => void;
   onSitDown: (opponent: RegularOpponent) => void;
+  result?: ScoreEntry | null;
+  onRematch?: () => void;
+  onStandUp?: () => void;
 }
 
-const BASE = import.meta.env.BASE_URL
+type RegularId = RegularOpponent['id'];
 
-// Room mood per person: light colour [r,g,b], epithet [en, vi], chapter.
-const MOOD: Record<string, { ar: number; op: string; mw: number; rgb: string; ch: string; epi: [string, string] }> = {
-  intern: { ar: 0.601, op: '50%', mw: 80, rgb: '255, 196, 120', ch: 'CH.1', epi: ['counter duty', 'trực quầy'] },
-  gremlin: { ar: 0.615, op: '50%', mw: 80, rgb: '140, 235, 170', ch: 'CH.2', epi: ['double pudding', 'pudding đôi'] },
-  accountant: { ar: 0.649, op: '50%', mw: 80, rgb: '255, 236, 170', ch: 'CH.3', epi: ['snack fund', 'quỹ ăn vặt'] },
-  monk: { ar: 0.719, op: '50%', mw: 80, rgb: '255, 170, 90', ch: 'CH.4', epi: ['the wobbly table', 'cái bàn khập khiễng'] },
-  sumo: { ar: 1.02, op: '63%', mw: 92, rgb: '255, 120, 96', ch: 'CH.5', epi: ['good push', 'cú đẩy đẹp'] },
-  queen: { ar: 1.05, op: '46%', mw: 92, rgb: '214, 160, 255', ch: 'CH.6', epi: ['deadline', 'hạn chót'] },
-  mirror: { ar: 0.767, op: '50%', mw: 80, rgb: '110, 225, 255', ch: 'CH.7', epi: ['', ''] },
+interface LayoutChar {
+  id: RegularId;
+  asset: string | null;
+  anchor_x: number;
+  anchor_y_bottom: number;
+  height_ratio?: number;
+  camera_center_x: number;
 }
-const RAYS = Array.from({ length: 40 }, (_, i) => {
-  const a = (i / 40) * Math.PI * 2, w = 0.035 + ((i * 7) % 5) * 0.012
-  const p = (r: number, d: number) => `${50 + Math.cos(a + d) * r},${50 + Math.sin(a + d) * r}`
-  return `${p(0, 0)} ${p(80, -w)} ${p(80, w)}`
-})
-const MOTES = Array.from({ length: 16 }, (_, i) => ({
-  l: (i * 61) % 100, t: (i * 37) % 80, s: 2 + (i % 3), d: -((i * 1.7) % 9), u: 7 + (i % 5) * 2,
-}))
-const NEAR_SCALE = 1.9 // foreground = out-of-focus copy of the user's own panorama, this much larger
+
+interface Camera {
+  x: number;
+  y: number;
+  s: number;
+  pb: number;
+  pc: number;
+  pf: number;
+}
+
+const BASE = import.meta.env.BASE_URL;
+const WORLD_W = 2240;
+const WORLD_H = 1120;
+
+// Whole-room fit camera, then each focused person is framed by layout.json.
+const FOCUS_FIGURE = 0.66; // focused cutout height as a share of the viewport height
+const FOCUS_BOTTOM = 0.86; // focused cutout bottom edge; leaves the lower strip for the caption
+const PICK_ZOOM = 1.035; // small lean-in when the person looks up at you
+const MIRROR_SCREEN = { left: 2082, top: 475, width: 111, height: 94 }; // CRT glass inside room/interior.webp
+const MIRROR_SCREEN_CENTER = { x: 2137.5, y: 522 };
+const MIRROR_W = 280;
+const MIRROR_H = 340;
 const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
-const LAST_INDEX_KEY = 'last-opponent-index';
 
-export default function OpponentSelect({ opponents, onSitDown, onBack }: OpponentSelectProps) {
-  const [activeIndex, setActiveIndex] = useState<number>(() =>
-    readIndex(LAST_INDEX_KEY, opponents.length, 0),
-  );
-  const [isPicked, setIsPicked] = useState(false);
-  const [isShaking, setIsShaking] = useState(false);
-  const [isPopping, setIsPopping] = useState(false);
+const MOOD: Record<RegularId, { ch: string; epi: [string, string] }> = {
+  intern: { ch: 'CH.1', epi: ['counter duty', 'trực quầy'] },
+  gremlin: { ch: 'CH.2', epi: ['double pudding', 'pudding đôi'] },
+  accountant: { ch: 'CH.3', epi: ['snack fund', 'quỹ ăn vặt'] },
+  monk: { ch: 'CH.4', epi: ['the wobbly table', 'cái bàn khập khiễng'] },
+  sumo: { ch: 'CH.5', epi: ['good push', 'cú đẩy đẹp'] },
+  queen: { ch: 'CH.6', epi: ['deadline', 'hạn chót'] },
+  mirror: { ch: 'CH.7', epi: ['', ''] },
+};
+
+// Subtle idle loops: clip one hand / prop path and animate only that patch of the same cutout.
+const LOOPS: Partial<Record<RegularId, { clip: string; origin: string; name: string; dur: string }>> = {
+  intern: { clip: 'inset(22% 56% 56% 22%)', origin: '36% 42%', name: 'loop-write', dur: '0.52s' },
+  gremlin: { clip: 'inset(22% 28% 58% 30%)', origin: '50% 52%', name: 'loop-device', dur: '1.4s' },
+  accountant: { clip: 'inset(27% 44% 57% 28%)', origin: '54% 41%', name: 'loop-write-b', dur: '0.58s' },
+  monk: { clip: 'inset(23% 55% 56% 28%)', origin: '49% 57%', name: 'loop-sip', dur: '4.8s' },
+  sumo: { clip: 'inset(25% 30% 54% 42%)', origin: '72% 55%', name: 'loop-bite', dur: '1.9s' },
+  queen: { clip: 'inset(35% 30% 58% 43%)', origin: '63% 45%', name: 'loop-write', dur: '0.56s' },
+};
+
+// trimmed cutout width / height from scripts/room-assets.mjs, used to keep the focused figure inside the viewport
+const FIG_ASPECT: Record<RegularId, number> = {
+  intern: 988 / 1666,
+  gremlin: 1137 / 1324,
+  accountant: 939 / 1564,
+  monk: 1040 / 1388,
+  sumo: 1161 / 1462,
+  queen: 1278 / 1609,
+  mirror: 0.8,
+};
+const FOCUS_EDGE = 16; // px of breathing room between a focused cutout and the screen edge
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function lerpCam(a: Camera, b: Camera, t: number): Camera {
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    s: a.s + (b.s - a.s) * t,
+    pb: a.pb + (b.pb - a.pb) * t,
+    pc: a.pc + (b.pc - a.pc) * t,
+    pf: a.pf + (b.pf - a.pf) * t,
+  };
+}
+
+function betweenCam(a: Camera, b: Camera, t: number, dip: number): Camera {
+  const c = lerpCam(a, b, t);
+  c.s *= 1 - dip * Math.sin(Math.PI * t);
+  return c;
+}
+
+function overviewCam(vw: number, vh: number): Camera {
+  return { x: WORLD_W / 2, y: WORLD_H / 2, s: vw / WORLD_W, pb: 1, pc: 1, pf: 1 };
+}
+
+function coverS(vw: number, vh: number): number {
+  return Math.max(vw / (WORLD_W * 0.94), vh / (WORLD_H * 0.94));
+}
+
+function keepInteriorX(x: number, s: number, vw: number): number {
+  // never let the left/right edge of the interior plate enter the frame
+  const half = vw / (2 * s * 0.94);
+  if (half * 2 >= WORLD_W) return WORLD_W / 2;
+  return clamp(x, half, WORLD_W - half);
+}
+
+function focusCam(layout: LayoutChar, vw: number, vh: number, picked: boolean): Camera {
+  if (layout.id === 'mirror') {
+    const s = coverS(vw, vh) * (picked ? 1.82 : 1.72);
+    // keep the interior plate's left and right edges outside the viewport; the CRT stays toward the right
+    const x = keepInteriorX(layout.camera_center_x * WORLD_W, s, vw);
+    const y = MIRROR_SCREEN_CENTER.y + (0.5 - 0.44) * (vh / s);
+    return { x, y, s, pb: 0.94, pc: 1, pf: 1.16 };
+  }
+  const hr = layout.height_ratio ?? 0.54;
+  const figurePx = FOCUS_FIGURE * vh * (picked ? PICK_ZOOM : 1);
+  const s = Math.max(figurePx / (hr * WORLD_H), coverS(vw, vh) * 1.02);
+  const anchorX = layout.anchor_x * WORLD_W;
+  let x = layout.camera_center_x * WORLD_W;
+  // if camera_center_x would push a wide cutout past an edge, nudge the camera just enough to keep the whole figure in view
+  const halfFigure = (hr * WORLD_H * FIG_ASPECT[layout.id] * s) / 2;
+  const minCenter = Math.min(vw / 2, halfFigure + FOCUS_EDGE);
+  const maxCenter = Math.max(vw / 2, vw - halfFigure - FOCUS_EDGE);
+  const centerAt = (cand: number) => vw / 2 + (anchorX - cand) * s;
+  if (centerAt(x) < minCenter) x = anchorX - (minCenter - vw / 2) / s;
+  else if (centerAt(x) > maxCenter) x = anchorX - (maxCenter - vw / 2) / s;
+  x = keepInteriorX(x, s, vw);
+  const y = layout.anchor_y_bottom * WORLD_H - (FOCUS_BOTTOM - 0.5) * (vh / s);
+  return { x, y, s, pb: 0.94, pc: 1, pf: 1.16 };
+}
+
+export default function OpponentSelect({ opponents, onSitDown, onBack, result, onRematch, onStandUp }: OpponentSelectProps) {
+  const byId = useMemo(() => Object.fromEntries(opponents.map((o) => [o.id, o])) as Record<RegularId, RegularOpponent>, [opponents]);
+  const lastIndex = opponents.length - 1;
+  const resultIndex = result ? opponents.findIndex((o) => o.id === result.botId) : -1;
+
+  const [activeIndex, setActiveIndex] = useState<number>(() => {
+    if (resultIndex >= 0) return resultIndex;
+    return readIndex('last-opponent-index', opponents.length, 0);
+  });
+  const [overview, setOverview] = useState(false);
+  const [pickedId, setPickedId] = useState<RegularId | null>(() => (result ? result.botId : null));
   const [leaving, setLeaving] = useState(false);
-  const [dragOffsetPx, setDragOffsetPx] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 390,
-  );
-  const [panoramaWidth, setPanoramaWidth] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth * 3 : 1170,
-  );
+  const [dragging, setDragging] = useState(false);
+  const [shakeId, setShakeId] = useState<RegularId | null>(null);
+  const [mirrorFlash, setMirrorFlash] = useState<string | null>(null);
+  const [vp, setVp] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 390,
+    h: typeof window !== 'undefined' ? window.innerHeight : 844,
+  }));
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const panoramaImgRef = useRef<HTMLImageElement | null>(null);
-  const pointerStartRef = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    moved: boolean;
-    onPanel: boolean;
-  } | null>(null);
-  const shakeTimerRef = useRef<number | null>(null);
-  const popTimerRef = useRef<number | null>(null);
-  const leaveTimerRef = useRef<number | null>(null);
-  const dirRef = useRef(1);
+  const layoutById = useMemo(
+    () => Object.fromEntries(roomLayoutJson.characters.map((c) => [c.id, c as LayoutChar])) as Record<RegularId, LayoutChar>,
+    [],
+  );
 
   const activeOpponent = opponents[activeIndex];
-  const lastIndex = opponents.length - 1;
+  const isPicked = pickedId === activeOpponent.id && !overview;
+
+  // ----- camera
+  const initialOverview = overviewCam(vp.w, vp.h);
+  const camRef = useRef<Camera>(initialOverview);
+  const [cam, setCam] = useState<Camera>(initialOverview);
+  const animRef = useRef<number | null>(null);
+  const leaveTimerRef = useRef<number | null>(null);
+  const shakeTimerRef = useRef<number | null>(null);
+  const resultRef = useRef<ScoreEntry | null | undefined>(result);
+  const mountedRef = useRef(false);
+
+  const stopAnim = useCallback(() => {
+    if (animRef.current !== null) cancelAnimationFrame(animRef.current);
+    animRef.current = null;
+  }, []);
+
+  const setCameraNow = useCallback((c: Camera) => {
+    camRef.current = c;
+    setCam(c);
+  }, []);
+
+  const animateTo = useCallback((to: Camera, ms: number, dip = 0, fromOverride?: Camera) => {
+    stopAnim();
+    const from = fromOverride ?? camRef.current;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = clamp((now - t0) / ms, 0, 1);
+      const e = easeInOut(t);
+      const next = dip > 0 ? betweenCam(from, to, e, dip) : lerpCam(from, to, e);
+      camRef.current = next;
+      setCam(next);
+      if (t < 1) animRef.current = requestAnimationFrame(tick);
+      else animRef.current = null;
+    };
+    animRef.current = requestAnimationFrame(tick);
+  }, [stopAnim]);
+
+  // ----- pointer / drag bookkeeping
+  const downRef = useRef<{ id: number; x: number; y: number; person: RegularId | null; moved: boolean } | null>(null);
+  const dragRef = useRef<{ neighbor: number | null; progress: number; base: Camera | null }>({ neighbor: null, progress: 0, base: null });
+
+  const measure = useCallback(() => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    setVp((old) => (Math.abs(old.w - w) < 1 && Math.abs(old.h - h) < 1 ? old : { w, h }));
+  }, []);
 
   useEffect(() => {
-    writeIndex(LAST_INDEX_KEY, activeIndex);
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+    };
+  }, [measure]);
+
+  useEffect(() => () => {
+    stopAnim();
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+    if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+  }, [stopAnim]);
+
+  useEffect(() => {
+    writeIndex('last-opponent-index', activeIndex);
   }, [activeIndex]);
 
-  const measureLayout = useCallback(() => {
-    const nextViewportW = stageRef.current ? stageRef.current.clientWidth : window.innerWidth;
-    setViewportWidth(nextViewportW);
-    if (panoramaImgRef.current && panoramaImgRef.current.clientWidth > 0) {
-      setPanoramaWidth(panoramaImgRef.current.clientWidth);
-    } else {
-      setPanoramaWidth(nextViewportW * 3);
+  // first load: open on the whole room, then glide into the last focused person (or the game's opponent after a match)
+  useEffect(() => {
+    if (mountedRef.current) return;
+    mountedRef.current = true;
+    const ov = overviewCam(vp.w, vp.h);
+    setCameraNow(ov);
+    const idx = resultRef.current ? Math.max(0, opponents.findIndex((o) => o.id === resultRef.current!.botId)) : activeIndex;
+    const timer = window.setTimeout(() => {
+      setOverview(false);
+      animateTo(focusCam(layoutById[opponents[idx].id], vp.w, vp.h, !!resultRef.current), 1050, 0);
+    }, 720);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // viewport changes: keep the current subject framed
+  useEffect(() => {
+    if (!mountedRef.current) return;
+    const to = overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked);
+    setCameraNow(to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vp.w, vp.h]);
+
+  // after a match, "Đứng dậy" stands the player up into the whole-room view
+  useEffect(() => {
+    if (resultRef.current && !result) {
+      setPickedId(null);
+      setOverview(true);
+      animateTo(overviewCam(vp.w, vp.h), 720, 0);
     }
-  }, []);
+    resultRef.current = result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
 
+  // ----- mirror CRT idle flicker
   useEffect(() => {
-    measureLayout();
-    window.addEventListener('resize', measureLayout);
-    return () => window.removeEventListener('resize', measureLayout);
-  }, [measureLayout]);
-
-  useEffect(() => {
+    let blinkT: number | undefined;
+    let moodT: number | undefined;
+    const blink = window.setInterval(() => {
+      setMirrorFlash('closed');
+      blinkT = window.setTimeout(() => setMirrorFlash((m) => (m === 'closed' ? null : m)), 140);
+    }, 3100);
+    const mood = window.setInterval(() => {
+      setMirrorFlash('smug');
+      moodT = window.setTimeout(() => setMirrorFlash((m) => (m === 'smug' ? null : m)), 1200);
+    }, 7700);
     return () => {
-      if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
-      if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
-      if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+      window.clearInterval(blink);
+      window.clearInterval(mood);
+      if (blinkT !== undefined) window.clearTimeout(blinkT);
+      if (moodT !== undefined) window.clearTimeout(moodT);
     };
   }, []);
 
-  const goToIndex = useCallback(
-    (next: number) => {
-      const clamped = Math.max(0, Math.min(lastIndex, next));
-      if (clamped !== activeIndex) {
-        dirRef.current = clamped > activeIndex ? 1 : -1;
-        setActiveIndex(clamped);
-        setIsPicked(false);
-        setIsPopping(false);
-        setIsShaking(false);
-      }
-    },
-    [activeIndex, lastIndex],
-  );
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        goToIndex(activeIndex - 1);
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        goToIndex(activeIndex + 1);
-      } else if (event.key === 'Escape') {
-        setIsPicked(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, goToIndex]);
-
-  const triggerShake = useCallback(() => {
+  // ----- actions
+  const triggerShake = useCallback((id: RegularId) => {
     if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
-    setIsShaking(false);
-    // Restart animation cleanly on repeated taps.
+    setShakeId(null);
     window.requestAnimationFrame(() => {
-      setIsShaking(true);
-      shakeTimerRef.current = window.setTimeout(() => {
-        setIsShaking(false);
-      }, 220);
+      setShakeId(id);
+      shakeTimerRef.current = window.setTimeout(() => setShakeId(null), 260);
     });
   }, []);
 
-  const triggerPick = useCallback(() => {
-    if (activeOpponent.locked) {
-      triggerShake();
+  const focusIndex = useCallback((index: number, ms = 760, dip = 0.2) => {
+    const clamped = clamp(index, 0, lastIndex);
+    const from = camRef.current;
+    setActiveIndex(clamped);
+    setPickedId(null);
+    setOverview(false);
+    setDragging(false);
+    animateTo(focusCam(layoutById[opponents[clamped].id], vp.w, vp.h, false), ms, dip, from);
+  }, [animateTo, layoutById, lastIndex, opponents, vp.h, vp.w]);
+
+  const goOverview = useCallback((ms = 720) => {
+    const from = camRef.current;
+    setPickedId(null);
+    setOverview(true);
+    setDragging(false);
+    animateTo(overviewCam(vp.w, vp.h), ms, 0, from);
+  }, [animateTo, vp.h, vp.w]);
+
+  const pickPerson = useCallback((id: RegularId) => {
+    if (leaving || result) return;
+    const index = opponents.findIndex((o) => o.id === id);
+    if (index < 0) return;
+    if (overview || index !== activeIndex) {
+      focusIndex(index, 780, 0);
       return;
     }
-    if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
-    setIsPicked(true);
-    setIsPopping(true);
-    popTimerRef.current = window.setTimeout(() => {
-      setIsPopping(false);
-    }, 120);
-  }, [activeOpponent.locked, triggerShake]);
+    const opponent = opponents[index];
+    if (opponent.locked) {
+      triggerShake(id);
+      return;
+    }
+    if (pickedId === id) {
+      // second tap on the person who is already looking up: sit down
+      if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+      setLeaving(true);
+      const to = focusCam(layoutById[id], vp.w, vp.h, true);
+      animateTo({ ...to, s: to.s * 1.07 }, 420, 0);
+      leaveTimerRef.current = window.setTimeout(() => onSitDown(opponent), 450);
+      return;
+    }
+    setPickedId(id);
+    animateTo(focusCam(layoutById[id], vp.w, vp.h, true), 420, 0);
+  }, [activeIndex, animateTo, focusIndex, lastIndex, layoutById, leaving, onSitDown, opponents, overview, pickedId, result, triggerShake, vp.h, vp.w]);
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (leaving || (event.button !== 0 && event.pointerType === 'mouse')) return;
-    const target = event.target as HTMLElement;
-    const onPanel = Boolean(target.closest('[data-panel-frame="true"]'));
-    pointerStartRef.current = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      moved: false,
-      onPanel,
+  const sitDown = useCallback(() => {
+    if (leaving || result) return;
+    const opponent = opponents[activeIndex];
+    if (opponent.locked) {
+      triggerShake(opponent.id);
+      return;
+    }
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+    setLeaving(true);
+    const to = focusCam(layoutById[opponent.id], vp.w, vp.h, true);
+    animateTo({ ...to, s: to.s * 1.07 }, 420, 0);
+    leaveTimerRef.current = window.setTimeout(() => onSitDown(opponent), 450);
+  }, [activeIndex, animateTo, layoutById, leaving, onSitDown, opponents, result, triggerShake, vp.h, vp.w]);
+
+  const toggleOverview = useCallback(() => {
+    if (leaving || result) return;
+    if (overview) {
+      setOverview(false);
+      setPickedId(null);
+      animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 760, 0.16);
+    } else {
+      goOverview(720);
+    }
+  }, [activeOpponent.id, animateTo, goOverview, layoutById, leaving, overview, result, vp.h, vp.w]);
+
+  // ----- keyboard (desktop)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (leaving || result) return;
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        const next = overview ? activeIndex + 1 : activeIndex + 1;
+        if (next <= lastIndex) focusIndex(next);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const prev = overview ? activeIndex - 1 : activeIndex - 1;
+        if (prev >= 0) focusIndex(prev);
+      } else if (event.key === 'Escape') {
+        if (pickedId) {
+          setPickedId(null);
+          animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 420, 0);
+        } else if (!overview) {
+          goOverview(600);
+        }
+      }
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setIsDragging(true);
-    setDragOffsetPx(0);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeIndex, activeOpponent.id, animateTo, focusIndex, goOverview, lastIndex, layoutById, leaving, overview, pickedId, result, vp.h, vp.w]);
+
+  // ----- swipe / tap on the room
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (leaving) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-ui="true"]')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const personEl = target.closest('[data-person-id]');
+    const person = (personEl?.getAttribute('data-person-id') as RegularId | null) ?? null;
+    downRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, person, moved: false };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* already released */ }
   };
 
-  const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const start = pointerStartRef.current;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    if (Math.abs(dx) > SWIPE_TAP_THRESHOLD_PX) {
-      start.moved = true;
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const down = downRef.current;
+    if (!down || down.id !== event.pointerId) return;
+    const dx = event.clientX - down.x;
+    const dy = event.clientY - down.y;
+    if (!dragging) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+      down.moved = true;
+      setDragging(true);
+      setPickedId(null);
     }
-
-    // Gentle edge resistance at first/last opponent.
-    let dampedDx = dx;
-    if ((activeIndex === 0 && dx > 0) || (activeIndex === lastIndex && dx < 0)) {
-      dampedDx = dx * 0.28;
-    }
-    setDragOffsetPx(dampedDx);
+    const dir = dx < 0 ? 1 : -1;
+    const neighborIndex = activeIndex + dir;
+    const neighbor = neighborIndex >= 0 && neighborIndex <= lastIndex ? neighborIndex : null;
+    const base = overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false);
+    const progress = neighbor === null ? 0 : clamp(Math.abs(dx) / (vp.w * 0.62), 0, 1);
+    dragRef.current = { neighbor, progress, base };
+    if (neighbor === null) { setCameraNow(base); return; }
+    const to = focusCam(layoutById[opponents[neighbor].id], vp.w, vp.h, false);
+    setCameraNow(betweenCam(base, to, progress, 0.24));
   };
 
   const finishPointer = (event: ReactPointerEvent<HTMLElement>, cancelled: boolean) => {
-    const start = pointerStartRef.current;
-    if (!start || start.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    pointerStartRef.current = null;
-    setIsDragging(false);
-    setDragOffsetPx(0);
+    const down = downRef.current;
+    if (!down || down.id !== event.pointerId) return;
+    downRef.current = null;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* already released */ }
 
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Ignore if capture already released.
-    }
-
-    if (cancelled) return;
-
-    const isTap = !start.moved && Math.abs(dx) <= SWIPE_TAP_THRESHOLD_PX;
-    if (isTap) {
-      if (start.onPanel) {
-        triggerPick();
-      } else {
-        setIsPicked(false);
+    if (cancelled) {
+      if (dragging) {
+        const base = dragRef.current.base;
+        setDragging(false);
+        dragRef.current = { neighbor: null, progress: 0, base: null };
+        animateTo(base ?? (overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked)), 320, 0);
       }
       return;
     }
 
-    if (Math.abs(dx) >= SNAP_THRESHOLD_PX) {
-      if (dx < 0 && activeIndex < lastIndex) {
-        goToIndex(activeIndex + 1);
-      } else if (dx > 0 && activeIndex > 0) {
-        goToIndex(activeIndex - 1);
+    const dx = event.clientX - down.x;
+    const dy = event.clientY - down.y;
+
+    if (dragging) {
+      const { neighbor, progress, base } = dragRef.current;
+      setDragging(false);
+      dragRef.current = { neighbor: null, progress: 0, base: null };
+      if (neighbor !== null && (Math.abs(dx) >= SNAP_THRESHOLD_PX || progress >= 0.2)) {
+        const from = camRef.current;
+        setActiveIndex(neighbor);
+        setPickedId(null);
+        setOverview(false);
+        animateTo(focusCam(layoutById[opponents[neighbor].id], vp.w, vp.h, false), 780, 0.1, from);
+      } else {
+        animateTo(base ?? overviewCam(vp.w, vp.h), 340, 0);
+      }
+      return;
+    }
+
+    const isTap = Math.abs(dx) <= SWIPE_TAP_THRESHOLD_PX && Math.abs(dy) <= SWIPE_TAP_THRESHOLD_PX;
+    if (!isTap) return;
+
+    if (down.person) {
+      pickPerson(down.person);
+      return;
+    }
+
+    if (!overview) {
+      if (pickedId) {
+        setPickedId(null);
+        animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 420, 0);
+      } else {
+        goOverview(680);
       }
     }
   };
 
-  // Use the actual rendered panorama width so index 0 shows the far-left corner and index 6 shows the far-right corner.
-  const panoramaRangePx = Math.max(0, panoramaWidth - viewportWidth);
-  const baseProgress = lastIndex > 0 ? activeIndex / lastIndex : 0;
-  const dragProgressDelta =
-    viewportWidth > 0 && lastIndex > 0 ? -dragOffsetPx / (viewportWidth * lastIndex) : 0;
-  const clampedProgress = Math.max(0, Math.min(1, baseProgress + dragProgressDelta));
-  const panoramaTranslateX = -clampedProgress * panoramaRangePx;
-
-  const nearTranslateX = -clampedProgress * Math.max(0, panoramaWidth * NEAR_SCALE - viewportWidth);
-  const sitDown = () => {
-    if (leaving) return;
-    setLeaving(true);
-    leaveTimerRef.current = window.setTimeout(() => onSitDown(activeOpponent), 520);
+  const onPersonKey = (event: ReactKeyboardEvent<HTMLButtonElement>, id: RegularId) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      pickPerson(id);
+    }
   };
+
+  const stopPointer = (event: ReactPointerEvent<HTMLElement>) => event.stopPropagation();
+
+  // ----- derived visual state
+  const resultOn = Boolean(result) && !overview && !leaving;
+  const hasFocus = !overview && !dragging;
+  const focusId: RegularId | null = hasFocus ? activeOpponent.id : null;
+  const captionVisible = !leaving && !dragging && !resultOn;
+  const mirrorMood = shakeId === 'mirror' ? 'grudge_anger' : pickedId === 'mirror' && !overview ? 'smug' : mirrorFlash ?? 'focused';
+  const mirrorL = layoutById.mirror;
+  const mirrorBox = {
+    left: mirrorL.anchor_x * WORLD_W - MIRROR_W / 2,
+    top: mirrorL.anchor_y_bottom * WORLD_H - MIRROR_H,
+    width: MIRROR_W,
+    height: MIRROR_H,
+  };
+  const mirrorSrcBox = { sx: 172, sy: 402, sw: 345, sh: 287 }; // CRT glass inside the 704x880 mirror mood sprite
+  const mirrorImgW = MIRROR_SCREEN.width / (mirrorSrcBox.sw / 704);
+  const mirrorImgH = MIRROR_SCREEN.height / (mirrorSrcBox.sh / 880);
+
+  const plane = (p: number): CSSProperties => ({
+    width: WORLD_W,
+    height: WORLD_H,
+    transform: `translate3d(${vp.w / 2 - cam.x * cam.s * p}px, ${vp.h / 2 - cam.y * cam.s * p}px, 0) scale(${cam.s * p})`,
+  });
+
   const mood = MOOD[activeOpponent.id];
-  const panelVisualTranslateX = isDragging ? dragOffsetPx : 0;
-  const showPickedState = isPicked && !activeOpponent.locked;
+  const verdictWord = result ? (result.reason === 'out of hearts' ? tr(['DOWN!', 'GỤC!']) : result.result === 'win' ? tr(['WIN!', 'THẮNG!']) : result.result === 'loss' ? tr(['LOSS', 'THUA']) : tr(['DRAW', 'HOÀ'])) : '';
+  const verdictReason = result ? (result.mateName?.toUpperCase() ?? (result.reason === 'resign' ? tr(['RESIGNED', 'XIN THUA']) : result.reason === 'draw' ? tr(['DRAW', 'HOÀ CỜ']) : result.reason === 'flag' ? tr(['OUT OF TIME', 'HẾT GIỜ']) : result.reason === 'out of hearts' ? tr(['OUT OF HEARTS', 'HẾT TIM']) : tr(['STALEMATE', 'HẾT NƯỚC ĐI']))) : '';
 
   return (
-    <main className="regulars-shell" aria-label="Chọn đối thủ THE REGULARS">
-      <section
-        ref={stageRef}
-        className={`scene-stage${showPickedState ? ' is-picked' : ''}${leaving ? ' is-leaving' : ''}${activeOpponent.locked ? ' is-locked' : ''}`}
-        style={{ '--glow': mood.rgb } as CSSProperties}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={(e) => finishPointer(e, false)}
-        onPointerCancel={(e) => finishPointer(e, true)}
-      >
-        {onBack && (
-          <button type="button" className="picker-back" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={onBack}>
-            {tr(['BACK', 'QUAY LẠI'])}
-          </button>
-        )}
-        <div className="world" style={{ animationName: activeIndex % 2 ? 'dolly-b' : 'dolly-a' }}>
-          <div className="panorama-layer" aria-hidden="true">
-            <img
-              ref={panoramaImgRef}
-              src={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`}
-              alt=""
-              className={`panorama-image${isDragging ? ' is-dragging' : ''}`}
-              draggable={false}
-              onLoad={measureLayout}
-              style={{ transform: `translate3d(${panoramaTranslateX}px, 0, 0)` }}
-            />
-            <div className="panorama-wash" />
-            <div className="room-glow" />
-            {MOTES.map((m, i) => (
-              <i key={i} className="mote" style={{ left: `${m.l}%`, top: `${m.t}%`, width: m.s, height: m.s, animationDelay: `${m.d}s`, animationDuration: `${m.u}s` }} />
-            ))}
-          </div>
-        </div>
+    <main
+      className={`regulars-shell room-shell${overview ? ' is-overview' : ''}${hasFocus ? ' has-focus' : ''}${dragging ? ' is-swiping' : ''}${leaving ? ' is-leaving' : ''}${resultOn ? ' is-result' : ''}`}
+      aria-label={tr(['Choose an opponent in the room', 'Chọn đối thủ trong phòng'])}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => finishPointer(e, false)}
+      onPointerCancel={(e) => finishPointer(e, true)}
+    >
+      {/* blurred full-bleed plate so the room never sits on a flat slab, even when the whole room is fitted in a portrait viewport */}
+      <div className="room-backdrop" aria-hidden="true">
+        <img src={`${BASE}assets/room/room/interior.webp`} alt="" draggable={false} />
+      </div>
 
-        <div className="panel-layer">
-          <div
-            className={`panel-track${isDragging ? ' is-dragging' : ''}`}
-            style={{ transform: `translate3d(${panelVisualTranslateX}px, 0, 0)`, '--dx': `${panelVisualTranslateX}px` } as CSSProperties}
-          >
-            <svg className="rays" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              {RAYS.map((pts, i) => <polygon key={i} points={pts} />)}
-            </svg>
-            <div className="panel-enter" key={activeIndex} style={{ '--dir': dirRef.current } as CSSProperties}>
-              <div className="panel-pose">
-                <div className="panel-backing" aria-hidden="true" />
-                <div
-                  className={`panel-frame${isPopping ? ' is-popping' : ''}${isShaking ? ' is-shaking' : ''}`}
-                  data-panel-frame="true"
-                  style={{ '--ar': mood.ar, '--op': mood.op, '--mw': `${mood.mw}vw` } as CSSProperties}
-                  data-opponent-id={activeOpponent.id}
-                  data-state={showPickedState ? 'picked' : 'idle'}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={
-                    activeOpponent.locked
-                      ? 'Đối thủ bị khóa'
-                      : `Chọn ${activeOpponent.displayName}, rating ${activeOpponent.displayRating}`
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      triggerPick();
-                    }
-                  }}
-                >
-                  <img
-                    src={BASE + activeOpponent.idleSrc}
-                    alt={activeOpponent.locked ? 'Đối thủ chưa mở khóa' : activeOpponent.displayName}
-                    className="panel-img"
-                    style={{ display: showPickedState ? 'none' : 'block' }}
-                    draggable={false}
-                  />
-                  {!activeOpponent.locked && (
-                    <img
-                      src={BASE + activeOpponent.pickedSrc}
-                      alt={activeOpponent.displayName}
-                      className="panel-img"
-                      style={{ display: showPickedState ? 'block' : 'none' }}
-                      draggable={false}
-                    />
-                  )}
-                  {activeOpponent.popIdleSrc && activeOpponent.popPickedSrc && (
-                    <div className="pop-clip" aria-hidden="true"><div className="pop">
-                      <img src={BASE + activeOpponent.popIdleSrc} alt="" className="panel-img" style={{ display: showPickedState ? 'none' : 'block' }} draggable={false} />
-                      <img src={BASE + activeOpponent.popPickedSrc} alt="" className="panel-img" style={{ display: showPickedState ? 'block' : 'none' }} draggable={false} />
-                    </div></div>
-                  )}
-                  {activeOpponent.locked && (
-                    <>
-                      <img src={BASE + activeOpponent.idleSrc} alt="" className="panel-img glitch glitch-a" draggable={false} />
-                      <img src={BASE + activeOpponent.idleSrc} alt="" className="panel-img glitch glitch-b" draggable={false} />
-                      <span className="crt-lines" />
-                      <span className="crt-roll" />
-                    </>
-                  )}
-                </div>
-                <span className="rating-tag" aria-hidden="true">
-                  <small>{mood.ch}</small>
-                  {activeOpponent.displayRating}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* farthest plane: interior */}
+      <div className="room-plane room-bg" style={plane(cam.pb)} aria-hidden="true">
+        <img className="room-floor-ext" src={`${BASE}assets/room/room/floor-extension.webp`} alt="" draggable={false} />
+        <img className="room-bg-img" src={`${BASE}assets/room/room/interior.webp`} alt="" draggable={false} />
+      </div>
 
-        <div className="near-layer" aria-hidden="true">
-          <div className={`near-track${isDragging ? ' is-dragging' : ''}`} style={{ transform: `translate3d(${nearTranslateX}px, 0, 0)` }}>
-            <img src={`${BASE}assets/cafe_panorama.webp`} alt="" className="near-img" draggable={false} />
-          </div>
-        </div>
-      </section>
-
-      <footer
-        className="paper-margin"
-        onClick={(e) => {
-          if (e.target === e.currentTarget && isPicked) {
-            setIsPicked(false);
-          }
-        }}
-      >
-        <div className="identity-row" key={`i${activeIndex}`}>
-          <h1 className={`opponent-name${activeOpponent.displayName.length > 8 ? ' long' : ''}`}>{activeOpponent.displayName}</h1>
-          <span className="strength" aria-hidden="true">
-            {Array.from({ length: 8 }, (_, i) => (
-              <i key={i} className={!activeOpponent.locked && i < Math.ceil(activeOpponent.rating / 300) ? 'on' : ''} style={{ height: 6 + i * 2 }} />
-            ))}
-          </span>
-        </div>
-
-        <div className="dialogue-slot" aria-live="polite">
-          {showPickedState ? (
-            <p className="opponent-quote" key="q">&ldquo;{activeOpponent.quote}&rdquo;</p>
-          ) : (
-            <p className="opponent-epithet" key="e">
-              {mood.ch}{mood.epi[0] ? ` · ${tr(mood.epi)}` : ''}
-            </p>
-          )}
-        </div>
-
-        <div className="action-slot">
-          {showPickedState ? (
-            <button type="button" className="sit-down-button" onClick={sitDown}>
-              {tr(['Sit down', 'Ngồi xuống'])}
-            </button>
-          ) : (
-            <span className="hint">{activeOpponent.locked ? tr(['Not yet', 'Chưa tới lúc']) : tr(['Tap to pick', 'Chạm để chọn'])}</span>
-          )}
-          {!activeOpponent.locked && (
-            <span className={`record${activeOpponent.beaten ? ' won' : ''}`}>{activeOpponent.beaten ? tr(['Beaten', 'Đã thắng']) : tr(['Not beaten', 'Chưa thắng'])}</span>
-          )}
-        </div>
-
-        <div className="position-dots" role="tablist" aria-label="Vị trí đối thủ">
-          {opponents.map((opponent, index) => (
+      {/* characters plane */}
+      <div className="room-plane room-mid" style={plane(cam.pc)}>
+        {roomLayoutJson.characters.filter((c) => c.asset).map((lc) => {
+          const id = lc.id as RegularId;
+          const opp = byId[id];
+          const loop = LOOPS[id];
+          const picked = pickedId === id && !overview;
+          const isFocus = focusId === id;
+          const classes = [
+            'room-person',
+            `is-${id}`,
+            isFocus ? 'is-focus' : '',
+            picked ? 'is-picked' : '',
+            shakeId === id ? 'is-shaking' : '',
+            opp.locked ? 'is-locked' : '',
+          ].filter(Boolean).join(' ');
+          const src = `${BASE}assets/room/characters/${id}_room.webp`;
+          return (
             <button
-              key={opponent.id}
+              key={id}
               type="button"
-              role="tab"
-              aria-selected={index === activeIndex}
-              aria-label={opponent.locked ? 'Đối thủ bị khóa' : opponent.displayName}
-              className={`position-dot${index === activeIndex ? ' is-active' : ''}${opponent.locked ? ' is-locked' : ''}`}
-              onClick={() => goToIndex(index)}
-            />
-          ))}
+              className={classes}
+              data-person-id={id}
+              data-state={picked ? 'picked' : 'idle'}
+              aria-label={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : `${opp.displayName}, ${opp.displayRating}`}
+              style={{
+                left: `${lc.anchor_x * 100}%`,
+                bottom: `${(1 - lc.anchor_y_bottom) * 100}%`,
+                height: `${(lc.height_ratio ?? 0.54) * 100}%`,
+              }}
+              onKeyDown={(e) => onPersonKey(e, id)}
+            >
+              <span className="person-lift">
+                <span className="person-breathe">
+                  <img className="person-img" src={src} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} draggable={false} />
+                  {loop && (
+                    <span
+                      className="hand-loop"
+                      aria-hidden="true"
+                      style={{ clipPath: loop.clip, WebkitClipPath: loop.clip, transformOrigin: loop.origin, animationName: loop.name, animationDuration: loop.dur }}
+                    >
+                      <img className="person-img" src={src} alt="" draggable={false} />
+                    </span>
+                  )}
+                  {id === 'monk' && (
+                    <span className="tea-steam" aria-hidden="true"><i /><i /><i /></span>
+                  )}
+                  {id === 'gremlin' && <span className="device-glow" aria-hidden="true" />}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+
+        {/* Mirror: screen states overlaid on the CRT that is already in the right corner of the interior */}
+        <button
+          type="button"
+          className={[
+            'room-person',
+            'room-mirror',
+            focusId === 'mirror' ? 'is-focus' : '',
+            pickedId === 'mirror' && !overview ? 'is-picked' : '',
+            shakeId === 'mirror' ? 'is-shaking' : '',
+            byId.mirror.locked ? 'is-locked' : '',
+          ].filter(Boolean).join(' ')}
+          data-person-id="mirror"
+          data-state={pickedId === 'mirror' && !overview ? 'picked' : 'idle'}
+          aria-label={byId.mirror.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : `${byId.mirror.displayName}, ${byId.mirror.displayRating}`}
+          style={{ left: mirrorBox.left, top: mirrorBox.top, width: mirrorBox.width, height: mirrorBox.height }}
+          onKeyDown={(e) => onPersonKey(e, 'mirror')}
+        >
+          <span className="mirror-lift">
+            <span
+              className="mirror-screen"
+              aria-hidden="true"
+              style={{
+                left: MIRROR_SCREEN.left - mirrorBox.left,
+                top: MIRROR_SCREEN.top - mirrorBox.top,
+                width: MIRROR_SCREEN.width,
+                height: MIRROR_SCREEN.height,
+              }}
+            >
+              <img
+                key={mirrorMood}
+                src={`${BASE}assets/regulars/mirror/${mirrorMood}.webp`}
+                alt=""
+                draggable={false}
+                style={{ width: mirrorImgW, height: mirrorImgH, left: -(mirrorSrcBox.sx / 704) * mirrorImgW, top: -(mirrorSrcBox.sy / 880) * mirrorImgH }}
+              />
+              <i className="mirror-roll" />
+            </span>
+          </span>
+        </button>
+      </div>
+
+      {/* fastest plane: keyed foreground leaves and furniture, masked clear through the middle so it never crosses a face */}
+      <div className="room-fg-view" aria-hidden="true">
+        <div className="room-plane room-fg" style={plane(cam.pf)}>
+          <img src={`${BASE}assets/room/room/foreground.webp`} alt="" draggable={false} />
         </div>
-      </footer>
+      </div>
+
+      <div className={`room-shade${hasFocus ? ' on' : ''}${resultOn ? ' result' : ''}`} aria-hidden="true" />
+
+      {onBack && (
+        <button
+          type="button"
+          className="room-ui room-back"
+          data-ui="true"
+          onPointerDown={stopPointer}
+          onPointerUp={stopPointer}
+          onClick={onBack}
+        >
+          {tr(['BACK', 'QUAY LẠI'])}
+        </button>
+      )}
+
+      {!result && (
+        <button
+          type="button"
+          className="room-ui room-overview-btn"
+          data-ui="true"
+          onPointerDown={stopPointer}
+          onPointerUp={stopPointer}
+          onClick={toggleOverview}
+          disabled={leaving}
+        >
+          {overview ? tr(['STEP INTO THE ROOM', 'VÀO LẠI PHÒNG']) : tr(['WHOLE ROOM', 'TOÀN CẢNH'])}
+        </button>
+      )}
+
+      {captionVisible && (
+        <section className={`room-caption${overview ? ' is-overview' : ''}${isPicked ? ' is-picked' : ''}`} aria-live="polite">
+          {overview ? (
+            <>
+              <p className="cap-eyebrow">THE REGULARS · THE ROOM</p>
+              <h1 className="cap-name">{tr(['Everyone is here tonight.', 'Tối nay ai cũng ở đây.'])}</h1>
+              <p className="cap-line">{tr(['Seven regulars, one room. Swipe to walk the camera over, or tap someone.', 'Bảy người khách quen, một căn phòng. Quẹt để lia camera tới, hoặc chạm vào một người.'])}</p>
+            </>
+          ) : isPicked ? (
+            <>
+              <p className="cap-eyebrow">{tr(['PICKED', 'ĐÃ CHỌN'])} · {mood.ch} · {activeOpponent.displayRating}</p>
+              <h1 className="cap-name">{activeOpponent.displayName}</h1>
+              <p className="cap-quote">&ldquo;{activeOpponent.quote}&rdquo;</p>
+              <button
+                type="button"
+                className="room-ui cap-sit"
+                data-ui="true"
+                onPointerDown={stopPointer}
+                onPointerUp={stopPointer}
+                onClick={sitDown}
+              >
+                {tr(['Sit down', 'Ngồi xuống'])}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="cap-eyebrow">{mood.ch} · {activeOpponent.displayRating}{mood.epi[0] ? ` · ${tr(mood.epi)}` : ''}</p>
+              <h1 className="cap-name">{activeOpponent.displayName}</h1>
+              <p className="cap-line">
+                {activeOpponent.locked
+                  ? tr(['The screen only stares back. Beat Queen first.', 'Màn hình chỉ nhìn lại. Hãy thắng Queen trước.'])
+                  : tr(['Tap them to look up. Swipe for the next regular.', 'Chạm để họ ngẩng lên. Quẹt để tới người kế tiếp.'])}
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
+      {resultOn && result && (
+        <section className={`room-verdict is-${result.result}`} data-ui="true" aria-live="polite" onPointerDown={stopPointer} onPointerUp={stopPointer}>
+          <p className="verdict-eyebrow">{mood.ch} · {activeOpponent.displayName} · {result.mode.toUpperCase()}</p>
+          <h2 className="verdict-word">{verdictWord}</h2>
+          <p className="verdict-sub">{verdictReason}{result.title ? ` · ${result.title}` : ''}</p>
+          <div className="verdict-actions">
+            <button type="button" className="verdict-sit" onClick={onRematch}>{tr(['Sit again', 'Ngồi lại'])}</button>
+            <button type="button" className="verdict-leave" onClick={onStandUp}>{tr(['Stand up', 'Đứng dậy'])}</button>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Game } from './screens/Game'
-import { Result } from './screens/Result'
 import { Scorebook } from './screens/Scorebook'
 import { Title, ModePick } from './screens/Menu'
 import OpponentPicker from './regulars/OpponentPicker'
@@ -12,9 +11,9 @@ import { Settings } from './screens/Settings'
 import * as store from './game/storage'
 import { configureFeedback, unlockAudio } from './game/audio'
 import type { BotId } from './data/story'
-import type { ColorPref, Mode } from './game/types'
+import type { ColorPref, Mode, ScoreEntry } from './game/types'
 
-type Screen = 'title' | 'mode' | 'picker' | 'game' | 'result' | 'scorebook' | 'settings'
+type Screen = 'title' | 'mode' | 'picker' | 'game' | 'scorebook' | 'settings'
 
 export default function App() {
   const saved0 = useState(() => store.getGame())[0]
@@ -28,6 +27,7 @@ export default function App() {
   const [bot, setBot] = useState<BotId>((saved0?.botId as BotId) ?? 'intern')
   const [gameKey, setGameKey] = useState(0)
   const [resultId, setResultId] = useState('')
+  const [roomResult, setRoomResult] = useState<ScoreEntry | null>(null)
   const [, bump] = useState(0)
   useEffect(() => { const h = () => bump((n) => n + 1); window.addEventListener('panelmate-lang', h); return () => window.removeEventListener('panelmate-lang', h) }, [])
   const [epoch, setEpoch] = useState(0) // re-read storage after reset
@@ -46,27 +46,30 @@ export default function App() {
 
   const change = (s: store.Settings) => { store.saveSettings(s); setSettings(s) }
   const [touched, setTouched] = useState(false)
-  const play = (id: BotId) => { setResume(null); store.clearGame(); setBot(id); setGameKey((k) => k + 1); setScreen('game') }
+  const play = (id: BotId) => { setRoomResult(null); setResume(null); store.clearGame(); setBot(id); setGameKey((k) => k + 1); setScreen('game') }
   const setMode2 = (m: Mode) => { setMode(m); store.savePrefs({ mode: m, color }) }
   const setColor2 = (c: ColorPref) => { setTouched(true); setColor(c); store.savePrefs({ mode, color: c }) }
-
-  const entry = screen === 'result' ? store.getScorebook().find((e) => e.id === resultId) : undefined
 
   return (
     <div className="app" key={epoch}>
       {(screen === 'title' || ghost) && <Title onPlay={() => { setGhost(true); setScreen('mode'); setTimeout(() => setGhost(false), 900) }} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
       {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); setScreen('picker') }} />}
-      {screen === 'picker' && <OpponentPicker onBack={() => setScreen('title')} onSitDown={(o) => play(o.id)} opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten, beaten: store.getFlags()[o.id].beaten }))} />}
+      {screen === 'picker' && (
+        <OpponentPicker
+          onBack={() => { setRoomResult(null); setScreen('title') }}
+          onSitDown={(o) => play(o.id)}
+          result={roomResult}
+          onRematch={() => { const id = roomResult?.botId; if (id) play(id) }}
+          onStandUp={() => setRoomResult(null)}
+          opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten, beaten: store.getFlags()[o.id].beaten }))}
+        />
+      )}
       {screen === 'game' && (
         <Game key={gameKey} resume={resume} botId={bot} mode={mode} colorPref={!store.getFlags()[bot].met && !touched ? 'w' : color} settings={settings}
-          onExit={() => { store.clearGame(); setResume(null); setScreen('picker') }} onResult={(id) => { setResultId(id); setScreen('result') }} />
-      )}
-      {screen === 'result' && entry && (
-        <Result entry={entry} onRematch={() => play(entry.botId)} onScorebook={() => setScreen('scorebook')} onSelect={() => setScreen('picker')} />
+          onExit={() => { store.clearGame(); setResume(null); setRoomResult(null); setScreen('picker') }} onResult={(id) => { setResultId(id); setRoomResult(store.getScorebook().find((e) => e.id === id) ?? null); setResume(null); setScreen('picker') }} />
       )}
       {screen === 'scorebook' && <Scorebook openId={resultId} onBack={() => { setResultId(''); setScreen('title') }} />}
-      {screen === 'settings' && <Settings settings={settings} onChange={change} onBack={() => setScreen('title')} onReset={() => { setSettings(store.getSettings()); setEpoch((e) => e + 1); setScreen('title') }} />}
-      {screen === 'result' && !entry && <div className="screen"><button onClick={() => setScreen('title')}>CH.0</button></div>}
+      {screen === 'settings' && <Settings settings={settings} onChange={change} onBack={() => setScreen('title')} onReset={() => { setSettings(store.getSettings()); setEpoch((e) => e + 1); setResultId(''); setScreen('title') }} />}
     </div>
   )
 }
