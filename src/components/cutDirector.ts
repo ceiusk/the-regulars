@@ -676,7 +676,7 @@ export class CutDirector {
     if (mat.map !== art.tex) { mat.map = art.tex; mat.needsUpdate = true }
     if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
     const mate = spec.kind === 'mate' || spec.kind === 'promo' // these words are the biggest thing on the page and stay up
-    const wt = this.atk?.type, P = mate ? { tx: 0, ty: 0.52, rot: -0.1, sc: 1.05, delay: 0 } : wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, rot: 0.13, sc: 0.9, delay: 0 }
+    const wt = this.atk?.type, P = mate ? { tx: 0, ty: spec.kind === 'promo' ? 0.78 : 0.52, rot: -0.1, sc: spec.kind === 'promo' ? 0.9 : 1.05, delay: 0 } : wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : mate ? 1 : 1 - 0.28 * ease((age - 130) / 300)
@@ -1132,17 +1132,10 @@ export class CutDirector {
     const jit = this.sc.shake * 0.22
     if (spec.kind === 'promo') {
       const ms0 = lt * 1000
-      if (!this.beam) { // a column of light comes down on the pawn
-        this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 8, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#111111', transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false }))
-        this.beam.position.set(F.x, 4, F.z); this.beam.renderOrder = 8; this.sc.scene.add(this.beam)
-      }
-      const bm = this.beam.material as THREE.MeshBasicMaterial, post0 = Math.max(0, ms0 - 820 - HOLD)
-      bm.opacity = this.hit ? Math.max(0, 0.2 - post0 / 1500) : Math.min(0.2, Math.max(0, (ms0 - 120) / 500) * 0.2)
-      this.beam.scale.set(this.hit ? 1 + post0 / 500 : 1.4 - 0.4 * Math.min(1, ms0 / 600), 1, this.hit ? 1 + post0 / 500 : 1.4 - 0.4 * Math.min(1, ms0 / 600))
       if (this.pawn && !this.hit) { const u = ease(ms0 / 760); this.pawn.mesh.position.set(F.x + (Math.random() - 0.5) * 0.03 * u, 0.35 * u, F.z + (Math.random() - 0.5) * 0.03 * u); this.pawn.mesh.scale.set(1 + 0.08 * u, 1 + 0.3 * u, 1 + 0.08 * u) } // it stands up straight, shaking
       const k = ease((lt * 1000) / 760)
-      const pos = F.clone().addScaledVector(perp, 5.0 - 1.8 * k); pos.y = 2.8 - 1.3 * k
-      this.focus(pos, F.clone().setY(0.6 + 0.2 * k), 40, aspect, this.hit ? jit : 0)
+      const pos = F.clone().addScaledVector(perp, 6.6 - 1.0 * k); pos.y = 3.0 - 0.7 * k // far enough that the whole new piece, crown and all, stays in frame
+      this.focus(pos, F.clone().setY(0.8 + 0.2 * k), 42, aspect, this.hit ? jit : 0)
       const ms = lt * 1000, m = this.ring!.material as THREE.MeshBasicMaterial
       if (ms < 780) { this.ring!.visible = true; this.ring!.scale.setScalar(1.35 - 0.4 * ((ms % 260) / 260)); this.ring!.position.set(F.x, 0.03, F.z); m.color.copy(Math.floor(ms / 260) % 2 ? RED : INK); m.opacity = 1 }
       return
@@ -1176,7 +1169,7 @@ export class CutDirector {
       this.ovlMat = new THREE.ShaderMaterial({ vertexShader: COMP_V, fragmentShader: OVL_F, depthTest: false, depthWrite: false, uniforms: { uLn: { value: INK }, uCen: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(w, h) }, uSeed: { value: 0 } } })
       const om = new THREE.Mesh(this.backMesh!.geometry, this.ovlMat); om.frustumCulled = false; this.ovlScene.add(om)
     }
-    if (!this.hit || now - this.impactAt > 500) return
+    if (this.hit && now - this.impactAt > 500) return // rays while it charges and on the burst
     const om = this.ovlScene.children[0] as THREE.Mesh; om.scale.set(w, h, 1); om.position.set(w / 2, h / 2, 0)
     this.ovlMat.uniforms.uSize.value.set(w, h); this.ovlMat.uniforms.uCen.value.copy(u.uCen.value); this.ovlMat.uniforms.uSeed.value = Math.floor(now / 55) % 97
     r.clearDepth(); r.render(this.ovlScene, this.ortho)
