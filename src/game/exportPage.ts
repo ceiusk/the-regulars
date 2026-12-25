@@ -4,8 +4,8 @@ import { storyOf } from '../data/story'
 import { getLang, tr } from '../i18n'
 import { viTitle, viStyle, viMate } from '../data/resultVi'
 import { INK, PAPER } from '../components/Piece'
-import { REGULARS } from '../regulars/data'
-import { ART, posY } from '../components/BotFace'
+import { HERO, heroSrc } from './heroArt'
+import { posY } from '../components/BotFace'
 
 const W = 1080
 const H = 1920
@@ -118,11 +118,10 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
 
   // 1: eye close-up and chapter number
   frame(ctx, M, ys[0], pw, hs[0])
-  const reg = REGULARS.find((r) => r.id === e.botId)
   const heart = e.reason === 'out of hearts'
-  const artUrl = (e.result === 'win' ? reg?.idleSrc : reg?.pickedSrc) ?? ''
-  const artIm = artUrl ? await img(artUrl) : null
-  const eye = reg ? (e.result === 'win' ? ART[e.botId].idle : ART[e.botId].picked) : 0.4
+  const which = e.result === 'win' ? 'idle' : 'picked'
+  const artIm = await img(heroSrc(e.botId, which))
+  const eye = HERO[e.botId][which].eye
   if (artIm) art(ctx, artIm, M, ys[0], pw, hs[0], eye)
   border(ctx, M, ys[0], pw, hs[0])
   ctx.fillStyle = INK; ctx.fillRect(M, ys[0] + hs[0] - 96, 360, 96)

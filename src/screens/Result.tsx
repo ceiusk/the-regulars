@@ -9,13 +9,13 @@ import { SpeedLines } from '../components/PanelCut'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { Chess } from 'chess.js'
 import { Board25 } from '../components/Board25'
-import { REGULARS } from '../regulars/data'
 import './result.css'
 import { shareOrDownload } from '../game/exportPage'
 import { sfx } from '../game/audio'
 import { STAMP_TEXT } from '../data/story'
 import { viTitle, viStyle, viMate, viStamp } from '../data/resultVi'
-import { ART, posY } from '../components/BotFace'
+import { posY } from '../components/BotFace'
+import { HERO, heroSrc } from '../game/heroArt'
 
 export function Climax({ e }: { e: ScoreEntry }) {
   const comp = e.comp ?? [{ t: 'k' as const, atk: true, x: 38, y: 58, s: 56, r: -5 }, { t: 'k' as const, atk: false, x: 76, y: 38, s: 32, r: 8 }]
@@ -88,7 +88,6 @@ interface Props {
 
 export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
   const story = storyOf(e.botId)
-  const reg = REGULARS.find((r) => r.id === e.botId)
   const [msg, setMsg] = useState('')
   const [preview, setPreview] = useState('')
   const [step, setStep] = useState(0) // mirror ending progress
@@ -106,9 +105,9 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
   const reasonLabel = tr(REASON[e.reason] ?? [e.reason.toUpperCase()])
   const sub = e.mateName ? viMate(e.mateName) : reasonLabel
   const mode = MODE_LABEL[e.mode] ?? MODE_LABEL.normal
-  const idle = reg ? base(reg.idleSrc) : '', picked = reg ? base(reg.pickedSrc) : ''
+  const idle = base(heroSrc(e.botId, 'idle')), picked = base(heroSrc(e.botId, 'picked'))
   const acc = e.stats.accuracy
-  const a = ART[e.botId], yIdle = posY(a.idle, a.r, BOX), yPicked = posY(a.picked, a.r, BOX) // portrait framing shared with the game screen
+  const h = HERO[e.botId], yIdle = posY(h.idle.eye, h.idle.r, BOX), yPicked = posY(h.picked.eye, h.picked.r, BOX) // portrait framing shared with the game screen
   const hp = e.mode === 'nightmare' ? (kind === 'hearts' ? 0 : e.hp ?? NM_HEARTS * 2) : null
   return (
     <div className={'screen result rk-' + kind}>
