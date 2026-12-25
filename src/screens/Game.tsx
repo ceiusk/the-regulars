@@ -26,6 +26,7 @@ import type { MoveFacts } from '../game/moveFacts'
 import { planCut, nextCutId } from '../game/panelDirector'
 import { SpeechDirector } from '../game/speechDirector'
 import { detectMate } from '../game/mates'
+import { scopeTargets } from '../game/scope'
 import { chapterTitle, playstyleTitle } from '../game/chapterTitle'
 import * as store from '../game/storage'
 import { sfx, haptic } from '../game/audio'
@@ -568,6 +569,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const chess = G.chess
   const board = chess.board()
   const flipped = G.playerColor === 'b'
+  const scope = G.over || intro ? [] : scopeTargets(chess) // enemy pieces the latest move is aimed at
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
   useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
@@ -630,13 +632,13 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         </section>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
-            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
+            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
               projRef={projRef} onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           ) : use3d ? (
-            <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} hit={slash} zoomSq={fail3d ? zoomSq : null}
+            <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} hit={slash} zoomSq={fail3d ? zoomSq : null}
               reduced={reduced} projRef={projRef} onSquare={onSquare} onFail={() => setFail3d(true)} disabled={intro || !!topCut && topCut.tier > 1} />
           ) : (
-            <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} slashSq={slash} zoomSq={fail3d ? zoomSq : null}
+            <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} slashSq={slash} zoomSq={fail3d ? zoomSq : null}
               onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           )}
           {pieceBubble && pbStyle && !(topCut && topCut.tier >= 2) && <DialogueBubble key={bubbles.k + 'p'} line={pieceBubble} side={pbSide} className="onboard" style={pbStyle} />}

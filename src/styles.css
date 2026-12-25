@@ -613,3 +613,9 @@ body.reduced .stage-opp, body.reduced .stage-opp * { animation: none !important;
 .stage-opp .o-art .botface { inset: 0; }
 .o-say { bottom: auto; top: calc(100% - 10px); pointer-events: none; }
 .stage-opp .bubble.seatb { box-shadow: 3px 3px 0 var(--ink); }
+
+/* scope: reticle on the enemy pieces the last move now threatens */
+.b25lock { transform-box: fill-box; transform-origin: center; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lockon { 0%, 38% { opacity: 0; transform: scale(2.3) rotate(-70deg); } 39% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.scopemark { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; z-index: 7; pointer-events: none; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+body.reduced .b25lock, body.reduced .scopemark { animation: none; }

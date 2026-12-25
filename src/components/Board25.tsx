@@ -1,19 +1,30 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Chess } from 'chess.js'
 import { INK, PAPER } from './Piece'
 import { ART25, Fig25, PK25 } from './Piece25'
+import { Reticle } from './Reticle'
 import type { PK } from '../game/types'
 
 // 2.5D board: a tilted, thick board drawn as SVG polygons with upright hand-inked pieces standing on it.
 // Everything is vector, so lines stay crisp at any pixel density.
 const FILES = 'abcdefgh'
 const RED = '#d92323'
-const W = 390, H = 470
 const NIGHT_Q = typeof location !== 'undefined' && new URLSearchParams(location.search).get('n') === '1'
 const V = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('v') ?? 'b' : 'b' // sample directions: a sprites from 3D, b night cafe, c tokens
-const TH = ((V === 'c' ? 46 : 20) * Math.PI) / 180, D = 11, C = V === 'c' ? 34 : 40.5, THICK = 17, PH = 1.35
-const sP = (v: number) => D / (D - v * Math.sin(TH))
-const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: W / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s, s } }
+// Viewing angle: steeper than before (rank spacing barely shrinks) and a gentle perspective, so back-row heads stay readable over the front row.
+const TH = (26 * Math.PI) / 180, D = 17, PH = 1.35
+const PC_H = 1.82 // sprite height in squares
+/** layout for a given stage size: scale C (px per square) chosen so the whole board plus the tallest back-row piece fits */
+function layout(w: number, h: number) {
+  const sP = (v: number) => D / (D - v * Math.sin(TH))
+  const proj1 = (v: number) => v * Math.cos(TH) * sP(v)
+  const wUnit = 2 * 4.12 * sP(4.12) // front edge width in squares
+  const top = proj1(-3.5) - PC_H * 1.12 * sP(-3.5), bot = proj1(4.12) + 0.42
+  const C = Math.max(20, Math.min((w - 8) / wUnit, (h - 6) / (bot - top)))
+  const THICK = 0.42 * C
+  const proj = (u: number, v: number, y0: number) => { const s = sP(v); return { x: w / 2 + u * C * s, y: y0 + v * Math.cos(TH) * C * s, s } }
+  return { C, THICK, proj, y0: (h - (bot - top) * C) / 2 - top * C, W: w, H: h }
+}
 
 export interface Board25Props {
   board: ReturnType<Chess['board']>
@@ -22,6 +33,7 @@ export interface Board25Props {
   targets: { sq: string; capture: boolean }[]
   last?: { from: string; to: string; key: number } | null
   checkSq?: string | null
+  scope?: string[]
   slashSq?: { sq: string; key: number } | null
   zoomSq?: string | null
   reduced?: boolean
@@ -34,14 +46,19 @@ export interface Board25Props {
 const LOOK: string = V === 'b' ? 'b' : 'a' // 'a' calm screentone squares (chosen); 'b' solid ink squares (compared and dropped)
 const rnd = (seed: number) => { let t = seed + 0x6d2b79f5; return () => { t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 
-export function Board25({ board, flipped, selected, targets, last, checkSq, slashSq, zoomSq, reduced, projRef, onSquare, disabled, night }: Board25Props) {
+export function Board25({ board, flipped, selected, targets, last, checkSq, scope, slashSq, zoomSq, reduced, projRef, onSquare, disabled, night }: Board25Props) {
   const NIGHT = night ?? NIGHT_Q
-  // vertical centring: measure the drawn extent once with y0 = 0
-  const y0 = useMemo(() => {
-    const top = proj(0, -4, 0).y - PH * C * proj(0, -3.5, 0).s - 4
-    const bot = proj(0, 4, 0).y + THICK
-    return (H - (bot - top)) / 2 - top
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 390, h: 350 })
+  useLayoutEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const read = () => { const r = el.getBoundingClientRect(); if (r.width > 50 && r.height > 50) setBox((b) => (Math.abs(b.w - r.width) < 1 && Math.abs(b.h - r.height) < 1 ? b : { w: r.width, h: r.height })) }
+    read()
+    const ro = new ResizeObserver(read); ro.observe(el)
+    return () => ro.disconnect()
   }, [])
+  const { C, THICK, proj, y0, W, H } = layout(box.w, box.h)
   const uv = (sq: string) => {
     const f = FILES.indexOf(sq[0]), r = Number(sq[1]) - 1
     return { u: (flipped ? 7 - f : f) - 3.5, v: (flipped ? r : 7 - r) - 3.5 }
@@ -59,9 +76,9 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
 
   useEffect(() => {
     if (!projRef) return
-    projRef.current = (sq) => { const p = at(sq); return { x: (p.x / W) * 100, y: ((p.y - 26 * p.s) / H) * 100 } }
+    projRef.current = (sq) => { const p = at(sq); return { x: (p.x / W) * 100, y: ((p.y - 0.7 * C * p.s) / H) * 100 } }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flipped, projRef])
+  }, [flipped, projRef, C, W, H])
 
   const pieces: { sq: string; t: PK; w: boolean; v: number }[] = []
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
@@ -85,8 +102,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
     const el = e.target as SVGElement
     if (el.dataset?.t) { onSquare(el.dataset.sq!); return }
     const r = svgRef.current!.getBoundingClientRect()
-    const k = Math.min(r.width / W, r.height / H)
-    const px = (e.clientX - r.left - (r.width - W * k) / 2) / k, py = (e.clientY - r.top - (r.height - H * k) / 2) / k
+    const px = e.clientX - r.left, py = e.clientY - r.top
     let best: string | null = null, bd = 1e9
     for (const pc of pieces) {
       const p = at(pc.sq), h = C * PH * p.s
@@ -109,7 +125,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
   })() : null
 
   return (
-    <div className="b25-stage">
+    <div className="b25-stage" ref={stageRef}>
       <svg style={V === 'b' ? { overflow: 'visible' } : undefined} className={'b25' + (V === 'b' ? ' vb' + (NIGHT ? ' vn' : '') : '')} ref={svgRef} onClick={tap} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="group" aria-label="board">
         <defs>
           <pattern id="b25hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill={PAPER} /><rect width="2.4" height="5" fill={INK} /></pattern>
@@ -148,7 +164,6 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
             <rect x="-300" y="-300" width={W + 600} height={H + 600} fill="url(#cfVig)" />
             {/* one cup and one red book, nothing else */}
             <g transform={`translate(40 ${H - 17})`}><ellipse cx="26" cy="3" rx="30" ry="6" fill="#000" opacity="0.35" /><ellipse cx="26" cy="0" rx="26" ry="5.5" fill="#f4efe4" stroke="#111" strokeWidth="1.3" /><path d="M10 -22h32l-4 21q-12 5 -24 0z" fill="#f4efe4" stroke="#111" strokeWidth="1.4" /><path d="M11 -14h30" stroke="#b5352c" strokeWidth="4" /><ellipse cx="26" cy="-22" rx="16" ry="3.6" fill="#5a3017" stroke="#111" strokeWidth="1.2" /><path d="M42 -18q13 0 7 11q-3 5 -10 4" fill="none" stroke="#111" strokeWidth="2.4" /><path d="M20 -28q-6 -8 0 -15q5 -7 0 -13" fill="none" stroke={NIGHT ? '#f4efe4' : '#6b5a40'} strokeWidth="1.5" opacity="0.7" strokeLinecap="round" /></g>
-            <g transform={`translate(286 ${H - 38}) rotate(-5)`}><rect x="2" y="3" width="86" height="20" fill="#000" opacity="0.3" /><rect width="86" height="20" fill="#b5352c" stroke="#111" strokeWidth="1.4" /><rect x="3" y="3" width="80" height="14" fill="#f4efe4" stroke="#111" strokeWidth="1" /><path d="M10 8h40M10 12h28" stroke="#6b5a40" strokeWidth="1" /><circle cx="68" cy="10" r="5" fill="#b5352c" /></g>
           </g>
         )}
         {/* cast shadow of the slab on the table (light from the upper left), thick left lit face, dark right face, inked front */}
@@ -188,7 +203,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
           const key = sq + t + (w ? 'w' : 'b') + (slide ? last!.key : '')
           const lift = sel ? 5 * p.s : 0
           if (V === 'a' || V === 'b') {
-            const H = 2.0 * (t === 'k' ? 1.12 : t === 'q' ? 0.98 : 1) * C * p.s, Wd = (H * 140) / 291
+            const H = PC_H * (t === 'k' ? 1.12 : t === 'q' ? 1.02 : 1) * C * p.s, Wd = (H * 140) / 291
             return (
               <g key={key} pointerEvents="none" transform={`translate(${p.x.toFixed(1)} ${(p.y - lift).toFixed(1)})`}>
                 <g className={slide ? 'b25slide' : undefined} style={slide ? { ...slide, ['--dx' as string]: `${((at(last!.from).x - p.x)).toFixed(1)}px`, ['--dy' as string]: `${((at(last!.from).y - p.y)).toFixed(1)}px` } as React.CSSProperties : undefined}>
@@ -223,6 +238,14 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, slas
           )
         })}
 
+        {/* scope: the enemy pieces the last move now threatens */}
+        {(scope ?? []).map((sq) => {
+          const p = at(sq), pc = pieces.find((x) => x.sq === sq)
+          if (!pc) return null
+          const hh = PC_H * (pc.t === 'k' ? 1.12 : pc.t === 'q' ? 1.02 : 1) * C * p.s
+          const mid = ({ p: 0.2, r: 0.28, n: 0.32, b: 0.34, q: 0.36, k: 0.38 } as Record<string, number>)[pc.t]
+          return <g key={'sc' + sq + (last?.key ?? '')} transform={`translate(${p.x.toFixed(1)} ${(p.y - hh * mid).toFixed(1)})`} pointerEvents="none"><g className="b25lock"><Reticle r={(pc.t === 'p' ? 0.5 : 0.6) * C * p.s} /></g></g>
+        })}
         {/* capture brackets sit above the pieces so a tall piece never hides the square being taken */}
         {targets.filter((t) => t.capture).map((t) => <g key={'t' + t.sq} pointerEvents="none">{corners(t.sq).map((pts, i) => <polyline key={i} points={pts} fill="none" stroke={RED} strokeWidth="4" strokeLinejoin="miter" />)}</g>)}
         {/* generous tap targets for every legal square */}

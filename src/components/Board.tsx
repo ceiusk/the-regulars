@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Chess } from 'chess.js'
 import { Piece } from './Piece'
+import { Reticle } from './Reticle'
 
 const FILES = 'abcdefgh'
 
@@ -11,13 +12,14 @@ export interface BoardProps {
   targets: { sq: string; capture: boolean }[]
   last?: { from: string; to: string; key: number } | null
   checkSq?: string | null
+  scope?: string[]
   slashSq?: { sq: string; key: number } | null
   zoomSq?: string | null
   onSquare: (sq: string) => void
   disabled?: boolean
 }
 
-export function Board({ board, flipped, selected, targets, last, checkSq, slashSq, zoomSq, onSquare, disabled }: BoardProps) {
+export function Board({ board, flipped, selected, targets, last, checkSq, scope, slashSq, zoomSq, onSquare, disabled }: BoardProps) {
   const cells = []
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 8; j++) {
@@ -47,6 +49,7 @@ export function Board({ board, flipped, selected, targets, last, checkSq, slashS
               <Piece t={p.type} white={p.color === 'w'} />
             </span>
           )}
+          {scope?.includes(sq) && <svg className="scopemark" viewBox="-1 -1 2 2" aria-hidden="true"><Reticle /></svg>}
           {tgt && !tgt.capture && <span className="dot" />}
           {tgt && tgt.capture && <span className="brackets"><i /><i /><i /><i /></span>}
           {slashSq && slashSq.sq === sq && (
