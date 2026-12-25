@@ -437,3 +437,4 @@
 /* picked: let the rays and the room colour reach the screen edges (no brown foreground band) */
 .near-layer { transition: opacity 200ms ease; }
 .scene-stage.is-picked .near-layer { opacity: 0; }
+:root:lang(vi) .opponent-name { font-family: 'BVP Display', 'Be Vietnam Pro', sans-serif; font-weight: 400; }
