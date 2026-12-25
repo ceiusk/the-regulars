@@ -504,3 +504,14 @@ body.reduced .botface img { animation: none !important; }
 .t-lang { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 3; }
 .t-lang button { min-height: 30px; padding: 2px 9px; font-size: 13px; background: rgba(244,241,234,.9); border-width: 2px; box-shadow: none; }
 .t-lang button.on { background: var(--ink); color: var(--paper); }
+
+/* Vietnamese on menu screens: one face for every accented letter (condensed display font lacks Ổ Đ Ể Ặ) */
+.vn button, .vn h2, .vn .m-card b, .vn .m-card span, .vn .m-card em { font-family: "Be Vietnam Pro", system-ui, sans-serif; font-weight: 600; }
+.vn .t-play { font-size: 19px; letter-spacing: .08em; }
+.vn .t-row button { font-size: 14px; letter-spacing: .06em; }
+.vn .m-card b { font-size: 28px; letter-spacing: 0; }
+.vn .m-card span { font-size: 13px; font-weight: 500; }
+.vn .m-card em { font-size: 11px; }
+.vn.modepick header h2 { font-family: "Be Vietnam Pro", system-ui, sans-serif; font-weight: 600; font-size: 20px; }
+.vn.modepick header .ghost { font-size: 14px; }
+.vn .seg button { font-size: 14px; letter-spacing: .04em; }

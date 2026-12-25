@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
 import { getFlags } from '../game/storage'
 import { CafeScene } from '../components/CafeScene'
 import { tr, getLang, setLang } from '../i18n'
@@ -8,7 +10,7 @@ const BASE = import.meta.env.BASE_URL
 
 export function Title({ onPlay, onScorebook, onSettings }: { onPlay: () => void; onScorebook: () => void; onSettings: () => void }) {
   return (
-    <div className="screen title">
+    <div className={'screen title' + (getLang() === 'vi' ? ' vn' : '')}>
       <CafeScene />
       <div className="t-lang seg" role="group" aria-label="language"><button className={getLang() === 'vi' ? 'on' : ''} onClick={() => setLang('vi')}>VI</button><button className={getLang() === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button></div>
       <div className="t-box">
@@ -28,7 +30,7 @@ export function ModePick({ mode, color, onColor, onPick, onBack }: { mode: Mode;
     { id: 'nightmare', name: 'NIGHTMARE', line: unlocked ? tr(['stronger regulars. five hearts. meaner lines.', 'đối thủ mạnh hơn. năm trái tim. thoại ác hơn.']) : tr(['beat monk to unlock.', 'thắng monk để mở khoá.']), sub: tr(['after closing', 'sau giờ đóng cửa']) },
   ]
   return (
-    <div className="screen modepick">
+    <div className={'screen modepick' + (getLang() === 'vi' ? ' vn' : '')}>
       <header><button className="ghost" onClick={onBack}>{tr(['BACK', 'QUAY LẠI'])}</button><img src={`${BASE}logo.png`} alt="" width="44" height="44" /><h2>{tr(['CHOOSE MODE', 'CHỌN CHẾ ĐỘ'])}</h2></header>
       <div className="m-cards">
         {cards.map((c) => {
