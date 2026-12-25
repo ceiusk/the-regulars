@@ -42,7 +42,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
   if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : k === 'check' ? { tF: 0, hit: 560, total: 1150, at: [0] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
-  if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
+  if (k === 'promo') return { tF: 0, hit: 820, total: 2500, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
   return spec.panels === 3 ? { tF: 1060, hit: 1210, total: 2250, at: [0, 340, 680] } : { tF: 780, hit: 930, total: 1650, at: [0, 340] }
@@ -319,6 +319,7 @@ export class CutDirector {
     r.setViewport(0, 0, sc.canvas.clientWidth, sc.canvas.clientHeight)
     r.setClearColor(PAPER, 1)
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
+    if (this.beam) { sc.scene.remove(this.beam); this.beam.geometry.dispose(); (this.beam.material as THREE.Material).dispose(); this.beam = null }
     if (this.big) {
       this.dropChunks(); this.removeEyes(); this.dropCracks(); this.ghosts.forEach((g) => g.parent?.remove(g)); this.ghosts = []; sc.whiteTone(false)
       if (this.spec?.kind === 'mate' || this.spec?.kind === 'check') { if (this.vic) { this.vic.mesh.visible = true; if (!this.vic.mesh.parent) sc.root.add(this.vic.mesh) } } // the king stands again for the board behind the result
@@ -1092,6 +1093,7 @@ export class CutDirector {
     } else { // the full-screen impact page
       this.fin(Math.max(0, t - tl.tF) / 1000, w / h)
       this.show(this.F, spec.kind === 'mate' ? 2.6 : 3.6); this.clearSightline()
+      if (spec.kind === 'promo') this.drawWord(now, w / h)
       r.render(sc.scene, this.cam)
       this.tickRing(now)
     }
@@ -1125,6 +1127,15 @@ export class CutDirector {
     const spec = this.spec!, { F, dir, perp } = this
     const jit = this.sc.shake * 0.22
     if (spec.kind === 'promo') {
+      const ms0 = lt * 1000
+      if (!this.beam) { // a column of light comes down on the pawn
+        this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 8, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }))
+        this.beam.position.set(F.x, 4, F.z); this.beam.renderOrder = 8; this.sc.scene.add(this.beam)
+      }
+      const bm = this.beam.material as THREE.MeshBasicMaterial, post0 = Math.max(0, ms0 - 820 - HOLD)
+      bm.opacity = this.hit ? Math.max(0, 0.5 - post0 / 600) : Math.min(0.4, Math.max(0, (ms0 - 120) / 500) * 0.4)
+      this.beam.scale.set(this.hit ? 1 + post0 / 500 : 1.4 - 0.4 * Math.min(1, ms0 / 600), 1, this.hit ? 1 + post0 / 500 : 1.4 - 0.4 * Math.min(1, ms0 / 600))
+      if (this.pawn && !this.hit) { const u = ease(ms0 / 760); this.pawn.mesh.position.set(F.x + (Math.random() - 0.5) * 0.03 * u, 0.35 * u, F.z + (Math.random() - 0.5) * 0.03 * u); this.pawn.mesh.scale.set(1 + 0.08 * u, 1 + 0.3 * u, 1 + 0.08 * u) } // it stands up straight, shaking
       const k = ease((lt * 1000) / 760)
       const pos = F.clone().addScaledVector(perp, 5.0 - 1.8 * k); pos.y = 2.8 - 1.3 * k
       this.focus(pos, F.clone().setY(0.6 + 0.2 * k), 40, aspect, this.hit ? jit : 0)
@@ -1139,10 +1150,14 @@ export class CutDirector {
     this.focus(pos, mid.clone().setY(0.6), 40, aspect, jit)
   }
 
+  private beam: THREE.Mesh | null = null
   private promoteBurst() {
     const sc = this.sc
     if (this.pawn) { sc.root.remove(this.pawn.mesh); sc.darkShards = false; sc.shatter(this.pawn, true); this.pawn = null }
-    if (this.atk) { const m = this.atk.mesh, s1 = m.scale.clone(); m.scale.multiplyScalar(0.3); const s0 = m.scale.clone(); sc.tween(300, (k) => m.scale.lerpVectors(s0, s1, ease(k))) }
+    if (this.atk) { // the new piece rises out of the light, a little too tall for a moment, then settles
+      const m = this.atk.mesh, s1 = m.scale.clone(); m.position.set(this.T.x, -1.5, this.T.z); m.scale.multiplyScalar(0.4); const s0 = m.scale.clone()
+      sc.tween(700, (k) => { const e = 1 - Math.pow(1 - k, 3); m.scale.lerpVectors(s0, s1, e); m.scale.y *= 1 + 0.12 * Math.sin(k * Math.PI); m.position.y = -1.5 * (1 - e) })
+    }
   }
 
   private tickRing(now: number) {

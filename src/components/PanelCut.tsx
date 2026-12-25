@@ -226,7 +226,7 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
       {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
       {!big && <i className="c3flash hit" style={d(hitAt)} />}
       {!big && <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>}
-      {!big && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
+      {!big && cut.kind !== 'promo' && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
       <div className="sq-tag">{cut.square}</div>
       {cut.sub && cut.kind === 'mate' && <div className="sub3 c3sub" style={d(hitAt + 420)}>{cut.sub}</div>}
       {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 760)}><small>CHAPTER</small>{cut.title}</div>}
