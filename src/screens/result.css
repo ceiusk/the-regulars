@@ -81,3 +81,5 @@ body.reduced .r-art, body.reduced .r-art *, body.reduced .r-hearts svg { animati
 .r-hearts svg { width: 26px; height: 26px; }
 
 .r-bubble span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+html[lang='vi'] .r-bubble, html[lang='vi'] .r-title b, html[lang='vi'] .r-title span, html[lang='vi'] .ecap { text-transform: none; }

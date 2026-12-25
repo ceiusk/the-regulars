@@ -53,6 +53,8 @@ const LINES: [string, string][] = [
   ['g4', 'grob attack'],
 ]
 
+import { viLine } from './vi'
+
 export function openingName(sans: string[]): string {
   let best = 'unnamed opening'
   let bestLen = 0
@@ -63,5 +65,5 @@ export function openingName(sans: string[]): string {
       bestLen = parts.length
     }
   }
-  return best
+  return viLine(best, 'opening')
 }

@@ -359,15 +359,15 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         G.hp = Math.max(0, G.hp - NM_COST[grade])
         setLostHeart((n) => n + 1); setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
         const pool = NM_REMARKS[botId][grade]
-        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: viLine(pool[Math.floor(Math.random() * pool.length)], botId) })
         if (G.hp <= 0) { sfx.checkDrum(); haptic([60, 40, 60]); await finish('loss', 'out of hearts'); return }
       } else if (grade === 'blunder' && Math.random() < 0.35) {
         const pool = NM_REMARKS[botId].blunder
-        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+        showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: viLine(pool[Math.floor(Math.random() * pool.length)], botId) })
       }
     } else if (grade === 'great' && byPlayer && Math.random() < (mode === 'nightmare' ? 0.5 : 0.25)) {
       const pool = NM_REMARKS[botId].great
-      showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: tr(pool[Math.floor(Math.random() * pool.length)]) })
+      showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: viLine(pool[Math.floor(Math.random() * pool.length)], botId) })
     }
 
     // game end?
@@ -397,7 +397,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (facts.capture) t.push(byPlayer ? 'captureByPlayer' : 'captureByBot')
     if (facts.endgameNow) t.push('endgame')
     const sans = chess.history()
-    const op = ply <= 10 ? openingName(sans) : 'unnamed opening'
+    const op = ply <= 10 ? openingName(sans) : viLine('unnamed opening', 'opening')
     let gate: number | undefined
     let openingName2: string | undefined
     if (op !== 'unnamed opening' && op !== G.openingShown) {
@@ -685,7 +685,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         <nav className="dock">
           {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
-          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
+          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
 
         {panel === 'menu' && (
@@ -693,7 +693,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             <div className="panelbox sheet menusheet" onClick={(e) => e.stopPropagation()}>
               <button onClick={() => { setPanel(null); offerDraw() }}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
               <button onClick={() => { const st = store.getSettings(); st.sound = !st.sound; store.saveSettings(st); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>
-              <button className="danger" onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
+              <button className="danger" onClick={() => setPanel('resign')}>{tr(['RESIGN', 'XIN THUA'])}</button>
               <button onClick={() => setPanel(null)}>{tr(['CLOSE', 'ĐÓNG'])}</button>
             </div>
           </div>
@@ -712,7 +712,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="overlay">
             <div className="panelbox sheet small">
               <b>RESIGN THIS CHAPTER?</b>
-              <div className="row"><button onClick={resign} className="danger">{tr(['RESIGN', 'ĐẦU HÀNG'])}</button><button onClick={() => setPanel(null)}>{tr(['KEEP PLAYING', 'ĐÁNH TIẾP'])}</button></div>
+              <div className="row"><button onClick={resign} className="danger">{tr(['RESIGN', 'XIN THUA'])}</button><button onClick={() => setPanel(null)}>{tr(['KEEP PLAYING', 'ĐÁNH TIẾP'])}</button></div>
             </div>
           </div>
         )}
@@ -720,15 +720,15 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="overlay intro" onClick={begin}>
             <div className="band introband">
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
-              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!)) : viLine(firstEncounter ? story.introLine : story.rematchLine) }} side="right" /></div>
-              <small className="tap">{story.chapter} · {story.subtitle} — {tr(['tap to start', 'chạm để bắt đầu'])}</small>
+              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
+              <small className="tap">{story.chapter} · {story.subtitle} — {tr(['tap to start', 'Chạm để bắt đầu'])}</small>
             </div>
           </div>
         )}
         {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
       </main>
       <aside className="side right">
-        <h4>SCOREBOOK</h4>
+        <h4>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</h4>
         {store.getScorebook().slice(-4).reverse().map((e) => (
           <div key={e.id} className="mini-entry"><b>CH.{e.chapterNo}</b> {storyOf(e.botId).name} <em>{e.result}</em><br /><span>{e.title}</span></div>
         ))}
