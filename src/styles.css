@@ -621,3 +621,9 @@ html[lang='vi'] .bubble, html[lang='vi'] .titles b, html[lang='vi'] .mp .sub, ht
 @keyframes lockon { 0%, 38% { opacity: 0; transform: scale(2.3) rotate(-70deg); } 39% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(0); } }
 .scopemark { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; z-index: 7; pointer-events: none; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
 body.reduced .b25lock, body.reduced .scopemark { animation: none; }
+
+/* bot draw offer: a slim bar over the dock, board stays visible */
+.drawoffer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--paper, #f4efe4); border-top: 3px solid var(--ink); font-family: var(--sans); font-weight: 700; font-size: 13px; }
+.drawoffer span { flex: 1; letter-spacing: .04em; }
+.drawoffer button { min-height: 40px; padding: 2px 14px; }
+.col.game.nm .drawoffer { background: #1a1312; color: #eee1d4; }

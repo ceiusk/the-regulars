@@ -3,6 +3,7 @@ import type { Move, Color } from 'chess.js'
 import { evaluate, VAL, DEFAULT_WEIGHTS } from './evaluate'
 import type { Weights } from './evaluate'
 import { BOTS } from '../data/bots'
+import type { Bias } from '../data/bots'
 import type { BotId } from '../data/story'
 
 export interface MirrorStyle {
@@ -22,6 +23,8 @@ export interface MoveRequest {
   history: string[] // SANs so far
   panic?: boolean
   nightmare?: boolean
+  /** the player turned down this bot's draw offer: attack harder, trade less */
+  bitter?: boolean
   mirror?: MirrorStyle
 }
 export interface EvalRequest { id: number; type: 'eval'; fen: string }
@@ -133,8 +136,11 @@ const isSac = (c: Chess, m: Move): boolean => {
   return c.isAttacked(m.to, c.turn())
 }
 
-function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle): number {
-  const b = BOTS[botId].bias
+/** Bitter bots favour checks, sacrifices and pawn storms, whatever their own taste. */
+const bitterBias = (b: Bias): Bias => ({ ...b, check: Math.max(b.check, 0) + 50, sac: Math.max(b.sac, 0) + 60, pawnPush: b.pawnPush + 30, capture: b.capture + 10 })
+
+function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitter?: boolean): number {
+  const b = bitter ? bitterBias(BOTS[botId].bias) : BOTS[botId].bias
   const us = c.turn()
   let s = 0
   if (m.san.endsWith('+') || m.san.endsWith('#')) s += b.check
@@ -156,6 +162,8 @@ function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle): numb
     c.undo()
     if (hung) s += b.sac
   }
+  // fewer trades: an even swap of equal pieces is worth less to a bot that wants to win now
+  if (bitter && m.captured && VAL[m.captured] >= VAL[m.piece] - 20 && m.captured !== 'p') s -= 40
   if (mirror) {
     if (m.captured) s += mirror.captureFreq * 35
     if (isSac(c, m)) s += mirror.sacFreq * 80
@@ -179,7 +187,13 @@ export function mirrorBookMove(history: string[], botColor: Color, style: Mirror
 export function chooseMove(req: MoveRequest): EngineResponse {
   const base = BOTS[req.botId]
   // nightmare: one ply deeper, no deliberate blunders, less noise; time cap stays so a move never takes long on a phone
-  const cfg = req.nightmare ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : base
+  const cfg: typeof base = req.nightmare ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : { ...base }
+  // bitter: kingside attack weighs more and sacrifices stay candidates; the margin stays small so it never plays a plain blunder
+  if (req.bitter) {
+    cfg.weights = { ...cfg.weights, kingAttack: Math.max(cfg.weights.kingAttack * 1.6, 1.4), space: cfg.weights.space * 1.3 }
+    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, 120)
+    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + 25, 70))
+  }
   const c = new Chess(req.fen)
   const legal = c.moves({ verbose: true })
   if (!legal.length) return { id: req.id, score: 0 }
@@ -199,7 +213,7 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   let pick = pool[0] ?? exactRoots[0]
   let bestVal = -INF
   for (const r of pool) {
-    const v = r.score + styleBonus(c, r.m, req.botId, mirror) + (Math.random() - 0.5) * 2 * cfg.noise
+    const v = r.score + styleBonus(c, r.m, req.botId, mirror, req.bitter) + (Math.random() - 0.5) * 2 * cfg.noise
     if (v > bestVal) { bestVal = v; pick = r }
   }
   let source: EngineResponse['source'] = 'search'
