@@ -619,8 +619,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       )}
       <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} />
-          <i className="sl" /><i className="shade" />
+          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} /><i className="sl" /><i className="shade" /></div>
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>

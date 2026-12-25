@@ -24,7 +24,7 @@ const HD: Record<BotId, { idle: F; picked: F }> = {
   monk: { idle: { e: 0.3, r: 1389 / 1185 }, picked: { e: 0.287, r: 1128 / 963 } },
   sumo: { idle: { e: 0.27, r: 1389 / 1734 }, picked: { e: 0.24, r: 1128 / 1407 } },
   queen: { idle: { e: 0.396, r: 1476 / 1848 }, picked: { e: 0.254, r: 1194 / 1497 } },
-  mirror: { idle: { e: 0.38, r: 1476 / 1068 }, picked: { e: 0.4, r: 1194 / 864 } },
+  mirror: { idle: { e: 0.38, r: 1476 / 1068 }, picked: { e: 0.346, r: 1194 / 864 } },
 }
 
 /** object-position y (%) that puts the eyes a little above the middle of a box with the given width/height ratio */
