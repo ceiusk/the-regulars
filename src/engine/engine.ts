@@ -139,7 +139,7 @@ const isSac = (c: Chess, m: Move): boolean => {
 }
 
 /** Bitter bots favour checks, sacrifices and pawn storms, whatever their own taste. */
-const bitterBias = (b: Bias, k = 1): Bias => ({ ...b, check: Math.max(b.check, 0) + 90 * k, sac: Math.max(b.sac, 0) + 120 * k, pawnPush: b.pawnPush + 40 * k, capture: b.capture + 10 * k })
+const bitterBias = (b: Bias, k = 1): Bias => ({ ...b, check: Math.max(b.check, 0) + 90 * k, sac: b.sac, pawnPush: b.pawnPush + 40 * k, capture: b.capture + 30 * k })
 
 function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitter?: boolean, k = 1): number {
   const b = bitter ? bitterBias(BOTS[botId].bias, k) : BOTS[botId].bias
@@ -163,6 +163,10 @@ function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitte
     const hung = m.piece !== 'k' && m.piece !== 'p' && VAL[m.piece] - (m.captured ? VAL[m.captured] : 0) >= 200 && c.isAttacked(m.to, us === 'w' ? 'b' : 'w')
     c.undo()
     if (hung) s += b.sac
+  }
+  if (bitter && m.piece !== 'k') { // pieces and captures that land beside the enemy king
+    const ek = c.board().flat().find((p) => p && p.type === 'k' && p.color !== us)
+    if (ek && Math.max(Math.abs(m.to.charCodeAt(0) - ek.square.charCodeAt(0)), Math.abs(Number(m.to[1]) - Number(ek.square[1]))) <= 2) s += (m.captured ? 70 : 40) * k
   }
   // fewer trades: an even swap of equal pieces is worth less to a bot that wants to win now
   if (bitter && m.captured && VAL[m.captured] >= VAL[m.piece] - 20 && m.captured !== 'p') s -= 40
@@ -190,12 +194,11 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   const base = BOTS[req.botId]
   // nightmare: one ply deeper, no deliberate blunders, less noise; time cap stays so a move never takes long on a phone
   const cfg: typeof base = req.nightmare ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : { ...base }
-  // bitter: kingside attack weighs more and sacrifices stay candidates; the margin stays small so it never plays a plain blunder
+  // bitter: it thinks a little deeper and, among moves close to the best, prefers checks, captures and attacks near the king. The pool of acceptable moves is never widened, so it plays harder, not looser.
   const gk = req.grudge == null ? 1 : Math.max(0, Math.min(1, req.grudge / 100)) // how much of the attack bias applies
   if (req.bitter && gk > 0) {
-    cfg.weights = { ...cfg.weights, kingAttack: cfg.weights.kingAttack + (Math.max(cfg.weights.kingAttack * 1.6, 1.4) - cfg.weights.kingAttack) * gk, space: cfg.weights.space * (1 + 0.3 * gk) }
-    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, Math.round(180 * gk))
-    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + Math.round(35 * gk), 100)) // still inside the rating band
+    if (gk >= 0.4) { cfg.depth += 1; cfg.timeMs = Math.min(3200, Math.round(cfg.timeMs * 1.25)) }
+    cfg.blunder *= 1 - 0.4 * gk
   }
   const c = new Chess(req.fen)
   const legal = c.moves({ verbose: true })
