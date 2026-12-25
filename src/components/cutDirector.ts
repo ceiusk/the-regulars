@@ -1,3 +1,4 @@
+import { paintLettering, type WordStyle } from './lettering'
 import * as THREE from 'three'
 import { invertInk, setPaper } from './scene3d'
 import type { Scene3D, Item } from './scene3d'
@@ -551,69 +552,30 @@ export class CutDirector {
   }
 
   /** the word is part of the blow: a jagged burst in the scene that pops out of the contact point */
-  /** hand-lettered impact word: every letter its own size and tilt, overlapping, rough brush edges, cut through by the blow (shattered for the knight, shaking for the rook, one slice for the bishop) */
-  private paintWord(c: HTMLCanvasElement, word: string, fam: string, ty?: string) {
-    const R = (a: number, b: number) => a + Math.random() * (b - a)
-    const g = c.getContext('2d')!; g.clearRect(0, 0, c.width, c.height)
-    const t = document.createElement('canvas'); t.width = c.width; t.height = c.height
-    const u = t.getContext('2d')!, chars = [...word], size = 225
-    u.font = `${size}px ${fam}`; u.textAlign = 'center'; u.textBaseline = 'alphabetic'; u.lineJoin = 'miter'; u.miterLimit = 3
-    const sc = chars.map((_, i) => ty === 'r' ? 1 + 0.14 * (i / Math.max(1, chars.length - 1)) : ty === 'b' ? 1 : R(0.9, 1.2))
-    const adv = chars.map((ch, i) => u.measureText(ch).width * sc[i] * 0.8)
-    const total = adv.reduce((a, b) => a + b, 0), k = Math.min(1, 860 / total)
-    u.save(); u.translate(512, 312); u.scale(k, k)
-    let x = -total / 2
-    chars.forEach((ch, i) => {
-      u.save(); u.translate(x + adv[i] / 2, ty === 'r' ? 0 : R(-12, 12)); x += adv[i]
-      u.rotate((ty === 'b' ? -0.04 : 0) + R(-0.05, 0.05)); u.transform(1, 0, ty === 'b' ? -0.35 : -0.18, 1, 0, 0); u.scale(sc[i], sc[i] * (ty === 'r' ? 1.05 : R(0.95, 1.12)))
-      if (ty === 'r') { u.fillStyle = '#111'; u.fillText(ch, R(-8, 8), R(8, 14)) } // a heavy shaking echo
-      u.strokeStyle = '#111'
-      for (let j = 0; j < 4; j++) { u.lineWidth = size * R(0.16, 0.21); u.strokeText(ch, R(-3, 3), R(-3, 3)) } // rough brush edge
-      u.fillStyle = '#ff2038'; u.fillText(ch, 0, 0)
-      u.save(); u.globalCompositeOperation = 'source-atop'; u.strokeStyle = '#fff'; u.lineWidth = 3 // a white cut of the pen inside the letter
-      for (let j = 0; j < 1; j++) { u.beginPath(); u.moveTo(R(-90, -30), R(-190, -120)); u.lineTo(R(-30, 30), R(-110, -40)); u.lineTo(R(0, 80), R(-80, -10)); u.stroke() }
-      u.restore(); u.restore()
-    })
-    u.restore()
-    const cut = (ax: number, ay: number, bx: number, by: number, dxT: number, dyT: number, dxB: number, dyB: number) => { // the whole lettering cut along a line, the two sides pushed apart
-      const L = 2000, dx = bx - ax, dy = by - ay, n = Math.hypot(dx, dy), ex = (dx / n) * L, ey = (dy / n) * L
-      for (const top of [true, false]) {
-        g.save(); g.beginPath(); g.moveTo(ax - ex, ay - ey); g.lineTo(ax + ex, ay + ey); g.lineTo(ax + ex + (top ? -dy : dy) * L / n, ay + ey + (top ? dx : -dx) * L / n); g.lineTo(ax - ex + (top ? -dy : dy) * L / n, ay - ey + (top ? dx : -dx) * L / n); g.closePath(); g.clip()
-        g.drawImage(t, top ? dxT : dxB, top ? dyT : dyB); g.restore()
-      }
-    }
-    if (ty === 'b') cut(60, 190, 960, 300, 5, -7, -3, 5) // one sharp slice
-    else if (ty === 'n') { cut(250, 0, 380, 384, -4, -3, 5, 3); cut(640, 0, 520, 384, 3, 4, -4, -4) } // shattered along two cracks
-    else g.drawImage(t, 0, 0)
-  }
-
   private drawWord(now: number, aspect: number) {
     const sc = this.sc, spec = this.spec!, word = (spec.word ?? '').normalize('NFC').toUpperCase()
     if (!this.hit || !word) { if (this.wordSpr) this.wordSpr.visible = false; return }
     if (!this.wordSpr) {
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 384
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 512
       this.wordTex = new THREE.CanvasTexture(c)
       this.wordSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wordTex, transparent: true, depthTest: false, depthWrite: false }))
       this.wordSpr.renderOrder = 50
     }
     if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
-    const vi = '400 40px "Be Vietnam Pro"'
-    if (!document.fonts.check(vi, word)) document.fonts.load(vi, word).then(() => { this.wordKey = '' }) // Bebas has no Vietnamese stacked marks: the fallback font must be ready before the word is drawn
     if (this.wordKey !== word) {
       this.wordKey = word
       const c = this.wordTex!.image as HTMLCanvasElement
-      const fam = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'Impact, sans-serif'
-      this.paintWord(c, word, fam.replace('"Bebas Neue",', '"Bebas Neue", "Be Vietnam Pro",'), this.atk?.type)
+      paintLettering(c, word, this.atk?.type as WordStyle, Math.floor(this.impactAt) % 97)
       this.wordTex!.needsUpdate = true
     }
-    const wt = this.atk?.type, P = wt === 'r' ? { tx: 0, ty: 0.8, ty2: 0.8, rot: -0.09, sc: 1.0, delay: 0 } : wt === 'b' ? { tx: -0.12, ty: 0.8, ty2: 0.8, rot: -0.3, sc: 0.85, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 1.0, delay: 0 }
+    const wt = this.atk?.type, P = wt === 'r' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: 0.8, delay: 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
     const fade = 1 - ease((age - 650) / 250)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
-    const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.375
+    const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.5
     const tx = P.tx, ty = P.ty + (P.ty2 - P.ty) * ease((age - 100) / 300) // stamped big across the hit, then it rides up out of the way of the debris
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
@@ -718,9 +680,9 @@ export class CutDirector {
     const add = (o: THREE.Object3D) => { sc.scene.add(o); this.cracks.push(o) }
     const hatch = (() => { // the squares' own diagonal hatching, for the walls of the cracks and the tops of the slabs
       const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!
-      g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#111'; g.lineWidth = 4
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#111'; g.lineWidth = 3
       for (let k = -4; k <= 4; k++) { g.beginPath(); g.moveTo(k * 16, 64); g.lineTo(k * 16 + 64, 0); g.stroke() }
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); this.crackTex.push(t); return t
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); this.crackTex.push(t); return t
     })()
     const hatchMat = new THREE.MeshBasicMaterial({ map: hatch, side: THREE.DoubleSide }); this.crackMats.push(hatchMat)
     const camSide = this.perp
@@ -733,7 +695,8 @@ export class CutDirector {
         const pos: number[] = [], idx: number[] = [], uvs: number[] = []; let len = 0
         pts.forEach((p, i) => {
           const n = nrm[i], w = ws[i], a1 = o1(w), a2 = o2(w); if (i) len += p.distanceTo(pts[i - 1])
-          pos.push(p.x + n.x * a1, p.y, p.z + n.z * a1, p.x + n.x * a2, p.y, p.z + n.z * a2); uvs.push(len, 0, len, 0.2)
+          const y = p.y + (order - 5) * 0.004 // layers sit a hair above each other so they never fight for the pixel
+          pos.push(p.x + n.x * a1, y, p.z + n.z * a1, p.x + n.x * a2, y, p.z + n.z * a2); uvs.push(len, 0, len, 0.2)
           if (i < pts.length - 1) { const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
         })
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.setDrawRange(0, 0)
@@ -743,9 +706,9 @@ export class CutDirector {
       let m: THREE.Mesh
       if (flat) { // a torn path: a jagged white lip, the black gap, and the near wall of the gap hatched
         const sg = nrm[Math.floor(nrm.length / 2)].dot(camSide) > 0 ? -1 : 1 // the wall that faces the camera is on the far side
-        strip((w) => -w - 0.1, (w) => w + 0.1, paper, 5)
+        strip((w) => -w - 0.045, (w) => w + 0.045, paper, 5)
         m = strip((w) => -w, (w) => w, ink, 6)
-        strip((w) => (sg < 0 ? -w : w - 0.26), (w) => (sg < 0 ? -w + 0.26 : w), hatchMat, 7, true)
+        strip((w) => (sg < 0 ? -w : w - 0.2), (w) => (sg < 0 ? -w + 0.2 : w), hatchMat, 7, true)
       } else m = strip((w) => -w, (w) => w, ink, 6)
       if (depth < 1 && pts.length > 5) { const k = Math.floor(pts.length * R(0.35, 0.65)); branch(pts[k], a + (Math.random() < 0.5 ? -1 : 1) * R(0.5, 0.9), L * 0.45, w0 * 0.5, jit, depth + 1) }
       return m
@@ -756,7 +719,8 @@ export class CutDirector {
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + R(-0.25, 0.25), r = size * 0.5 * R(0.4, 1.15); pts.push(new THREE.Vector2(Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.7)) }
       const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.045, bevelEnabled: false }); geo.rotateX(-Math.PI / 2)
       const ed = new THREE.EdgesGeometry(geo, 20); this.crackGeos.push(geo, ed)
-      g.add(new THREE.Mesh(geo, [hatchMat, ink]), new THREE.LineSegments(ed, line))
+      const dark = (Math.round(p.x + 3.5) + Math.round(3.5 - p.z)) % 2 === 0 // slabs from light squares stay plain white, like the board
+      g.add(new THREE.Mesh(geo, [dark ? hatchMat : paper, ink]), new THREE.LineSegments(ed, line))
       const hole = new THREE.Mesh(new THREE.CircleGeometry(size * 0.5, 8).rotateX(-Math.PI / 2), ink); this.crackGeos.push(hole.geometry); hole.position.y = -0.02; g.add(hole)
       g.position.set(p.x, 0.04, p.z); g.userData = { slab: true, yaw: o.yaw ?? R(0, 6.28), ax: o.ax ?? new THREE.Vector3(R(-1, 1), 0, R(-1, 1)).normalize(), tilt: o.tilt ?? R(0.15, 0.45), lift: o.lift ?? R(0.05, 0.12) }
       add(g); return g
@@ -765,23 +729,19 @@ export class CutDirector {
     if (ty === 'n') { // a crater with radial cracks
       hole(0.45)
       for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
-      for (let i = 0; i < 5; i++) slab(O.clone().addScaledVector(V((i / 5) * 6.283 + R(-0.4, 0.4)), R(1.5, 2.2)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
+      for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
     } else if (ty === 'r') { // the whole path of the charge tears open behind the rook, wide and black, slabs thrown up on both sides one after another
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
       branch(far, da, L + 0.5, 0.32, 0.06, 1, true, { at: 0, trench: true })
       let sd = 1
-      for (let d = 0.5; d < L - 0.9; d += R(0.4, 0.65)) {
+      for (let d = 0.6; d < L - 0.9; d += R(0.9, 1.3)) {
         sd = -sd; const P = far.clone().addScaledVector(this.dir, d)
-        at(slab(P.clone().addScaledVector(this.perp, sd * R(0.65, 0.95)), R(0.6, 0.95), { lift: R(0.1, 0.24), yaw: -da + R(-0.5, 0.5) }), d)
-        if (Math.random() < 0.8) at(branch(P, da + sd * R(0.9, 1.3), R(0.8, 1.7), 0.1, 0.5, 1), d)
+        at(slab(P.clone().addScaledVector(this.perp, sd * R(0.65, 0.95)), R(0.55, 0.85), { lift: R(0.1, 0.22), yaw: -da + R(-0.5, 0.5) }), d)
+        if (Math.random() < 0.7) at(branch(P, da + sd * R(0.9, 1.3), R(0.8, 1.7), 0.08, 0.5, 1), d)
       }
     } else if (ty === 'b') { // one long clean diagonal slash along the dash, the two sides of the floor slightly offset
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
-      branch(far, da, L + 1.2, 0.13, 0.03, 1, true, { at: 0, trench: true })
-      for (let d = 0.5; d < L + 0.6; d += R(0.9, 1.4)) {
-        const P = far.clone().addScaledVector(this.dir, d)
-        for (const sd of [1, -1]) at(slab(P.clone().addScaledVector(this.perp, sd * R(0.35, 0.5)), R(0.6, 0.9), { yaw: -da, ax: this.dir.clone(), tilt: sd * R(0.12, 0.28), lift: sd > 0 ? R(0.1, 0.16) : R(0.01, 0.03) }), d)
-      }
+      branch(far, da, L + 1.2, 0.1, 0.02, 1, true, { at: 0, trench: true }) // one clean slash: a thin black gap, a thin lip, one hatched wall where the other side is higher
     } else { // smaller damage
       for (let i = 0; i < 5; i++) branch(O, (i / 5) * 6.283 + R(-0.3, 0.3), R(0.4, 0.9), 0.05, 0.7, 1)
       for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(1.3, 1.7)), 0.45)
