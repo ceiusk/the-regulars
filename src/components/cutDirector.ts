@@ -1,4 +1,4 @@
-import { paintLettering, inkBounds, BIG_WORDS, WORD_STYLE, type WordStyle } from './lettering'
+import { paintLettering, inkBounds, BIG_WORDS, WORD_STYLE, type WordStyle, type WordLook } from './lettering'
 import * as THREE from 'three'
 import { invertInk, setPaper } from './scene3d'
 import type { Scene3D, Item } from './scene3d'
@@ -18,11 +18,12 @@ export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'captur
 interface WordArt { tex: THREE.CanvasTexture; box: [number, number, number, number] }
 const wordArts = new Map<string, WordArt>()
 const wordArt = (word: string, style: WordStyle): WordArt => {
-  const key = word + '|' + (style ?? '')
+  const look = (globalThis as { __cutLook?: WordLook }).__cutLook ?? 'ink' // two looks are on trial; the default is the first
+  const key = word + '|' + (style ?? '') + '|' + look
   let a = wordArts.get(key)
   if (!a) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 512
-    paintLettering(c, word, style, [...word].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 97, 7))
+    paintLettering(c, word, style, [...word].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 97, 7), look)
     a = { tex: new THREE.CanvasTexture(c), box: inkBounds(c) }; wordArts.set(key, a)
   }
   return a
@@ -268,7 +269,7 @@ export class CutDirector {
     if (this.backMat) { this.backMat.uniforms.uBg.value.copy(PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#ffffff' : '#bdb8ab') }
     this.t0 = performance.now()
     if (!this.ring) {
-      const g = new THREE.RingGeometry(0.95, 1, 56); g.rotateX(-Math.PI / 2)
+      const g = new THREE.RingGeometry(0.985, 1, 56); g.rotateX(-Math.PI / 2)
       this.ring = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthTest: false, depthWrite: false }))
       this.ring.renderOrder = 30
     }
@@ -704,7 +705,14 @@ export class CutDirector {
     spr.scale.set(W, Hh, 1)
     mat.opacity = Math.max(0, fade); mat.rotation = P.rot
     spr.visible = fade > 0.01
-    if (spr.visible) (globalThis as { __cutWordBox?: number[] }).__cutWordBox = this.wordBox // read by the layout test
+    if (spr.visible) { // the layout test reads where the marks really land: the corners of the painted box, through the real camera
+      spr.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9
+      for (const [u, v] of [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]]) {
+        const lx = u * W, ly = v * Hh, q = spr.position.clone().addScaledVector(camRight, lx * cr - ly * sr).addScaledVector(camUp, lx * sr + ly * cr).project(cam)
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y)
+      }
+      ;(globalThis as { __cutWordBox?: number[] }).__cutWordBox = [x0, x1, y0, y1]
+    }
   }
 
   /** the queen cracks along her own shape: the body is cut into slabs by slightly tilted planes, each slab is a clone of the piece clipped in its own space */
@@ -840,14 +848,15 @@ export class CutDirector {
       return m
     }
     /** a thin broken slab: an irregular polygon with the square's hatching on its top and a dark jagged edge */
-    const slab = (p: THREE.Vector3, size: number, o: { ax?: THREE.Vector3; tilt?: number; lift?: number; yaw?: number } = {}): THREE.Group => {
+    const slab = (p: THREE.Vector3, size: number, o: { ax?: THREE.Vector3; tilt?: number; lift?: number; yaw?: number; plate?: boolean } = {}): THREE.Group => {
       const g = new THREE.Group(), n = 5, pts: THREE.Vector2[] = []
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + R(-0.3, 0.3), r = size * 0.5 * R(0.45, 1.25); pts.push(new THREE.Vector2(Math.cos(a) * r * 1.5, Math.sin(a) * r * 0.7)) }
+      if (o.plate) { pts.length = 0; for (const [x, y] of [[-0.45, -0.3], [-0.4, 0.34], [0.12, 0.44], [0.52, 0.12], [0.36, -0.36]]) pts.push(new THREE.Vector2((x + R(-0.08, 0.08)) * size * 1.4, (y + R(-0.08, 0.08)) * size * 1.4)) } // a broken-off plate: five straight sides
       const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.07, bevelEnabled: false }); geo.rotateX(-Math.PI / 2)
       const ed = new THREE.EdgesGeometry(geo, 20); this.crackGeos.push(geo, ed)
       const dark = (Math.round(p.x + 3.5) + Math.round(3.5 - p.z)) % 2 === 0 // slabs from light squares stay plain white, like the board
       g.add(new THREE.Mesh(geo, [dark ? hatchMat : paper, ink]), new THREE.LineSegments(ed, line))
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(size * 0.5, 8).rotateX(-Math.PI / 2), ink); this.crackGeos.push(hole.geometry); hole.position.y = -0.02; g.add(hole)
+      const hole = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map((q) => q.clone().multiplyScalar(1.16)))).rotateX(-Math.PI / 2), ink); this.crackGeos.push(hole.geometry); hole.position.y = -0.02; g.add(hole) // the gap it leaves has its own shape
       g.position.set(p.x, 0.04, p.z); g.userData = { slab: true, yaw: o.yaw ?? R(0, 6.28), ax: o.ax ?? new THREE.Vector3(R(-1, 1), 0, R(-1, 1)).normalize(), tilt: o.tilt ?? R(0.15, 0.45), lift: o.lift ?? R(0.05, 0.12) }
       add(g); return g
     }
@@ -857,6 +866,14 @@ export class CutDirector {
       const pts: THREE.Vector3[] = []; const n = Math.max(2, Math.round(span / 0.3))
       for (let i = 0; i <= n; i++) { const a = a0 + (span * i) / n, k = r * R(0.92, 1.08); pts.push(c.clone().addScaledVector(V(a), k)) }
       branch(pts[0], a0, 0, w, 0, 1, false, {}, pts)
+    }
+    /** plates broken up round a point: wide, straight-sided, tilted at different heights */
+    const plates = (c: THREE.Vector3, n: number, r0: number, size: number) => {
+      const a0 = R(0, 6.28)
+      for (let i = 0; i < n; i++) {
+        const th = a0 + (i / n) * 6.283 + R(-0.25, 0.25), pos = c.clone().addScaledVector(V(th), r0 * R(0.9, 1.3))
+        slab(pos, size * R(0.85, 1.2), { plate: true, yaw: -th, ax: new THREE.Vector3(-Math.sin(th), 0, Math.cos(th)), tilt: (Math.random() < 0.5 ? -1 : 1) * R(0.12, 0.42), lift: R(0.04, 0.2) })
+      }
     }
     const web = (c: THREE.Vector3, rs: number[]) => { for (const r of rs) for (let k = 0; k < 3; k++) arcCrack(c, r, R(0, 6.28), R(0.6, 1.3), 0.075) }
     if (this.variant === 1 && ty === 'n') { // two hoof prints and a fan of cracks thrown the way the kick went
@@ -885,19 +902,20 @@ export class CutDirector {
         slab(c.clone().addScaledVector(this.perp, (i % 2 ? 1 : -1) * 1.0), 0.5, { lift: R(0.1, 0.2) })
       }
     } else if (ty === 'n' || ty === 'k') { // a crater with radial cracks
-      hole(0.45); web(O, [0.9, 1.6])
-      for (let i = 0; i < 12; i++) branch(O, (i / 12) * 6.283 + R(-0.2, 0.2), R(1.6, 3.6), 0.085, 0.45, 0)
-      for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
+      hole(0.5); web(O, [1.6, 2.4])
+      for (let i = 0; i < 14; i++) branch(O, (i / 14) * 6.283 + R(-0.2, 0.2), R(1.8, 4.2), i % 5 === 0 ? 0.1 : 0.035, 0.45, 0) // a few wide gaps, the rest hairlines
+      plates(O, 5, 1.0, 0.62); plates(O, 6, 1.9, 0.5)
     } else if (ty === 'b' && this.variant === 1) { // two crossing cuts
       for (const a of [-0.8, 0.8]) { const ang = da + a; branch(O.clone().addScaledVector(V(ang), -2.5), ang, 5, 0.1, 0.02, 1, 'both') }
     } else if (ty === 'r') { // the whole path of the charge tears open behind the rook, wide and black, slabs thrown up on both sides one after another
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
-      branch(far, da, L + 0.5, 0.24, 0.06, 1, true, { at: 0, trench: true })
-      let sd = 1
-      for (let d = 0.6; d < L - 0.9; d += R(0.9, 1.3)) {
-        sd = -sd; const P = far.clone().addScaledVector(this.dir, d)
-        at(slab(P.clone().addScaledVector(this.perp, sd * R(0.65, 0.95)), R(0.55, 0.85), { lift: R(0.1, 0.22), yaw: -da + R(-0.5, 0.5) }), d)
-        if (Math.random() < 0.7) at(branch(P, da + sd * R(0.9, 1.3), R(0.8, 1.7), 0.08, 0.5, 1), d)
+      branch(far, da, L + 0.5, 0.17, 0.06, 1, true, { at: 0, trench: true })
+      for (let d = 0.5; d < L - 0.7; d += R(0.7, 1.0)) {
+        const P = far.clone().addScaledVector(this.dir, d)
+        for (const sd of [-1, 1]) { // a broken plate on each side of the trench, leaning in, and a hairline running off it
+          at(slab(P.clone().addScaledVector(this.perp, sd * R(0.6, 0.85)), R(0.5, 0.75), { plate: true, yaw: -da, ax: this.dir.clone(), tilt: -sd * R(0.2, 0.5), lift: R(0.05, 0.18) }), d)
+          if (Math.random() < 0.6) at(branch(P.clone().addScaledVector(this.perp, sd * 0.5), da + sd * R(1.1, 1.5), R(0.9, 1.8), 0.035, 0.5, 1), d)
+        }
       }
     } else if (ty === 'b') { // one long clean diagonal slash along the dash, the two sides of the floor slightly offset
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }

@@ -45,69 +45,90 @@ GLYPH.B = () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.44
 GLYPH.D = () => [wedge(0.14, 0, 0.3, 0.14, 1, 0.24), wedge(0.12, 0.02, 0.2, 0.42, 0.02, 0.2), wedge(0.12, 0.98, 0.2, 0.42, 0.98, 0.2), ...arc(0.42, 0.5, 0.44, 0.48, -90, 90, 0.26, 0.22)]
 GLYPH.V = () => [wedge(0.04, 0, 0.3, 0.5, 1, 0.12), wedge(0.96, 0, 0.3, 0.5, 1, 0.12)]
 // Vietnamese marks are drawn in the same hand: A + circumflex + grave, E + dot below
-GLYPH['Ầ'] = () => [...GLYPH.A(), wedge(0.2, -0.1, 0.14, 0.5, -0.38, 0.14), wedge(0.5, -0.38, 0.14, 0.8, -0.1, 0.14), wedge(0.3, -0.62, 0.15, 0.55, -0.45, 0.05)]
-GLYPH['Ố'] = () => [...GLYPH.O(), wedge(0.2, -0.1, 0.14, 0.5, -0.38, 0.14), wedge(0.5, -0.38, 0.14, 0.8, -0.1, 0.14), wedge(0.62, -0.5, 0.05, 0.88, -0.66, 0.16)]
-GLYPH['Ả'] = () => [...GLYPH.A(), wedge(0.38, -0.2, 0.15, 0.62, -0.3, 0.15), wedge(0.62, -0.3, 0.15, 0.58, -0.58, 0.15), wedge(0.58, -0.58, 0.15, 0.36, -0.5, 0.06)]
-GLYPH['È'] = () => [...GLYPH.E(), wedge(0.2, -0.52, 0.16, 0.58, -0.18, 0.05)]
-GLYPH['Ẹ'] = () => [...GLYPH.E(), dot(0.5, 1.2, 0.12)]
+GLYPH['Ầ'] = () => [...GLYPH.A(), wedge(0.2, 0.0, 0.2, 0.5, -0.34, 0.2), wedge(0.5, -0.34, 0.2, 0.8, 0.0, 0.2), wedge(0.1, -0.62, 0.06, 0.36, -0.38, 0.2)]
+GLYPH['Ố'] = () => [...GLYPH.O(), wedge(0.2, 0.0, 0.2, 0.5, -0.34, 0.2), wedge(0.5, -0.34, 0.2, 0.8, 0.0, 0.2), wedge(0.9, -0.62, 0.06, 0.64, -0.38, 0.2)]
+GLYPH['Ả'] = () => [...GLYPH.A(), wedge(0.34, -0.14, 0.2, 0.64, -0.22, 0.2), wedge(0.64, -0.22, 0.2, 0.6, -0.5, 0.2), wedge(0.6, -0.5, 0.2, 0.34, -0.42, 0.08)]
+GLYPH['È'] = () => [...GLYPH.E(), wedge(0.14, -0.55, 0.06, 0.56, -0.12, 0.22)]
+GLYPH['Ẹ'] = () => [...GLYPH.E(), dot(0.5, 1.22, 0.15)]
 
 const WIDTH: Record<string, number> = { A: 0.9, C: 0.82, O: 0.82, G: 0.9, H: 0.88, N: 0.9, R: 0.88, S: 0.78, M: 1, W: 1.02, L: 0.75, X: 0.9, T: 0.9, E: 0.78, '!': 0.45, Ầ: 0.9, Ẹ: 0.78, P: 0.85, B: 0.88, D: 0.9, V: 0.95, Ố: 0.82, È: 0.78, Ả: 0.9 }
 
 export type WordStyle = 'n' | 'r' | 'b' | undefined
+/** two flat ink looks: 'ink' = black letters on a red block, 'red' = red letters in a heavy black line; both with a white rim and rough brush edges */
+export type WordLook = 'ink' | 'red'
+
+/** the same shape with its edges broken into short rough pieces, like a dry brush or torn paper */
+const roughen = (polys: Poly[], R: (a: number, b: number) => number): Poly[] =>
+  polys.map((p) => {
+    const out: Poly = []
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, n = Math.max(1, Math.round(l / 0.09))
+      for (let k = 0; k < n; k++) { const t = k / n, j = k ? R(-0.014, 0.014) : 0; out.push([a[0] + dx * t - (dy / l) * j, a[1] + dy * t + (dx / l) * j]) }
+    })
+    return out
+  })
 
 /** paints the word into the canvas (transparent background, about 1024x512), bent along the direction of the blow */
-export function paintLettering(c: HTMLCanvasElement, word: string, style: WordStyle, seed = 1) {
+export function paintLettering(c: HTMLCanvasElement, word: string, style: WordStyle, seed = 1, look: WordLook = 'ink') {
+  for (const k of [1, 0.88, 0.76, 0.64]) { paintOnce(c, word, style, seed, look, k); if (!touchesEdge(c)) return } // shrink until nothing, marks included, is cut by the edge
+}
+function touchesEdge(c: HTMLCanvasElement) {
+  const { width: W, height: H } = c, g = c.getContext('2d')!
+  for (const [x, y, w, h] of [[0, 0, W, 3], [0, H - 3, W, 3], [0, 0, 3, H], [W - 3, 0, 3, H]]) { const d = g.getImageData(x, y, w, h).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) return true }
+  return false
+}
+function paintOnce(c: HTMLCanvasElement, word: string, style: WordStyle, seed: number, look: WordLook, shrink: number) {
   let s = seed * 9301 + 49297
   const R = (a: number, b: number) => { s = (s * 9301 + 49297) % 233280; return a + (s / 233280) * (b - a) }
   const g = c.getContext('2d')!
   g.clearRect(0, 0, c.width, c.height)
   const ch = [...word.normalize('NFC').toUpperCase()].filter((x) => GLYPH[x])
   const n = ch.length
-  const big = (i: number) => 0.8 + 0.5 * Math.sin(Math.PI * (n > 1 ? (i + 0.35) / (n - 0.3) : 0.5)) + R(-0.05, 0.08) // the middle swells, the ends are smaller: a punched balloon
-  const H = 0.36 * c.height
+  const big = (i: number) => 0.8 + 0.5 * Math.sin(Math.PI * (n > 1 ? (i + 0.35) / (n - 0.3) : 0.5)) + R(-0.05, 0.08) // the middle swells, the ends are smaller
+  const H = 0.34 * c.height * shrink
   let x = 0
   const items = ch.map((k, i) => {
-    const sc = big(i), w = WIDTH[k] * sc * 0.9, rec = { k, sc, x: x + w / 2 }
-    x += w * 0.98 // letters touch but do not sit on each other
+    const sc = big(i), w = WIDTH[k] * sc * 0.9, rec = { k, sc, x: x + w / 2, polys: roughen(GLYPH[k](), R) }
+    x += w * 0.98
     return rec
   })
   const total = x + 0.1
   const fit = Math.min(1, (c.width * 0.8) / (total * H))
   const bend = style === 'b' ? 0.5 : style === 'r' ? 0.1 : 0.3 // how much the line of the word bends along the blow
-  g.save(); g.translate(c.width / 2, c.height * 0.8); g.scale(fit, fit)
+  g.save(); g.translate(c.width / 2, c.height * 0.78); g.scale(fit, fit)
   const jit = items.map(() => ({ b: R(-0.07, 0.07), r: R(-1, 1) }))
-  const draw = (dx: number, dy: number, mode: 'halo' | 'ext' | 'main') => {
-    items.forEach((it, i) => {
+  /** every pass draws each wedge on its own, so overlapping strokes of a letter join without seams or holes */
+  const pass = (dx: number, dy: number, fill: string | null, line: string | null, lw: number) => {
+    for (const part of ['line', 'fill']) items.forEach((it, i) => { // all the outlines first, then all the fills over them: no line is left inside a letter
       const t = n > 1 ? i / (n - 1) : 0.5, cx = (it.x - total / 2) * H
       const baseline = (style === 'r' ? 0 : jit[i].b) * H + Math.sin(t * Math.PI) * (-bend * 0.18 * H) + (t - 0.5) * bend * 0.4 * H
-      g.save(); g.translate(cx + dx, baseline + dy)
+      g.save(); g.translate(cx + dx * H, baseline + dy * H)
       g.rotate((t - 0.5) * bend * 0.7 + (i % 2 ? 1 : -1) * 0.07 + jit[i].r * (style === 'n' ? 0.14 : 0.05)) // neighbours tilt against each other, as if jolted
       g.transform(1, 0, style === 'b' ? -0.42 : -0.2, 1, 0, 0)
       g.scale(it.sc * H * 0.85, it.sc * H * (style === 'r' ? 1.0 : 0.96)); g.translate(-0.5, -1)
-      const polys = GLYPH[it.k]()
-      const path = () => { g.beginPath(); for (const p of polys) { g.moveTo(p[0][0], p[0][1]); for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]); g.closePath() } }
+      g.lineJoin = 'miter'; g.miterLimit = 5
       const px = 1 / (it.sc * H * 0.85)
-      g.lineJoin = 'miter'; g.miterLimit = 6
-      if (mode === 'halo') { path(); g.lineWidth = 34 * px; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.fill() } // a white rim lifts the word off the picture
-      else if (mode === 'ext') { path(); g.lineWidth = 13 * px; g.strokeStyle = '#111'; g.stroke(); g.fillStyle = '#111'; g.fill() } // the black body of the letter: depth
-      else {
-        path(); g.lineWidth = 15 * px; g.strokeStyle = '#111'; g.stroke()
-        const gr = g.createLinearGradient(0, 0, 0, 1); gr.addColorStop(0, '#ff5a68'); gr.addColorStop(0.5, '#ff2038'); gr.addColorStop(1, '#b30a1e')
-        g.save(); path(); g.clip() // the face is lit from the top left: a pale edge, then the gradient shifted over it, then one streak
-        g.fillStyle = '#ffc9d0'; g.fillRect(-1, -2, 3, 4)
-        g.translate(0.035, 0.04); path(); g.fillStyle = gr; g.fill(); g.translate(-0.035, -0.04)
-        g.fillStyle = 'rgba(255,255,255,0.3)'; g.rotate(-0.5); g.fillRect(-1, 0.6, 3, 0.03)
-        g.restore()
+      for (const p of it.polys) {
+        g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]); g.closePath()
+        if (part === 'line' && line) { g.lineWidth = lw * px; g.strokeStyle = line; g.stroke() }
+        if (part === 'fill' && fill) { g.fillStyle = fill; g.fill() }
       }
       g.restore()
     })
   }
-  const ex = 0.05 * H, ey = 0.06 * H // the letters stand on a block of black, down and to the right
-  for (let k = 0; k <= 4; k++) draw((ex * k) / 4, (ey * k) / 4, 'halo')
-  for (let k = 0; k <= 5; k++) draw((ex * k) / 5, (ey * k) / 5, 'ext')
-  draw(0, 0, 'main')
+  const ex = 0.06, ey = 0.07 // the block the letters stand on, down and to the right (fractions of the letter height)
+  const steps = 5
+  for (let k = 0; k <= steps; k++) pass((ex * k) / steps, (ey * k) / steps, '#fff', '#fff', 28) // a white rim round the whole word, block included
+  const red = '#e3192d', ink = '#111'
+  if (look === 'ink') {
+    for (let k = 0; k <= steps; k++) pass((ex * k) / steps, (ey * k) / steps, red, red, 8) // flat red block behind
+    pass(0, 0, ink, ink, 4) // black letters
+  } else {
+    for (let k = 0; k <= steps; k++) pass((ex * k) / steps, (ey * k) / steps, ink, ink, 10) // black block behind
+    pass(0, 0, red, ink, 13) // red letters in a heavy black line
+  }
   if (style === 'n') { // a few shards fly off the letters
-    for (let i = 0; i < 5; i++) { const a = R(0, 6.28), d = R(0.7, 0.95) * H, sz = R(0.07, 0.12) * H; g.save(); g.translate(Math.cos(a) * d * 1.6, Math.sin(a) * d * 0.5 - 0.3 * H); g.rotate(R(0, 6.28)); g.fillStyle = '#ff2038'; g.strokeStyle = '#111'; g.lineWidth = 4; g.beginPath(); g.moveTo(-sz, sz * 0.4); g.lineTo(sz, 0); g.lineTo(-sz * 0.3, -sz); g.closePath(); g.fill(); g.stroke(); g.restore() }
+    for (let i = 0; i < 5; i++) { const a = R(0, 6.28), d = R(0.7, 0.95) * H, sz = R(0.07, 0.12) * H; g.save(); g.translate(Math.cos(a) * d * 1.6, Math.sin(a) * d * 0.5 - 0.3 * H); g.rotate(R(0, 6.28)); g.fillStyle = look === 'ink' ? ink : red; g.beginPath(); g.moveTo(-sz, sz * 0.6); g.lineTo(sz * 1.4, 0); g.lineTo(-sz * 0.4, -sz); g.closePath(); g.fill(); g.restore() }
   }
   g.restore()
 }

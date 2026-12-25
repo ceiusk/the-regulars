@@ -31,10 +31,23 @@ function meshBody(t: PieceKind): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(idx, 1))
   const n = g.toNonIndexed()
   if (t === 'n') n.rotateY(KN_TURN)
-  if (t === 'k') { // a bolder cross so the king reads apart from the queen at phone size
+  if (t === 'q') { // a bigger ball on top, so its outline does not swallow it at phone size
     const P = n.getAttribute('position')
-    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.72) { const k = 1 + (y - 1.72) * 3; P.setXYZ(i, P.getX(i) * 1.5, 1.72 + (y - 1.72) * 1.35, P.getZ(i) * 1.5); void k } }
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.76) P.setXYZ(i, P.getX(i) * 1.7, 1.76 + (y - 1.76) * 1.25, P.getZ(i) * 1.7) }
     n.computeBoundingBox()
+  }
+  if (t === 'k') { // the old finial is cut off and a plain, clear cross put on the neck: two straight bars
+    const P = n.getAttribute('position'), N = n.getAttribute('normal'), keep: number[] = []
+    for (let i = 0; i < P.count; i += 3) if (Math.min(P.getY(i), P.getY(i + 1), P.getY(i + 2)) < 1.72) keep.push(i, i + 1, i + 2)
+    const cut = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = [], hn: number[] = []
+    for (const i of keep) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); hn.push(N.getX(i), N.getY(i), N.getZ(i)) }
+    for (const [w, h, y] of [[0.11, 0.5, 1.96], [0.44, 0.12, 2.04]] as const) { // upright bar, cross bar
+      const bx = new THREE.BoxGeometry(w, h, 0.12).translate(0, y, 0).toNonIndexed(), bp = bx.getAttribute('position'), bn = bx.getAttribute('normal')
+      for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i), bp.getZ(i)); nor.push(bn.getX(i), bn.getY(i), bn.getZ(i)); const v = new THREE.Vector3(bp.getX(i), bp.getY(i) - y, bp.getZ(i)).normalize(); hn.push(v.x, v.y, v.z) } // smooth normals for the outline, so the corners stay joined
+    }
+    cut.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cut.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); cut.setAttribute('hn', new THREE.Float32BufferAttribute(hn, 3))
+    cut.computeBoundingBox()
+    return cut
   }
   return n
 }
@@ -268,7 +281,7 @@ export class Scene3D {
     if (!g) {
       const b = meshBody(t)
       const hull = b.clone()
-      hull.setAttribute('hn', hull.getAttribute('normal').clone())
+      if (!hull.getAttribute('hn')) hull.setAttribute('hn', hull.getAttribute('normal').clone())
       g = { body: b, det: new THREE.BufferGeometry(), hull }
       this.geo.set(t, g)
     }
