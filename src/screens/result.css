@@ -18,8 +18,7 @@
 .rk-hearts .r-art::after { background: radial-gradient(ellipse at 50% 40%, rgba(0,0,0,.1) 20%, rgba(120,0,0,.85) 100%); }
 .rk-hearts .r-art img { filter: grayscale(1) contrast(1.5) brightness(.6); }
 .rk-draw .r-art .a1 { clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%); }
-.rk-draw .r-art .a2 { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); object-position: 70% 22%; }
-.rk-draw .r-art .a1 { object-position: 30% 22%; }
+.rk-draw .r-art .a2 { clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); }
 .rk-draw .r-art .r-rays { opacity: .25; }
 
 .r-hearts { position: absolute; left: 8px; top: 8px; display: flex; gap: 2px; }
@@ -43,8 +42,8 @@
 
 .r-lower { display: grid; grid-template-columns: 50% 1fr; gap: 12px; margin-top: 16px; align-items: stretch; }
 .r-pos { display: flex; flex-direction: column; gap: 4px; }
-.r-board { border: 3px solid var(--ink); background: var(--paper); aspect-ratio: 390 / 470; overflow: hidden; box-shadow: 3px 3px 0 var(--ink); }
-.r-board .b25-stage { height: 100%; pointer-events: none; }
+.r-board { border: 3px solid var(--ink); background: var(--paper); height: 250px; overflow: hidden; box-shadow: 3px 3px 0 var(--ink); }
+.r-board .b25-stage { height: 340px; margin-top: -88px; pointer-events: none; } /* the game board reserves 128px at the top for the seated opponent; crop it */
 .r-pos small { color: #666; }
 .r-stats { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .r-acc { position: relative; }
