@@ -25,6 +25,8 @@ export interface MoveRequest {
   nightmare?: boolean
   /** the player turned down this bot's draw offer: attack harder, trade less */
   bitter?: boolean
+  /** 0-100: how much of the bitter attack bias applies (the bot's temperament times how sore it is); undefined means all of it */
+  grudge?: number
   mirror?: MirrorStyle
 }
 export interface EvalRequest { id: number; type: 'eval'; fen: string }
@@ -137,10 +139,10 @@ const isSac = (c: Chess, m: Move): boolean => {
 }
 
 /** Bitter bots favour checks, sacrifices and pawn storms, whatever their own taste. */
-const bitterBias = (b: Bias): Bias => ({ ...b, check: Math.max(b.check, 0) + 90, sac: Math.max(b.sac, 0) + 120, pawnPush: b.pawnPush + 40, capture: b.capture + 10 })
+const bitterBias = (b: Bias, k = 1): Bias => ({ ...b, check: Math.max(b.check, 0) + 90 * k, sac: Math.max(b.sac, 0) + 120 * k, pawnPush: b.pawnPush + 40 * k, capture: b.capture + 10 * k })
 
-function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitter?: boolean): number {
-  const b = bitter ? bitterBias(BOTS[botId].bias) : BOTS[botId].bias
+function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitter?: boolean, k = 1): number {
+  const b = bitter ? bitterBias(BOTS[botId].bias, k) : BOTS[botId].bias
   const us = c.turn()
   let s = 0
   if (m.san.endsWith('+') || m.san.endsWith('#')) s += b.check
@@ -189,10 +191,11 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   // nightmare: one ply deeper, no deliberate blunders, less noise; time cap stays so a move never takes long on a phone
   const cfg: typeof base = req.nightmare ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : { ...base }
   // bitter: kingside attack weighs more and sacrifices stay candidates; the margin stays small so it never plays a plain blunder
-  if (req.bitter) {
-    cfg.weights = { ...cfg.weights, kingAttack: Math.max(cfg.weights.kingAttack * 1.6, 1.4), space: cfg.weights.space * 1.3 }
-    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, 180)
-    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + 35, 100))
+  const gk = req.grudge == null ? 1 : Math.max(0, Math.min(1, req.grudge / 100)) // how much of the attack bias applies
+  if (req.bitter && gk > 0) {
+    cfg.weights = { ...cfg.weights, kingAttack: cfg.weights.kingAttack + (Math.max(cfg.weights.kingAttack * 1.6, 1.4) - cfg.weights.kingAttack) * gk, space: cfg.weights.space * (1 + 0.3 * gk) }
+    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, Math.round(180 * gk))
+    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + Math.round(35 * gk), 100)) // still inside the rating band
   }
   const c = new Chess(req.fen)
   const legal = c.moves({ verbose: true })
@@ -213,7 +216,7 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   let pick = pool[0] ?? exactRoots[0]
   let bestVal = -INF
   for (const r of pool) {
-    const v = r.score + styleBonus(c, r.m, req.botId, mirror, req.bitter) + (Math.random() - 0.5) * 2 * cfg.noise
+    const v = r.score + styleBonus(c, r.m, req.botId, mirror, req.bitter, gk) + (Math.random() - 0.5) * 2 * cfg.noise
     if (v > bestVal) { bestVal = v; pick = r }
   }
   let source: EngineResponse['source'] = 'search'

@@ -1,3 +1,4 @@
+import { pickSquare } from '../game/tapSquare'
 import * as THREE from 'three'
 import { PIECE_MESH } from './pieceMesh'
 
@@ -58,9 +59,10 @@ void main(){
 const TILT = -0.62
 const OUT_V = `uniform float uW; attribute vec3 hn; void main(){ float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
 const OUT_F = `uniform vec3 uC; void main(){ gl_FragColor = vec4(uC,1.0); }`
-const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes;
+const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes; uniform float uCut;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
+  if (uv.y > 1.0 - uCut) discard; // the seated opponent shows through above the far edge
   float r = length((uv-vec2(0.5,0.48))*vec2(uRes.x/uRes.y,1.0));
   vec2 q = gl_FragCoord.xy/(uRes.y/95.0); q.x += floor(q.y)*0.5;
   float cell = length(fract(q)-0.5);
@@ -116,7 +118,7 @@ export class Scene3D {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.px = Math.min(window.devicePixelRatio || 1, 2)
     this.renderer.setPixelRatio(this.px)
-    this.renderer.setClearColor(PAPER, 1)
+    this.renderer.setClearColor(PAPER, 0)
     this.scene.add(this.root, this.overlays, this.fx)
     this.buildBoard()
     this.makeTextures()
@@ -157,7 +159,7 @@ export class Scene3D {
     r.render(sc, cam)
     tws.forEach((v) => v.set(0.72, 0.42))
     const url = this.canvas.toDataURL('image/png')
-    r.setClearColor(PAPER, 1); r.setPixelRatio(this.px); this.resize()
+    r.setClearColor(PAPER, 0); r.setPixelRatio(this.px); this.resize()
     return url
   }
 
@@ -170,7 +172,7 @@ export class Scene3D {
     frame.position.y = -0.17
     this.scene.add(frame)
     const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim)
-    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res } })
+    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uCut: this.cut } })
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg)
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
     const dark = this.tileMat(true), light = this.tileMat(false)
@@ -192,21 +194,22 @@ export class Scene3D {
   }
   labels = new THREE.Group()
   res = { value: new THREE.Vector2(390, 844) }
+  cut = { value: 0 }
 
   private makeTextures() {
     const mk = (draw: (g: CanvasRenderingContext2D, s: number) => void) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')!, 128); return new THREE.CanvasTexture(c) }
     const dots = (g: CanvasRenderingContext2D, color: string, r: number, step: number) => { g.fillStyle = color; for (let y = 0, j = 0; y < 128; y += step, j++) for (let x = (j % 2) * step / 2; x < 128; x += step) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() } }
     this.tex.last = mk((g) => dots(g, '#111', 5.2, 14))
     this.tex.check = mk((g) => { g.fillStyle = 'rgba(217,35,35,.25)'; g.fillRect(0, 0, 128, 128); dots(g, RED, 6, 13) })
-    this.tex.sel = mk((g) => { g.strokeStyle = '#111'; g.lineWidth = 12; g.strokeRect(8, 8, 112, 112) })
-    this.tex.tgt = mk((g) => { g.fillStyle = 'rgba(244,241,234,.55)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = RED; g.lineWidth = 13; for (let i = -128; i < 256; i += 22) { g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke() } g.lineWidth = 12; g.strokeRect(6, 6, 116, 116) })
+    this.tex.sel = mk((g) => { g.fillStyle = 'rgba(122,28,28,.14)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#7a1c1c'; g.lineWidth = 12; g.strokeRect(8, 8, 112, 112) })
+    this.tex.tgt = mk((g) => { g.fillStyle = RED; g.strokeStyle = '#f4f1ea'; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, 19, 0, 7); g.fill(); g.stroke() }) // a red dot marks a square you can move to
     this.tex.scope = mk((g) => { // scope reticle: ring and four ticks, red inside an ink outline so it reads on black and paper pieces alike
       const c = 64
       const draw = (col: string, w: number) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'butt'; g.beginPath(); g.arc(c, c, 34, 0, 7); g.stroke(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.beginPath(); g.moveTo(c + Math.cos(a) * 20, c + Math.sin(a) * 20); g.lineTo(c + Math.cos(a) * 58, c + Math.sin(a) * 58); g.stroke() } }
       draw('#111', 17); draw('#f4f1ea', 11); draw(RED, 6)
       g.fillStyle = '#111'; g.beginPath(); g.arc(c, c, 6.5, 0, 7); g.fill(); g.fillStyle = RED; g.beginPath(); g.arc(c, c, 3.6, 0, 7); g.fill()
     })
-    this.tex.br = mk((g) => { g.strokeStyle = '#111'; g.lineWidth = 12; for (const [x, y, dx, dy] of [[10, 10, 1, 1], [118, 10, -1, 1], [10, 118, 1, -1], [118, 118, -1, -1]]) { g.beginPath(); g.moveTo(x + dx * 34, y); g.lineTo(x, y); g.lineTo(x, y + dy * 34); g.stroke() } })
+    this.tex.br = mk((g) => { g.fillStyle = 'rgba(217,35,35,.14)'; g.beginPath(); g.arc(64, 64, 50, 0, 7); g.fill(); g.strokeStyle = RED; g.lineWidth = 11; g.stroke() }) // a red ring marks a capture
   }
 
   private geometries(t: PieceKind) {
@@ -481,15 +484,10 @@ export class Scene3D {
     if (o.last) { plane(o.last.from, this.tex.last, 0.01, 0.35); plane(o.last.to, this.tex.last, 0.01, 0.5) }
     if (o.checkSq) plane(o.checkSq, this.tex.check, 0.012, 1)
     if (o.selected) plane(o.selected, this.tex.sel, 0.014)
+    this.items.forEach((it) => { it.mesh.position.y = it.sq === o.selected ? 0.1 : 0 }) // the picked piece rises about 4 px
     for (const t of o.targets) {
-      plane(t.sq, this.tex.tgt, 0.02, 0.95) // the square itself is marked, not a dot floating over a piece
       if (t.capture) plane(t.sq, this.tex.br, 0.016)
-      else if (false as boolean) {
-        const m = new THREE.Mesh((this.mats.dotGeo ??= new THREE.CircleGeometry(0.2, 24)) as unknown as THREE.BufferGeometry, (this.mats.dotMat ??= new THREE.MeshBasicMaterial({ color: RED, depthTest: false })) as THREE.MeshBasicMaterial)
-        m.rotation.x = -Math.PI / 2; m.position.copy(sqPos(t.sq)); m.position.y = 0.016
-        m.renderOrder = 10
-        this.overlays.add(m); this.ov.push(m)
-      }
+      else plane(t.sq, this.tex.tgt, 0.02, 1)
     }
     for (const sq of o.scope ?? []) {
       const sp = new THREE.Sprite((this.mats.scopeMat ??= new THREE.SpriteMaterial({ map: this.tex.scope, transparent: true, depthTest: false, depthWrite: false })) as THREE.SpriteMaterial)
@@ -526,18 +524,18 @@ export class Scene3D {
       const d = dx * dx + dy * dy
       if (d < best) { best = d; hsq = h.object.userData.sq as string }
     }
-    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-    const pt = new THREE.Vector3()
-    let gsq: string | null = null
-    if (this.raycaster.ray.intersectPlane(pl, pt)) {
-      const f = Math.floor(pt.x + 4), r = Math.floor(4 - pt.z)
-      if (f >= 0 && f < 8 && r >= 0 && r < 8) gsq = FILES[f] + (r + 1)
+    // every square takes taps 25% past its edges (at least 44 px across), a legal target first, then the piece the ray hit, then the nearest square
+    const boxes: import('../game/tapSquare').SqBox[] = []
+    for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
+      const sq = FILES[f] + (r + 1), c = sqPos(sq)
+      const pts = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([dx, dz]) => { const v = new THREE.Vector3(c.x + dx, 0, c.z + dz).project(this.camera); return [((v.x + 1) / 2) * rect.width, ((1 - v.y) / 2) * rect.height] })
+      boxes.push({ sq, minX: Math.min(...pts.map((q) => q[0])), maxX: Math.max(...pts.map((q) => q[0])), minY: Math.min(...pts.map((q) => q[1])), maxY: Math.max(...pts.map((q) => q[1])) })
     }
-    // a tall piece in front must not swallow a tap meant for a highlighted square behind it
-    if (hsq && this.targetSq.has(hsq)) this.onPick(hsq)
-    else if (gsq && this.targetSq.has(gsq)) this.onPick(gsq)
+    const tx = e.clientX - rect.left, ty = e.clientY - rect.top
+    const tgt = this.targetSq.size ? pickSquare(boxes, tx, ty, this.targetSq, true) : null
+    if (tgt) this.onPick(tgt)
     else if (hsq) this.onPick(hsq)
-    else if (gsq) this.onPick(gsq)
+    else { const n = pickSquare(boxes, tx, ty); if (n) this.onPick(n) }
   }
 
   private resize() {
@@ -545,8 +543,11 @@ export class Scene3D {
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
     this.res.value.set(w * this.px, h * this.px)
+    this.cut.value = this.canvas.closest('.seated3') ? Math.min(0.5, 112 / h) : 0
     this.camera.aspect = w / h
-    this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
+    this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / (this.camera.aspect * 0.78)) * 180) / Math.PI // the board takes 78% of the width, table shows on both sides
+    if (this.canvas.closest('.seated3')) this.camera.setViewOffset(w, h, 0, 30, w, h) // far row up against the sitter's hands
+    else this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
     this.dirty = true
   }
