@@ -659,3 +659,7 @@ body.reduced .botseat img { animation: none !important; }
 .col.game.seated .board-wrap.b25w:has(svg.b25.vb) { background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }
 .col.game.seated .board-wrap.b25w:has(svg.b25.vn) { background: linear-gradient(180deg, transparent 0 128px, #2a1d14 128px); }
 .col.game.seated .board-wrap.b25w::before { display: none; }
+/* 3D board: the page-coloured canvas fades in below the far edge, so the sitter shows above it behind an inked table edge */
+.col.game.seated3 .board-wrap.b3 { border-top: 0; background: transparent; }
+.col.game.seated3 .board-wrap.b3 .board3d { background: transparent; -webkit-mask-image: linear-gradient(180deg, transparent 0 100px, #000 124px); mask-image: linear-gradient(180deg, transparent 0 100px, #000 124px); }
+.col.game.seated3 .board-wrap.b3::before { content: ''; position: absolute; left: 0; right: 0; top: 108px; height: 22px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, var(--ink) 0 3px, rgba(17,17,17,.35) 3px, transparent 100%); }

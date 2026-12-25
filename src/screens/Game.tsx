@@ -646,10 +646,10 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (use25 ? ' seated' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
-        {use25 && <div className="o-seat" data-bot={botId}><BotSeat id={botId} mood={mood.k} nonce={mood.n} /><i className="seatfade" /></div>}
+      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (use25 || use3d ? ' seated' : '') + (use3d ? ' seated3' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+        {(use25 || use3d) && <div className="o-seat" data-bot={botId}><BotSeat id={botId} mood={mood.k} nonce={mood.n} /><i className="seatfade" /></div>}
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <div className="o-art">{use25 ? null : <BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} />}<i className="sl" /><i className="shade" /></div>
+          <div className="o-art">{use25 || use3d ? null : <BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} />}<i className="sl" /><i className="shade" /></div>
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>
