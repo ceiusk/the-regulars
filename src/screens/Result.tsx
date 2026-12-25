@@ -40,7 +40,7 @@ const NM_HEARTS = 5
 
 const REASON: Record<string, [string, string]> = {
   checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HOÀ CỜ BÍ'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
-  resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['ALL FIVE HEARTS BROKEN', 'NĂM TRÁI TIM ĐÃ VỠ'],
+  resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
 const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
 const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE', 'NIGHTMARE'] } as const
@@ -103,7 +103,8 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
     e.result === 'win' ? viLine(story.playerWinLine) : e.result === 'loss' ? viLine(story.playerLoseLine) : viLine(BOT_LINES[e.botId].draw[0])
   const voice = e.botId === 'mirror' ? 'system' : 'opponent'
   const reasonLabel = tr(REASON[e.reason] ?? [e.reason.toUpperCase()])
-  const sub = e.mateName ? viMate(e.mateName) : reasonLabel
+  const moveNo = Math.max(1, Math.ceil(e.moves.length / 2))
+  const sub = e.mateName ? viMate(e.mateName) : e.reason === 'out of hearts' ? tr([`Out of hearts on move ${moveNo}`, `Hết tim ở nước ${moveNo}`]) : reasonLabel
   const mode = MODE_LABEL[e.mode] ?? MODE_LABEL.normal
   const idle = base(heroSrc(e.botId, 'idle')), picked = base(heroSrc(e.botId, 'picked'))
   const acc = e.stats.accuracy
