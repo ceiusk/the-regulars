@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "crop-panels": "node scripts/crop-panels.mjs"
+    "crop-panels": "node scripts/crop-panels.mjs",
+    "key-regulars": "node scripts/key-regulars.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.0.0",
