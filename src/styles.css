@@ -453,15 +453,21 @@ body.reduced .b25zoom { transition: none; }
 .t-box { position: relative; padding: 0 22px calc(26px + env(safe-area-inset-bottom)); text-align: center; }
 .t-box small { font-family: var(--mono, monospace); font-size: 10px; letter-spacing: .12em; }
 .t-box h1 { font-family: var(--display); font-size: 46px; line-height: 1; margin: 2px 0 14px; letter-spacing: .02em; }
-.t-box::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% + 56px); z-index: -1; background: linear-gradient(to top, rgba(244,241,234,.96) 0%, rgba(244,241,234,.9) 55%, rgba(244,241,234,0)); pointer-events: none; }
-.t-box { opacity: 0; transform: translateY(10px); animation: tbox 1.1s .5s ease-out forwards; }
+.t-box { opacity: 0; transform: translateY(10px); animation: tbox 1.1s .5s ease-out forwards; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: opacity .35s; }
 @keyframes tbox { to { opacity: 1; transform: none; } }
-.t-play { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 24px; letter-spacing: .14em; min-height: 54px; padding: 6px 12px; border-width: 2px; box-shadow: 4px 4px 0 var(--ink); }
-.t-play img { width: 30px; height: 30px; }
-.t-row button { min-height: 40px; font-size: 16px; letter-spacing: .1em; border-width: 2px; box-shadow: none; background: transparent; }
-.t-row { margin-top: 10px; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { .t-box { animation: none; opacity: 1; transform: none; } }
-.t-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+/* controls sit lightly on the pavement: one slim pill and two quiet links, no boxes */
+.t-play { display: flex; align-items: center; justify-content: center; gap: 10px; width: min(72%, 280px); font-size: 22px; letter-spacing: .16em; min-height: 46px; padding: 4px 16px; border: 2px solid var(--ink); border-radius: 999px; background: rgba(244,241,234,.82); box-shadow: none; }
+.t-play img { width: 26px; height: 26px; }
+.t-row { display: flex; align-items: center; gap: 4px; margin: 0; }
+.t-row i { font-style: normal; opacity: .6; }
+.t-row button { min-height: 44px; font-size: 15px; letter-spacing: .14em; border: 0; box-shadow: none; background: transparent; padding: 4px 12px; text-shadow: 0 0 6px #f4f1ea, 0 0 6px #f4f1ea, 0 0 10px #f4f1ea; }
+.screen.title.going .t-box, .screen.title.going .t-lang { opacity: 0; animation: none; }
+.t-wipe { position: absolute; inset: 0; background: #f4f1ea; opacity: 0; pointer-events: none; }
+.screen.title.going .t-wipe { animation: wipe 1s ease-in forwards; }
+@keyframes wipe { 0%, 65% { opacity: 0; } 100% { opacity: 1; } }
+.modepick { animation: mpin .5s ease-out; }
+@keyframes mpin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .t-box { animation: none; opacity: 1; transform: none; } .modepick { animation: none; } }
 .modepick { padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); }
 .modepick header { display: flex; align-items: center; gap: 10px; }
 .modepick header h2 { font-family: var(--display); font-size: 30px; margin: 0 0 0 auto; }
@@ -507,8 +513,8 @@ body.reduced .botface img { animation: none !important; }
 
 /* Vietnamese on menu screens: one face for every accented letter (condensed display font lacks Ổ Đ Ể Ặ) */
 .vn button, .vn h2, .vn .m-card b, .vn .m-card span, .vn .m-card em { font-family: "Be Vietnam Pro", system-ui, sans-serif; font-weight: 600; }
-.vn .t-play { font-size: 19px; letter-spacing: .08em; }
-.vn .t-row button { font-size: 14px; letter-spacing: .06em; }
+.vn .t-play { font-size: 17px; letter-spacing: .1em; }
+.vn .t-row button { font-size: 13px; letter-spacing: .08em; }
 .vn .m-card b { font-size: 28px; letter-spacing: 0; }
 .vn .m-card span { font-size: 13px; font-weight: 500; }
 .vn .m-card em { font-size: 11px; }
