@@ -521,3 +521,6 @@ body.reduced .botface img { animation: none !important; }
 .vn.modepick header h2 { font-family: "Be Vietnam Pro", system-ui, sans-serif; font-weight: 600; font-size: 20px; }
 .vn.modepick header .ghost { font-size: 14px; }
 .vn .seg button { font-size: 14px; letter-spacing: .04em; }
+/* while the door push-in finishes, the cafe stays under the mode screen, which fades in over it */
+.screen.title.going { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 560px; height: 100dvh; min-height: 0; z-index: 1; }
+.modepick { position: relative; z-index: 2; background: #f4f1ea; min-height: 100dvh; }

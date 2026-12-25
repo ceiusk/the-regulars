@@ -97,7 +97,7 @@ for k, (x0, y0, x1, y1, thr) in enumerate(leaf_boxes):
     cn, _ = cv2.findContours(kp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cn: continue
     m = np.zeros((H, W), np.uint8)
-    hull = cv2.convexHull(np.vstack(cn)); sub = np.zeros_like(c); cv2.fillConvexPoly(sub, hull, 255)
+    sub = np.zeros_like(c); cv2.drawContours(sub, cn, -1, 255, -1)   # the leaf's own outline, filled: no box, no wall dapple
     if k == 2: sub[:, :32] = 0                  # keep the post out of the cut
     m[y0:y1, x0:x1] = sub
     if m.sum() < 255 * 120: continue
@@ -121,11 +121,12 @@ save('sign', rgba, x0, y0, kind='sign', pivot=[392, 340])
 
 # ---- 4. dappled leaf shadows on the wall: a soft multiply layer, so they can drift without bending any ink
 bg = cv2.cvtColor(base, cv2.COLOR_BGR2GRAY).astype(np.float32)
-zone = poly([(84, 110), (440, 110), (470, 320), (300, 330), (300, 640), (84, 670)])
+zone = poly([(84, 110), (440, 110), (440, 285), (300, 295), (300, 640), (84, 670)])
 zone &= ~poly([(200, 315), (305, 315), (305, 410), (200, 410)])      # lamp
 zone[:, 36:90] = False                                                # lamp-post
 zone = cv2.GaussianBlur(zone.astype(np.float32), (0, 0), 14)         # soft edges, so the layer has no visible border when it drifts
-sh = np.clip((1 - cv2.GaussianBlur(bg, (0, 0), 5) / 238 - .05) * 1.15, 0, .5) * zone
+bgw = cv2.morphologyEx(bg, cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8))   # thin ink (cables, bracket) is not shadow
+sh = np.clip((1 - cv2.GaussianBlur(bgw, (0, 0), 5) / 238 - .05) * 1.15, 0, .5) * zone
 sh = np.minimum(sh, 1 - bg / 255)                                     # so base/(1-sh) never exceeds white: exact at rest
 x0, y0, x1, y1 = bbox(sh > 0.003, 4)
 base = np.clip(base.astype(np.float32) / (1 - sh)[..., None], 0, 255).round().astype(np.uint8)

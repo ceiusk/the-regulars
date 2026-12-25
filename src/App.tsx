@@ -20,6 +20,7 @@ type Screen = 'title' | 'mode' | 'picker' | 'select' | 'game' | 'result' | 'scor
 export default function App() {
   const saved0 = useState(() => store.getGame())[0]
   const [resume, setResume] = useState<store.SavedGame | null>(saved0)
+  const [ghost, setGhost] = useState(false) // the cafe stays under the mode cards while they fade in
   const [screen, setScreen] = useState<Screen>(saved0 ? 'game' : 'title')
   const [settings, setSettings] = useState(store.getSettings())
   const prefs0 = store.getPrefs()
@@ -54,7 +55,7 @@ export default function App() {
 
   return (
     <div className="app" key={epoch}>
-      {screen === 'title' && <Title onPlay={() => setScreen('mode')} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
+      {(screen === 'title' || ghost) && <Title onPlay={() => { setGhost(true); setScreen('mode'); setTimeout(() => setGhost(false), 900) }} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
       {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); setScreen('picker') }} />}
       {screen === 'picker' && <OpponentPicker onSitDown={(o) => play(o.id)} opponents={REGULARS.map((o) => ({ ...o, quote: tr([QUOTE_EN[o.id] ?? o.quote, o.quote]), locked: o.id === 'mirror' && !store.getFlags().queen.beaten }))} />}
       {screen === 'select' && (

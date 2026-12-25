@@ -76,7 +76,7 @@ export function CafeScene({ enterRef }: { enterRef?: React.MutableRefObject<(() 
         const k = Math.min(1, (now - zs) / 1.0)
         root.style.transform = `scale(${1 + 1.7 * k * k * k})`
         wipe.style.opacity = String(Math.max(0, (k - .65) / .35))
-        if (k >= 1 && zres) { const r = zres; zres = null; r() }
+        if (k >= .6 && zres) { const r = zres; zres = null; r() }
       }
     }
     if (enterRef) enterRef.current = () => new Promise<void>((res) => { if (still) { res(); return } zs = clock(); zres = res })
