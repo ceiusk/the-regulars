@@ -1,9 +1,15 @@
 import * as THREE from 'three'
 import { PIECE_MESH } from './pieceMesh'
+import { CutDirector, noClip, type CutSpec } from './cutDirector'
 
 // Original Panelmate 3D board: ink-and-paper toon shading, halftone dots, diagonal hatching, inverted-hull outlines.
 const INK = new THREE.Color('#111111')
 const PAPER = new THREE.Color('#f4f1ea')
+/** swap ink and paper everywhere the shared colours are used (the inverted impact frame of a cut) */
+let paperHex = '#f4f1ea'
+/** big cuts are drawn on pure white paper */
+export function setPaper(white: boolean) { paperHex = white ? '#ffffff' : '#f4f1ea'; INK.set('#111111'); PAPER.set(paperHex) }
+export function invertInk(on: boolean) { INK.set(on ? paperHex : '#111111'); PAPER.set(on ? '#111111' : paperHex) }
 const RED = '#d92323'
 const FILES = 'abcdefgh'
 
@@ -25,19 +31,34 @@ function meshBody(t: PieceKind): THREE.BufferGeometry {
   g.setIndex(new THREE.BufferAttribute(idx, 1))
   const n = g.toNonIndexed()
   if (t === 'n') n.rotateY(KN_TURN)
-  if (t === 'k') { // a bolder cross so the king reads apart from the queen at phone size
+  if (t === 'q') { // a bigger ball on top, so its outline does not swallow it at phone size
     const P = n.getAttribute('position')
-    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.72) { const k = 1 + (y - 1.72) * 3; P.setXYZ(i, P.getX(i) * 1.5, 1.72 + (y - 1.72) * 1.35, P.getZ(i) * 1.5); void k } }
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y > 1.76) P.setXYZ(i, P.getX(i) * 1.7, 1.76 + (y - 1.76) * 1.25, P.getZ(i) * 1.7) }
     n.computeBoundingBox()
+  }
+  if (t === 'k') { // the old finial is cut off and a plain, clear cross put on the neck: two straight bars
+    const P = n.getAttribute('position'), N = n.getAttribute('normal'), keep: number[] = []
+    for (let i = 0; i < P.count; i += 3) if (Math.min(P.getY(i), P.getY(i + 1), P.getY(i + 2)) < 1.72) keep.push(i, i + 1, i + 2)
+    const cut = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = [], hn: number[] = []
+    for (const i of keep) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); hn.push(N.getX(i), N.getY(i), N.getZ(i)) }
+    for (const [w, h, y] of [[0.11, 0.5, 1.96], [0.44, 0.12, 2.04]] as const) { // upright bar, cross bar
+      const bx = new THREE.BoxGeometry(w, h, 0.12).translate(0, y, 0).toNonIndexed(), bp = bx.getAttribute('position'), bn = bx.getAttribute('normal')
+      for (let i = 0; i < bp.count; i++) { pos.push(bp.getX(i), bp.getY(i), bp.getZ(i)); nor.push(bn.getX(i), bn.getY(i), bn.getZ(i)); const v = new THREE.Vector3(bp.getX(i), bp.getY(i) - y, bp.getZ(i)).normalize(); hn.push(v.x, v.y, v.z) } // smooth normals for the outline, so the corners stay joined
+    }
+    cut.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cut.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); cut.setAttribute('hn', new THREE.Float32BufferAttribute(hn, 3))
+    cut.computeBoundingBox()
+    return cut
   }
   return n
 }
 const KN_TURN = 1.15
 
 // ---------- materials ----------
-const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; void main(){ vY = position.y; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
-const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
+const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vP; void main(){ vP = position; vY = position.y; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
+const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vP; uniform vec4 uCl[3]; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
 void main(){
+  for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } // local-space clip planes: only a broken piece's chunks set them
+  if(!gl_FrontFacing){ vec2 pb = gl_FragCoord.xy/uPx; gl_FragColor = vec4(uBlack < 0.5 ? uInk : mix(uPaper, uInk, step(0.58, fract((pb.x - pb.y)/4.2))), 1.0); return; } // the inside of a break: white, hatched on black pieces
   float d = dot(normalize(vN), normalize(uL))*0.5+0.5;
   vec2 p = gl_FragCoord.xy/uPx;
   vec3 col;
@@ -56,32 +77,45 @@ void main(){
   gl_FragColor = vec4(col,1.0);
 }`
 const TILT = -0.62
-const OUT_V = `uniform float uW; attribute vec3 hn; void main(){ float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
-const OUT_F = `uniform vec3 uC; void main(){ gl_FragColor = vec4(uC,1.0); }`
-const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes;
+const OUT_V = `uniform float uW; attribute vec3 hn; varying vec3 vP; void main(){ vP = position; float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
+const OUT_F = `uniform vec3 uC; uniform vec4 uCl[3]; varying vec3 vP; void main(){ for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } gl_FragColor = vec4(uC,1.0); }`
+const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes; uniform float uMin;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
   float r = length((uv-vec2(0.5,0.48))*vec2(uRes.x/uRes.y,1.0));
   vec2 q = gl_FragCoord.xy/(uRes.y/95.0); q.x += floor(q.y)*0.5;
   float cell = length(fract(q)-0.5);
-  float rad = clamp((r-0.3)/0.45, 0.0, 1.0)*0.66;
+  float rad = max(clamp((r-0.3)/0.45, 0.0, 1.0)*0.66, uMin);
   vec3 col = mix(uPaper, uInk, step(cell, rad));
   gl_FragColor = vec4(col,1.0);
 }`
 const TILE_V = `varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
-const TILE_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform float uDark; uniform vec3 uInk; uniform vec3 uPaper;
+const TILE_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform float uDark; uniform float uTone; uniform vec3 uInk; uniform vec3 uPaper;
 void main(){
   vec3 col = uPaper;
+  if(uDark < 0.5 && uTone > 0.5 && uTone < 1.5){ vec2 q = vW.xz*7.0; q.x += floor(q.y)*0.5; col = mix(uPaper, uInk, step(length(fract(q)-0.5), 0.2)); } // screentone on pale squares, cuts only
   if(uDark > 0.5){
-    float hh = fract((vW.x+vW.z)*4.4);
-    col = mix(uPaper, uInk, step(0.82, hh));
+    float fine = step(1.5, uTone);
+    float far = smoothstep(7.0, 12.0, length(cameraPosition - vW))*fine;
+    float hh = fract((vW.x+vW.z)*mix(4.4, 15.0, fine));
+    col = mix(uPaper, uInk, step(mix(0.82, 0.6, fine) + 0.38*far, hh));
   }
   float e = min(min(vU.x, 1.0-vU.x), min(vU.y, 1.0-vU.y));
   col = mix(uInk, col, step(0.012, e));
   gl_FragColor = vec4(col,1.0);
 }`
 
-interface Item { mesh: THREE.Group; type: PieceKind; color: 'w' | 'b'; sq: string }
+const EXT_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper;
+void main(){
+  vec2 g = floor(vW.xz); float dark = step(mod(g.x + g.y + 100.0, 2.0), 0.5);
+  float hh = fract((vW.x + vW.z)*15.0);
+  float far = smoothstep(7.0, 12.0, length(cameraPosition - vW));
+  vec3 col = mix(uPaper, mix(uPaper, uInk, step(0.6 + 0.38*far, hh)), dark);
+  vec2 f = fract(vW.xz); float e = min(min(f.x, 1.0-f.x), min(f.y, 1.0-f.y));
+  gl_FragColor = vec4(mix(uInk, col, step(0.012, e)), 1.0);
+}`
+
+export interface Item { mesh: THREE.Group; type: PieceKind; color: 'w' | 'b'; sq: string }
 interface Tween { t0: number; dur: number; step: (k: number) => void; done?: () => void }
 interface Shard { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; born: number; life: number }
 
@@ -102,7 +136,6 @@ export class Scene3D {
   disposed = false
   camPos = new THREE.Vector3()
   camLook = new THREE.Vector3()
-  zoomed: string | null = null
   geo = new Map<string, { body: THREE.BufferGeometry; det: THREE.BufferGeometry; hull: THREE.BufferGeometry }>()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   mats: Record<string, any> = {}
@@ -126,7 +159,7 @@ export class Scene3D {
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
     this.resize()
-    this.renderer.setAnimationLoop((t) => this.frame(t))
+    this.renderer.setAnimationLoop(() => this.frame(performance.now()))
     this.warm()
   }
   /** compile every shader/material the first big cut needs, so it does not stutter */
@@ -162,16 +195,50 @@ export class Scene3D {
   }
 
   // ----- setup
+  tileMats: THREE.ShaderMaterial[] = []
+  bgMat: THREE.ShaderMaterial | null = null
+  private frameM: THREE.Mesh | null = null
+  private bgM: THREE.Mesh | null = null
+  private rimM: THREE.Mesh | null = null
+  private extM: THREE.Mesh | null = null
+  private uW0 = new Map<THREE.ShaderMaterial, number>()
+  /** the full-page shot of a big cut: no wall and no board edge, outlines at half weight so tone models the forms */
+  cutPage(on: boolean) {
+    if (this.frameM) this.frameM.visible = !on
+    if (this.bgM) this.bgM.visible = !on
+    if (this.rimM) this.rimM.visible = !on
+    if (on && !this.extM) { // the checkered floor runs past the board in every direction, like the page of a comic
+      this.extM = new THREE.Mesh(new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: EXT_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER } } }))
+      this.extM.position.y = -0.02; this.scene.add(this.extM)
+    }
+    if (this.extM) this.extM.visible = on
+  }
+  /** the cut pages draw white pieces nearly flat white, so they read against a dark ground */
+  whiteTone(on: boolean) {
+    for (const k of Object.keys(this.mats)) if (/^tw/.test(k)) (this.mats[k].uniforms.uH.value as THREE.Vector2).set(on ? 0.3 : 0.72, on ? 0.12 : 0.42)
+  }
+  /** outline weight of the pieces, 1 = normal */
+  cutLines(k: number) {
+    for (const m of Object.values(this.mats)) {
+      const sm = m as THREE.ShaderMaterial
+      if (!sm.uniforms?.uW) continue
+      if (!this.uW0.has(sm)) this.uW0.set(sm, sm.uniforms.uW.value)
+      sm.uniforms.uW.value = this.uW0.get(sm)! * k
+    }
+  }
   private tileMat(dark: boolean) {
-    return new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
+    const m = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uTone: { value: 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
+    this.tileMats.push(m)
+    return m
   }
   private buildBoard() {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(8.7, 0.3, 8.7), new THREE.MeshBasicMaterial({ color: INK }))
     frame.position.y = -0.17
-    this.scene.add(frame)
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim)
-    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res } })
-    const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg)
+    this.scene.add(frame); this.frameM = frame
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim); this.rimM = rim
+    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uMin: { value: 0 } } })
+    this.bgMat = bgm
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg); this.bgM = bg
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
     const dark = this.tileMat(true), light = this.tileMat(false)
     for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
@@ -214,7 +281,7 @@ export class Scene3D {
     if (!g) {
       const b = meshBody(t)
       const hull = b.clone()
-      hull.setAttribute('hn', hull.getAttribute('normal').clone())
+      if (!hull.getAttribute('hn')) hull.setAttribute('hn', hull.getAttribute('normal').clone())
       g = { body: b, det: new THREE.BufferGeometry(), hull }
       this.geo.set(t, g)
     }
@@ -223,15 +290,15 @@ export class Scene3D {
   private toonMat(black: boolean, t?: PieceKind) {
     const crown = t === 'k' ? '#ffc21a' : t === 'q' ? '#ea4f86' : null
     const k = (black ? 'tb' : 'tw') + (crown ? t : '')
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? 1.5 : 99 } } })
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? (t === 'k' ? 1.72 : 1.78) : 99 }, uCl: { value: noClip() } } })
     return this.mats[k] as THREE.ShaderMaterial
   }
   private outlineMat(w = 0.03, paper = false) {
     const k = `o${w}${paper}`
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: OUT_V, fragmentShader: OUT_F, uniforms: { uW: { value: w }, uC: { value: new THREE.Color(paper ? PAPER : INK) } }, side: THREE.BackSide })
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: OUT_V, fragmentShader: OUT_F, uniforms: { uW: { value: w }, uC: { value: new THREE.Color(paper ? PAPER : INK) }, uCl: { value: noClip() } }, side: THREE.BackSide })
     return this.mats[k] as THREE.ShaderMaterial
   }
-  private makePiece(t: PieceKind, color: 'w' | 'b'): THREE.Group {
+  makePiece(t: PieceKind, color: 'w' | 'b'): THREE.Group {
     const g = this.geometries(t)
     const grp = new THREE.Group()
     const bodyMesh = new THREE.Mesh(g.body, this.toonMat(color === 'b', t)); bodyMesh.userData.pick = true; grp.add(bodyMesh)
@@ -243,7 +310,7 @@ export class Scene3D {
     grp.scale.setScalar(s)
     const inner = new THREE.Group(); inner.add(...grp.children); grp.add(inner)
     grp.rotation.y = color === 'w' ? Math.PI : 0
-    grp.rotation.x = TILT * (this.flipped ? -1 : 1) // lean toward the camera so silhouettes read from above
+    grp.rotation.x = this.upright ? 0 : TILT * (this.flipped ? -1 : 1) // lean toward the camera so silhouettes read from above
     const holder = new THREE.Group()
     holder.add(grp)
     const sh = new THREE.Mesh((this.mats.shadowGeo ??= new THREE.PlaneGeometry(1.5, 1.0)) as THREE.BufferGeometry, this.shadowMat())
@@ -263,7 +330,7 @@ export class Scene3D {
 
   // ----- public API
   setReduced(r: boolean) { this.reduced = r }
-  setFlipped(f: boolean) { if (f !== this.flipped) { this.flipped = f; this.items.forEach((i) => { (i.mesh.children[0] as THREE.Object3D).rotation.x = TILT * (f ? -1 : 1) }); this.setCamera(false, true); this.dirty = true } }
+  setFlipped(f: boolean) { if (f !== this.flipped) { this.flipped = f; this.items.forEach((i) => { (i.mesh.children[0] as THREE.Object3D).rotation.x = this.upright ? 0 : TILT * (f ? -1 : 1) }); this.setCamera(false, true); this.dirty = true } }
 
   private basePose(): [THREE.Vector3, THREE.Vector3] {
     const s = this.flipped ? -1 : 1
@@ -289,7 +356,7 @@ export class Scene3D {
   dyingVictim: Item | null = null
   freezeUntil = 0
   shake = 0
-  private flushDying() {
+  flushDying() {
     const d = this.dying
     if (!d) return
     clearTimeout(d.timer); this.dying = null
@@ -321,71 +388,13 @@ export class Scene3D {
       }
     })
   }
-  /** big capture: the canvas shows the square from three different angles (one per manga panel) */
-  cine: { sq: string; t0: number; mate?: Item } | null = null
-  cineCam = new THREE.PerspectiveCamera(36, 1, 0.1, 100)
-  zoom(sq: string | null) {
-    if (this.reduced) sq = null
-    if (sq === this.zoomed) return
-    this.zoomed = sq
-    this.cine = sq ? { sq, t0: performance.now() } : null
-    if (sq && this.dying) this.commitStrike(true)
-    this.labels.visible = !sq; this.overlays.visible = !sq
-    this.dirty = true
-  }
-  /** checkmate: low close-up of the mated king that tips over and bursts */
-  mate(color: 'w' | 'b' | null) {
-    if (this.reduced) color = null
-    const k = color ? [...this.items.values()].find((i) => i.type === 'k' && i.color === color) : undefined
-    if (!k) { if (this.cine?.mate) { for (const it of this.items.values()) it.mesh.visible = true; this.cine = null; this.zoomed = null; this.labels.visible = true; this.overlays.visible = true; this.dirty = true } return }
-    this.flushDying()
-    this.zoomed = k.sq
-    this.cine = { sq: k.sq, t0: performance.now(), mate: k }
-    this.labels.visible = false; this.overlays.visible = false
-    const kp = k.mesh.position
-    for (const it of this.items.values()) it.mesh.visible = it === k || it.mesh.position.distanceTo(kp) < 1.5
-    this.tween(900, (t) => { k.mesh.rotation.z = Math.min(1, t * 1.8) ** 2 * 1.25 * (k.sq.charCodeAt(0) < 101 ? -1 : 1) })
-    window.setTimeout(() => { if (this.cine?.mate !== k || this.disposed) return; this.shatter(k, true); this.freezeUntil = performance.now() + 140; this.shake = 1.4; for (const t of this.tweens) t.t0 += 140 }, 380)
-    this.dirty = true
-  }
-  private renderMate(now: number) {
-    const c = this.cine!, T = sqPos(c.sq), s = this.flipped ? -1 : 1
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight, r = this.renderer
-    const e = Math.min(1, (now - c.t0) / 500), f = 1.5 - 0.5 * (1 - Math.pow(1 - e, 3))
-    const a = 0.55 * (T.x > 0 ? -1 : 1) + (now - c.t0) / 12000, j = this.shake * 0.25
-    const y1 = Math.round(h * 0.62)
-    r.setScissorTest(true); r.setViewport(0, h - y1, w, y1); r.setScissor(0, h - y1, w, y1)
-    this.cineCam.aspect = w / y1; this.cineCam.fov = 40; this.cineCam.updateProjectionMatrix()
-    this.cineCam.position.set(T.x + Math.sin(a) * 3.1 * f + (Math.random() - 0.5) * j, 1.5 + 0.6 * f + (Math.random() - 0.5) * j, T.z + Math.cos(a) * 3.1 * f * s)
-    this.cineCam.lookAt(T.x, 0.7, T.z)
-    r.render(this.scene, this.cineCam)
-    r.setScissorTest(false); r.setViewport(0, 0, w, h)
-    this.shake *= 0.92
-  }
-  private renderCine(now: number) {
-    if (this.cine!.mate) return this.renderMate(now)
-    const c = this.cine!, T = sqPos(c.sq), s = this.flipped ? -1 : 1
-    const e = Math.min(1, (now - c.t0) / 380), f = 1.4 - 0.4 * (1 - Math.pow(1 - e, 3))
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight
-    const rects = [[0, 0.37], [0.325, 0.72], [0.685, 1]]
-    const views: [number[], number[]][] = [[[1.6, 1.0, 1.3 * s], [0.15, 0.9, 0]], [[0.3, 2.7, 2.0 * s], [0, 0.45, 0]], [[-1.2, 0.5, 1.5 * s], [0, 0.85, 0]]]
-    const r = this.renderer
-    r.setScissorTest(true)
-    rects.forEach(([a, b], i) => {
-      const y0 = Math.round(h * a), y1 = Math.round(h * b)
-      r.setViewport(0, h - y1, w, y1 - y0); r.setScissor(0, h - y1, w, y1 - y0)
-      const [p, l] = views[i]
-      this.cineCam.aspect = w / (y1 - y0); this.cineCam.fov = 42; this.cineCam.updateProjectionMatrix()
-      const j = this.shake * 0.22
-      this.cineCam.position.set(T.x + p[0] * f + (Math.random() - 0.5) * j, p[1] * (0.6 + 0.4 * f) + (Math.random() - 0.5) * j, T.z + p[2] * f)
-      this.cineCam.lookAt(T.x + l[0], l[1], T.z + l[2])
-      r.render(this.scene, this.cineCam)
-    })
-    r.setScissorTest(false); r.setViewport(0, 0, w, h)
-    this.shake *= 0.9
-  }
+  /** big moments: panel cuts staged in 3D (see cutDirector) */
+  darkShards = false
+  upright = false // the cut stage stands pieces straight; the main board leans them toward the camera
+  cutDir = new CutDirector(this)
+  cut(spec: CutSpec | null) { if (this.reduced) spec = null; if (spec) this.cutDir.start(spec); else this.cutDir.stop() }
 
-  private tween(dur: number, step: (k: number) => void, done?: () => void) { this.tweens.push({ t0: performance.now(), dur, step, done }) }
+  tween(dur: number, step: (k: number) => void, done?: () => void) { this.tweens.push({ t0: performance.now(), dur, step, done }) }
 
   /** Reconcile pieces with the board grid, animating the last move and shattering captured pieces. */
   sync(grid: Grid, last: { from: string; to: string } | null) {
@@ -441,10 +450,10 @@ export class Scene3D {
   }
   private isEnPassantVictim(r: Item, last: { from: string; to: string }) { return r.type === 'p' && r.sq[0] === last.to[0] && r.sq[1] === last.from[1] }
 
-  private shatter(r: Item, big = false) {
+  shatter(r: Item, big = false) {
     const col = r.color === 'w' ? PAPER : INK
     const geo = (this.mats.shGeo ??= new THREE.TetrahedronGeometry(0.11)) as unknown as THREE.BufferGeometry
-    const darkBg = !!this.cine?.mate
+    const darkBg = this.darkShards
     const mat = darkBg ? (this.mats.shb ??= new THREE.MeshBasicMaterial({ color: INK })) : (this.mats['sh' + r.color] ??= new THREE.MeshBasicMaterial({ color: col }))
     const now = performance.now()
     const N = big ? 34 : 18
@@ -454,7 +463,7 @@ export class Scene3D {
       const edge = new THREE.Mesh(chunk ? m.geometry : geo, (darkBg ? (i % 3 === 1 ? (this.mats.shEdge ??= new THREE.MeshBasicMaterial({ color: INK, wireframe: true })) : (this.mats.shEdgeP ??= new THREE.MeshBasicMaterial({ color: PAPER, wireframe: true }))) : (this.mats.shEdge ??= new THREE.MeshBasicMaterial({ color: INK, wireframe: true }))))
       m.add(edge)
       m.position.copy(r.mesh.position).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.2 + Math.random() * 0.8, (Math.random() - 0.5) * 0.3))
-      m.scale.setScalar((chunk ? 0.7 + Math.random() * 0.7 : 0.6 + Math.random() * 1.3) * (darkBg ? 1.5 : 1))
+      m.scale.setScalar((chunk ? 0.7 + Math.random() * 0.7 : 0.6 + Math.random() * 1.3) * (darkBg ? 1.15 : 1))
       this.fx.add(m)
       this.shards.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * (big ? 7 : 4), 2 + Math.random() * 3, (Math.random() - 0.5) * (big ? 7 : 4)), w: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10), born: now, life: 1400 })
     }
@@ -574,13 +583,14 @@ export class Scene3D {
       active = true
       if (k >= 1) { this.fx.remove(s.m); this.shards.splice(i, 1) }
     }
-    if (this.cine) { this.renderCine(now); this.dirty = true; return }
+    if (this.cutDir.active) { this.cutDir.render(now); this.dirty = true; return }
     if (active || this.dirty) { this.renderer.render(this.scene, this.camera); this.dirty = active }
   }
 
   dispose() {
     this.disposed = true
     this.renderer.setAnimationLoop(null)
+    this.cutDir.dispose()
     this.canvas.removeEventListener('pointerdown', this.pointer)
     this.ro.disconnect()
     this.renderer.dispose()

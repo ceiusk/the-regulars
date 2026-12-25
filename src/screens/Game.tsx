@@ -6,6 +6,7 @@ import { Board3D } from '../components/Board3D'
 import { Board25 } from '../components/Board25'
 import { Piece } from '../components/Piece'
 import { PanelCut } from '../components/PanelCut'
+import type { CutSpec } from '../components/cutDirector'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
 import { storyOf } from '../data/story'
@@ -25,9 +26,9 @@ import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
 import { planCut, nextCutId } from '../game/panelDirector'
+import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
 import { detectMate } from '../game/mates'
-import { scopeTargets } from '../game/scope'
 import { chapterTitle, playstyleTitle } from '../game/chapterTitle'
 import * as store from '../game/storage'
 import { sfx, haptic } from '../game/audio'
@@ -138,9 +139,11 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
 
   // ----- render state
   const [cuts, setCuts] = useState<Cut[]>([])
+  const lastBigCut = useRef(-1e9)
   const [selected, setSelected] = useState<string | null>(null)
   const [targets, setTargets] = useState<{ sq: string; capture: boolean }[]>([])
   const [last, setLast] = useState<{ from: string; to: string; key: number } | null>(null)
+  const [hitWord, setHitWord] = useState<{ word: string; sq: string; key: number } | null>(null)
   const [slash, setSlash] = useState<{ sq: string; key: number } | null>(null)
   const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; piece?: Spoken & { sq?: string }; k: number }>({ k: 0 })
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
@@ -229,11 +232,11 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const oIdx = Math.min(G.recs.length - 1, 7)
     const avgLoss = st.evalLossMoves ? st.evalLoss / st.evalLossMoves : 0
     const accuracy = Math.round(100 * Math.exp(-avgLoss / 220))
-    let sfxWord = 'DON'
-    if (reason === 'flag') sfxWord = 'SHAA'
-    else if (reason === 'checkmate') sfxWord = 'DON'
-    else if (result === 'draw') sfxWord = 'SHAA'
-    else if (reason === 'resign') sfxWord = 'BAKI'
+    let sfxWord = tr(['SLAM!', 'RẦM!'])
+    if (reason === 'flag') sfxWord = tr(['WHOOSH!', 'VÙT!'])
+    else if (reason === 'checkmate') sfxWord = tr(['SLAM!', 'RẦM!'])
+    else if (result === 'draw') sfxWord = tr(['WHOOSH!', 'VÙT!'])
+    else if (reason === 'resign') sfxWord = tr(['CRACK!', 'RẮC!'])
     const comp = mate?.comp
     const entryId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
     const entry: ScoreEntry = {
@@ -295,7 +298,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       G.afterCut = () => onResult(entryId)
       pushCut({
         id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
-        attacker: mate?.piece ?? 'k', title, sub: mate ? mate.name : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title, sub: mate ? mate.name : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
       })
     } else {
       const trig: Trigger = result === 'draw' ? 'draw' : 'resign'
@@ -416,8 +419,14 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       evalForPlayer: G.eval * (G.playerColor === 'w' ? 1 : -1),
     })
     const cut = planCut(facts, m, line ?? undefined)
+    if (cut && cut.kind === 'capture' && cut.panels === 3) { // two full cuts never run back to back: a reply capture soon after gets the short version
+      const now = performance.now()
+      if (now - lastBigCut.current < 9000) cut.panels = 2
+      else lastBigCut.current = now
+    }
     if (line) showSpoken(line, m.to)
-    if (cut) { pushCut(cut) }
+    if (cut && cut.tier > 1) pushCut(cut)
+    else if (cut) { setHitWord({ word: cut.sfx, sq: m.to, key: ply }); setTimeout(() => setHitWord((h) => (h && h.key === ply ? null : h)), 700) }
   }, [G, engine, finish, mode, pushCut, showSpoken])
 
   // ----- bot turn
@@ -597,12 +606,14 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const chess = G.chess
   const board = chess.board()
   const flipped = G.playerColor === 'b'
-  const scope = G.over || intro ? [] : scopeTargets(chess) // enemy pieces the latest move is aimed at
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
+  const scope = G.over || intro ? [] : scopeTargets(chess)
+  const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
+  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
-  const zoomSq = topCut && topCut.tier === 2 && !reduced ? topCut.square : null
-  const mateColor = topCut && topCut.tier === 3 && !topCut.flag && !reduced ? (topCut.mover === 'w' ? 'b' : 'w') : null
+  const zoomSq = null as string | null
+  const mateColor = null as 'w' | 'b' | null
   const botSide = G.botColor
   const plySans = chess.history()
   const oppRem = remaining(botSide)
@@ -643,8 +654,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         <div className="ml">{moveRows.map(([a, b], i) => <div key={i}><i>{i + 1}.</i> {a} {b ?? ''}</div>)}</div>
       </aside>
       {!fail3d && (
-        <div className={'cutstage' + (mode === 'nightmare' ? ' night' : '') + (topCut && (topCut.tier === 2 || mateColor) ? ' on' : '')} aria-hidden="true">
-          <Board3D stage board={board} flipped={flipped} selected={null} targets={[]} last={last} checkSq={null} hit={slash} zoomSq={zoomSq} mate={mateColor} reduced={reduced}
+        <div className={'cutstage' + (mode === 'nightmare' ? ' night' : '') + (cutSpec ? ' on' : '')} aria-hidden="true">
+          <Board3D stage board={board} flipped={flipped} selected={null} targets={[]} last={last} checkSq={null} hit={slash} cut={cutSpec} reduced={reduced}
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
@@ -661,16 +672,22 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         </section>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
-            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} slashSq={slash} zoomSq={zoomSq} reduced={reduced}
+            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} slashSq={slash} reduced={reduced}
               projRef={projRef} onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           ) : use3d ? (
-            <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} hit={slash} zoomSq={fail3d ? zoomSq : null}
+            <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} hit={slash}
               reduced={reduced} projRef={projRef} onSquare={onSquare} onFail={() => setFail3d(true)} disabled={intro || !!topCut && topCut.tier > 1} />
           ) : (
-            <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} checkSq={checkSq} scope={scope} slashSq={slash} zoomSq={fail3d ? zoomSq : null}
+            <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} slashSq={slash}
               onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           )}
           {pieceBubble && pbStyle && !(topCut && topCut.tier >= 2) && <DialogueBubble key={bubbles.k + 'p'} line={pieceBubble} side={pbSide} className="onboard" style={pbStyle} />}
+          {hitWord && (() => {
+            const pr = (use3d || use25) ? projRef.current?.(hitWord.sq) : null
+            const f = 'abcdefgh'.indexOf(hitWord.sq[0]), r = Number(hitWord.sq[1]) - 1
+            const pos = pr ?? { x: ((flipped ? 7 - f : f) + 0.5) * 12.5, y: ((flipped ? r : 7 - r) + 0.5) * 12.5 }
+            return <b key={hitWord.key} className="hitword" style={{ left: `${Math.max(16, Math.min(84, pos.x))}%`, top: `${pos.y}%` }}>{hitWord.word}</b>
+          })()}
           {promo && (
             <div className="promo panelbox">
               <b>{tr(['PROMOTE', 'PHONG CẤP'])}</b>
