@@ -33,7 +33,7 @@ export function sfxWord(f: MoveFacts): string {
 }
 
 /** a big capture gets a word of its own per attacker */
-const bigWord = (p: string) => ({ n: tr(['CRASH!', 'CHOANG!']), r: tr(['WHAM!', 'RẦM!']), b: tr(['SLASH!', 'XOẸT!']), p: tr(['POW!', 'BỐP!']), q: tr(['SLAM!', 'VÈO!']), k: tr(['DOOM!', 'ẦM!']) } as Record<string, string>)[p] ?? null
+const bigWord = (p: string) => ({ n: tr(['CRASH!', 'CHOANG!']), r: tr(['WHAM!', 'RẦM!']), b: tr(['SLASH!', 'XOẸT!']), p: tr(['POW!', 'BỐP!']), q: tr(['SMASH!', 'XOẢNG!']), k: tr(['DOOM!', 'ẦM!']) } as Record<string, string>)[p] ?? null
 
 export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {
   const tier = tierOf(f)

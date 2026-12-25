@@ -26,7 +26,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 520, hit: 840, total: 1720, at: [0, 70, 140] }
+  if (isBig(spec)) return { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -41,6 +41,9 @@ const LAYOUT: Record<number, number[][][]> = {
   5: [[[0, 0], [0.64, 0], [0.58, 1], [0, 1]], [[0.675, 0], [1, 0], [1, 1], [0.615, 1]]], // knight: one tall panel looking up at it, a narrow one for the victim
   6: [[[0, 0], [1, 0], [1, 0.36], [0, 0.43]], [[0, 0.46], [1, 0.39], [1, 1], [0, 1]]], // rook: a wide low panel straight down the file
   7: [[[0.05, 0.92], [0.9, 0.05], [1, 0.12], [0.12, 1]], [[0, 0], [0.87, 0], [0, 0.9], [0, 0.9]], [[1, 0.18], [1, 1], [0.18, 1], [0.18, 1]]], // bishop: a thin diagonal slit, then the page cut in two triangles along it
+  8: [[[0, 0], [1, 0], [1, 1], [0, 1]]], // pawn: one full panel, a tiny pawn in front of the towering victim
+  9: [[[0, 0], [0.33, 0], [0.28, 1], [0, 1]], [[0.355, 0], [0.66, 0], [0.64, 1], [0.31, 1]], [[0.685, 0], [1, 0], [1, 1], [0.665, 1]]], // queen: three tall slits side by side, one flash after another
+  10: [[[0, 0], [1, 0], [1, 1], [0, 1]]], // king: one full-screen low angle
   3: [[[0, 0], [1, 0], [1, 0.3], [0, 0.37]], [[0, 0.395], [1, 0.325], [1, 0.665], [0, 0.72]], [[0, 0.745], [1, 0.69], [1, 1], [0, 1]]],
 }
 
@@ -146,7 +149,7 @@ export class CutDirector {
 
   constructor(private sc: Scene3D) {}
 
-  private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? ({ n: 5, r: 6, b: 7 } as Record<string, number>)[this.atk?.type ?? ''] ?? 3 : s.panels }
+  private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? ({ n: 5, r: 6, b: 7, p: 8, q: 9, k: 10 } as Record<string, number>)[this.atk?.type ?? ''] ?? 3 : s.panels }
   private wh() { return [this.sc.canvas.clientWidth, this.sc.canvas.clientHeight] as const }
 
   /** (re)build the render target and the panel meshes when the stage size or the layout changes; all GPU objects are reused between cuts */
@@ -398,6 +401,23 @@ export class CutDirector {
       this.focus(pos, vp.clone().setY(0.95), 42, aspect, 0.012); this.roll = 0.13
       return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number], solo: false }
     }
+    if (ty === 'p') { // a tiny pawn seen from behind, low, facing the towering victim
+      const pos = ap.clone().addScaledVector(dir, -0.8); pos.y = 0.22
+      this.focus(pos, vp.clone().setY(0.95), 62, aspect); this.roll = 0.08
+      return { ink: atk?.color === 'w', cen: [0.5, 0.35], solo: false }
+    }
+    if (ty === 'k') { // one slow low angle: the king's shadow falls over the victim
+      const pos = T.clone().addScaledVector(dir, 2.3); pos.y = 0.14
+      this.focus(pos, ap.clone().setY(1.1), 62, aspect); this.roll = -0.06
+      return { ink: false, cen: [0.5, 0.3], solo: false }
+    }
+    if (ty === 'q') { // three thin slits: the queen crosses from a different side in each
+      const a = [-0.9, 0.9, 0.4][i] ?? 0, S = T.clone().addScaledVector(dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a), -0.8)
+      if (atk) { atk.mesh.position.set(S.x, 0, S.z); atk.mesh.quaternion.identity(); atk.mesh.scale.set(1, 1, 1) }
+      const mid = S.clone().add(T).multiplyScalar(0.5), side = dir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a + Math.PI / 2), pos = mid.clone().addScaledVector(side, (i === 1 ? -1 : 1) * 1.9); pos.y = 0.7
+      this.focus(pos, mid.clone().setY(0.75), 70, aspect); this.roll = (i - 1) * 0.12
+      return { ink: i !== 1, cen: [0.5, 0.5], solo: false }
+    }
     if (ty === 'n') {
       if (i === 1) return crown()
       const pos = ap.clone().addScaledVector(perp, 2.7); pos.y = 0.1 // from the floor, looking up at it in the air
@@ -581,14 +601,18 @@ export class CutDirector {
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
-    const fade = 1 - ease((age - 650) / 250)
+    const fade = 1 - ease((age - 380) / 200)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
     const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.5
     const hp = (this.atk ? this.atk.mesh.position : this.T).clone().setY(((this.atk && HEIGHT[this.atk.type]) || 1.2) * 1.08).project(cam)
-    const halfN = 0.6 * (Hh / visH) * 2 // the lettering's visual half height in screen units
-    const room = 1 - halfN - 0.03
-    const tx = P.tx, ty = Math.min(room, Math.max(hp.y + 0.1 + halfN, 0)) + 0.03 * ease((age - 100) / 300) // the word floats above the winner's head with a gap // stamped big across the hit, then it rides up out of the way of the debris
+    const halfN = 0.72 * (Hh / visH) + 0.03, halfW = 0.8 * P.sc * pop + 0.03 // the whole box, marks included
+    const above = hp.y + 0.1 + halfN
+    let tx = P.tx, ty = above
+    if (above > 1 - halfN) { // no room over the winner: beside it
+      tx = hp.x > 0 ? hp.x - halfW - 0.15 : hp.x + halfW + 0.15; ty = Math.max(-1 + halfN, Math.min(1 - halfN, hp.y))
+    }
+    tx = Math.max(-1 + halfW, Math.min(1 - halfW, tx)); ty = Math.max(-1 + halfN, Math.min(1 - halfN, ty))
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
@@ -756,6 +780,8 @@ export class CutDirector {
       const L = this.pathLen(), far = O.clone().addScaledVector(this.dir, -L), at = (m: THREE.Object3D, d: number) => { m.userData.at = d / L }
       branch(far, da, L + 1.2, 0.11, 0.02, 1, 'both', { at: 0, trench: true }) // one clean slash, tapered at both ends
       branch(far.clone().addScaledVector(this.perp, 0.17).addScaledVector(this.dir, 0.5), da, L * 0.8, 0.05, 0.02, 1, 'both', { at: 0, trench: true }) // the other half of the floor sits slightly off the line
+    } else if (ty === 'q') { // three crossing cuts that meet at her square
+      for (const a of [-0.9, 0.9, 0.4]) { const ang = da + a; branch(O.clone().addScaledVector(V(ang), -2.6), ang, 5.2, 0.1, 0.02, 1, 'both') }
     } else { // smaller damage
       for (let i = 0; i < 5; i++) branch(O, (i / 5) * 6.283 + R(-0.3, 0.3), R(0.4, 0.9), 0.05, 0.7, 1)
       for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(1.3, 1.7)), 0.45)
