@@ -43,10 +43,11 @@ const WORLD_H = 1120;
 const FOCUS_FIGURE = 0.66; // focused cutout height as a share of the viewport height
 const FOCUS_BOTTOM = 0.86; // focused cutout bottom edge; leaves the lower strip for the caption
 const PICK_ZOOM = 1.035; // small lean-in when the person looks up at you
-const MIRROR_SCREEN = { left: 2082, top: 475, width: 111, height: 94 }; // CRT glass inside room/interior.webp
-const MIRROR_SCREEN_CENTER = { x: 2137.5, y: 522 };
+const MIRROR_SCREEN = { left: 2060, top: 460, width: 140, height: 140 }; // world patch holding the CRT glass from room/interior.webp
+const MIRROR_SCREEN_CENTER = { x: 2130, y: 533.5 };
 const MIRROR_W = 280;
 const MIRROR_H = 340;
+const MIRROR_STATES = ['focused', 'closed', 'smug', 'grudge_anger'] as const;
 const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
 
@@ -60,14 +61,19 @@ const MOOD: Record<RegularId, { ch: string; epi: [string, string] }> = {
   mirror: { ch: 'CH.7', epi: ['', ''] },
 };
 
-// Subtle idle loops: clip one hand / prop path and animate only that patch of the same cutout.
-const LOOPS: Partial<Record<RegularId, { clip: string; origin: string; name: string; dur: string }>> = {
-  intern: { clip: 'inset(22% 56% 56% 22%)', origin: '36% 42%', name: 'loop-write', dur: '0.52s' },
-  gremlin: { clip: 'inset(22% 28% 58% 30%)', origin: '50% 52%', name: 'loop-device', dur: '1.4s' },
-  accountant: { clip: 'inset(27% 44% 57% 28%)', origin: '54% 41%', name: 'loop-write-b', dur: '0.58s' },
-  monk: { clip: 'inset(23% 55% 56% 28%)', origin: '49% 57%', name: 'loop-sip', dur: '4.8s' },
-  sumo: { clip: 'inset(25% 30% 54% 42%)', origin: '72% 55%', name: 'loop-bite', dur: '1.9s' },
-  queen: { clip: 'inset(35% 30% 58% 43%)', origin: '63% 45%', name: 'loop-write', dur: '0.56s' },
+// Subtle idle loops: a feathered (soft-mask) patch of the same cutout around one hand / prop, with small,
+// slow motion and pauses. The soft mask has no rectangle seam, so the sprite never tears.
+type LoopSpec = { cx: number; cy: number; rx: number; ry: number; origin: string; name: string; dur: string; delay: string };
+const LOOPS: Partial<Record<RegularId, LoopSpec>> = {
+  intern: { cx: 28.6, cy: 43, rx: 15, ry: 11, origin: '33% 47%', name: 'loop-write', dur: '3.8s', delay: '-0.4s' },
+  gremlin: { cx: 68, cy: 45.5, rx: 15, ry: 11, origin: '68% 47%', name: 'loop-device', dur: '4.4s', delay: '-1.1s' },
+  accountant: { cx: 48, cy: 45, rx: 15, ry: 11, origin: '52% 49%', name: 'loop-write-b', dur: '4.6s', delay: '-2.2s' },
+  monk: { cx: 36, cy: 25.8, rx: 9.5, ry: 9, origin: '44% 46%', name: 'loop-sip', dur: '7.6s', delay: '-2.8s' },
+  sumo: { cx: 47.5, cy: 25.5, rx: 10.5, ry: 10, origin: '52% 46%', name: 'loop-bite', dur: '5.6s', delay: '-1.6s' },
+  queen: { cx: 67, cy: 46, rx: 14, ry: 10, origin: '71% 50%', name: 'loop-write', dur: '5.1s', delay: '-3.1s' },
+};
+const BREATHE_DELAY: Record<RegularId, string> = {
+  intern: '-0.6s', gremlin: '-2.9s', accountant: '-1.8s', monk: '-4.1s', sumo: '-0.2s', queen: '-3.4s', mirror: '0s',
 };
 
 // trimmed cutout width / height from scripts/room-assets.mjs, used to keep the focused figure inside the viewport
@@ -276,12 +282,12 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     let moodT: number | undefined;
     const blink = window.setInterval(() => {
       setMirrorFlash('closed');
-      blinkT = window.setTimeout(() => setMirrorFlash((m) => (m === 'closed' ? null : m)), 140);
-    }, 3100);
+      blinkT = window.setTimeout(() => setMirrorFlash((m) => (m === 'closed' ? null : m)), 240);
+    }, 3700);
     const mood = window.setInterval(() => {
       setMirrorFlash('smug');
-      moodT = window.setTimeout(() => setMirrorFlash((m) => (m === 'smug' ? null : m)), 1200);
-    }, 7700);
+      moodT = window.setTimeout(() => setMirrorFlash((m) => (m === 'smug' ? null : m)), 1500);
+    }, 8900);
     return () => {
       window.clearInterval(blink);
       window.clearInterval(mood);
@@ -503,9 +509,6 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     width: MIRROR_W,
     height: MIRROR_H,
   };
-  const mirrorSrcBox = { sx: 172, sy: 402, sw: 345, sh: 287 }; // CRT glass inside the 704x880 mirror mood sprite
-  const mirrorImgW = MIRROR_SCREEN.width / (mirrorSrcBox.sw / 704);
-  const mirrorImgH = MIRROR_SCREEN.height / (mirrorSrcBox.sh / 880);
 
   const plane = (p: number): CSSProperties => ({
     width: WORLD_W,
@@ -535,6 +538,49 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       <div className="room-plane room-bg" style={plane(cam.pb)} aria-hidden="true">
         <img className="room-floor-ext" src={`${BASE}assets/room/room/floor-extension.webp`} alt="" draggable={false} />
         <img className="room-bg-img" src={`${BASE}assets/room/room/interior.webp`} alt="" draggable={false} />
+      </div>
+
+      {/* Mirror lives on the interior plane, so its glass sits exactly on the CRT painted in interior.webp */}
+      <div className="room-plane room-mirror-plane" style={plane(cam.pb)}>
+        <button
+          type="button"
+          className={[
+            'room-person',
+            'room-mirror',
+            focusId === 'mirror' ? 'is-focus' : '',
+            pickedId === 'mirror' && !overview ? 'is-picked' : '',
+            shakeId === 'mirror' ? 'is-shaking' : '',
+            byId.mirror.locked ? 'is-locked' : '',
+          ].filter(Boolean).join(' ')}
+          data-person-id="mirror"
+          data-state={pickedId === 'mirror' && !overview ? 'picked' : 'idle'}
+          aria-label={byId.mirror.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : `${byId.mirror.displayName}, ${byId.mirror.displayRating}`}
+          style={{ left: mirrorBox.left, top: mirrorBox.top, width: mirrorBox.width, height: mirrorBox.height }}
+          onKeyDown={(e) => onPersonKey(e, 'mirror')}
+        >
+          <span className="mirror-lift">
+            <span
+              className="mirror-screen"
+              aria-hidden="true"
+              style={{
+                left: MIRROR_SCREEN.left - mirrorBox.left,
+                top: MIRROR_SCREEN.top - mirrorBox.top,
+                width: MIRROR_SCREEN.width,
+                height: MIRROR_SCREEN.height,
+              }}
+            >
+              {MIRROR_STATES.map((state) => (
+                <img
+                  key={state}
+                  className={mirrorMood === state ? 'on' : ''}
+                  src={`${BASE}assets/room/mirror/${state}.webp`}
+                  alt=""
+                  draggable={false}
+                />
+              ))}
+            </span>
+          </span>
+        </button>
       </div>
 
       {/* characters plane */}
@@ -570,19 +616,29 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
               onKeyDown={(e) => onPersonKey(e, id)}
             >
               <span className="person-lift">
-                <span className="person-breathe">
+                <span className="person-breathe" style={{ animationDelay: BREATHE_DELAY[id] }}>
                   <img className="person-img" src={src} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} draggable={false} />
                   {loop && (
                     <span
                       className="hand-loop"
                       aria-hidden="true"
-                      style={{ clipPath: loop.clip, WebkitClipPath: loop.clip, transformOrigin: loop.origin, animationName: loop.name, animationDuration: loop.dur }}
+                      style={{
+                        WebkitMaskImage: `radial-gradient(ellipse ${loop.rx}% ${loop.ry}% at ${loop.cx}% ${loop.cy}%, #000 0%, #000 44%, rgba(0,0,0,.6) 64%, transparent 84%)`,
+                        maskImage: `radial-gradient(ellipse ${loop.rx}% ${loop.ry}% at ${loop.cx}% ${loop.cy}%, #000 0%, #000 44%, rgba(0,0,0,.6) 64%, transparent 84%)`,
+                        transformOrigin: loop.origin,
+                        animationName: loop.name,
+                        animationDuration: loop.dur,
+                        animationDelay: loop.delay,
+                      }}
                     >
                       <img className="person-img" src={src} alt="" draggable={false} />
                     </span>
                   )}
+                  {id === 'intern' && (
+                    <span className="brew-steam cup-intern" aria-hidden="true"><i /><i /><i /></span>
+                  )}
                   {id === 'monk' && (
-                    <span className="tea-steam" aria-hidden="true"><i /><i /><i /></span>
+                    <span className="brew-steam cup-monk" aria-hidden="true"><i /><i /><i /></span>
                   )}
                   {id === 'gremlin' && <span className="device-glow" aria-hidden="true" />}
                 </span>
@@ -591,45 +647,6 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
           );
         })}
 
-        {/* Mirror: screen states overlaid on the CRT that is already in the right corner of the interior */}
-        <button
-          type="button"
-          className={[
-            'room-person',
-            'room-mirror',
-            focusId === 'mirror' ? 'is-focus' : '',
-            pickedId === 'mirror' && !overview ? 'is-picked' : '',
-            shakeId === 'mirror' ? 'is-shaking' : '',
-            byId.mirror.locked ? 'is-locked' : '',
-          ].filter(Boolean).join(' ')}
-          data-person-id="mirror"
-          data-state={pickedId === 'mirror' && !overview ? 'picked' : 'idle'}
-          aria-label={byId.mirror.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : `${byId.mirror.displayName}, ${byId.mirror.displayRating}`}
-          style={{ left: mirrorBox.left, top: mirrorBox.top, width: mirrorBox.width, height: mirrorBox.height }}
-          onKeyDown={(e) => onPersonKey(e, 'mirror')}
-        >
-          <span className="mirror-lift">
-            <span
-              className="mirror-screen"
-              aria-hidden="true"
-              style={{
-                left: MIRROR_SCREEN.left - mirrorBox.left,
-                top: MIRROR_SCREEN.top - mirrorBox.top,
-                width: MIRROR_SCREEN.width,
-                height: MIRROR_SCREEN.height,
-              }}
-            >
-              <img
-                key={mirrorMood}
-                src={`${BASE}assets/regulars/mirror/${mirrorMood}.webp`}
-                alt=""
-                draggable={false}
-                style={{ width: mirrorImgW, height: mirrorImgH, left: -(mirrorSrcBox.sx / 704) * mirrorImgW, top: -(mirrorSrcBox.sy / 880) * mirrorImgH }}
-              />
-              <i className="mirror-roll" />
-            </span>
-          </span>
-        </button>
       </div>
 
       {/* fastest plane: keyed foreground leaves and furniture, masked clear through the middle so it never crosses a face */}

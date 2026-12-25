@@ -197,5 +197,66 @@ for (const c of layout.characters) {
 }
 copyFileSync(`${SRC}/layout.json`, 'src/data/roomLayout.json')
 writeFileSync(`${OUT}/layout.json`, JSON.stringify(layout, null, 2) + '\n')
+
+// Mirror screen patches: perspective-map the CRT glass from each Mirror mood sprite into the CRT glass
+// that is already painted in interior.webp. The result is a transparent 140x140 world-space patch, so the
+// screen stays glued to the monitor at every zoom and parallax position.
+const MIRROR_PATCH = { left: 2060, top: 460, width: 140, height: 140 }
+const MIRROR_GLASS = { tl: [2082.5, 484.6], tr: [2180.6, 486.2], br: [2175.2, 582.4], bl: [2080.2, 573.4] }
+const MIRROR_SRC = { tl: [180, 414], tr: [506, 409], br: [503, 675], bl: [177, 673] }
+const mirrorSm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const quadPoint = (q, u, v) => [
+  (1 - u) * (1 - v) * q.tl[0] + u * (1 - v) * q.tr[0] + u * v * q.br[0] + (1 - u) * v * q.bl[0],
+  (1 - u) * (1 - v) * q.tl[1] + u * (1 - v) * q.tr[1] + u * v * q.br[1] + (1 - u) * v * q.bl[1],
+]
+function quadUV(q, x, y) {
+  let u = 0.5, v = 0.4
+  for (let k = 0; k < 10; k++) {
+    const topY = q.tl[1] + u * (q.tr[1] - q.tl[1])
+    const botY = q.bl[1] + u * (q.br[1] - q.bl[1])
+    v = (y - topY) / (botY - topY)
+    const leftX = q.tl[0] + v * (q.bl[0] - q.tl[0])
+    const rightX = q.tr[0] + v * (q.br[0] - q.tr[0])
+    u = (x - leftX) / (rightX - leftX)
+  }
+  return [u, v]
+}
+function sampleRGBA(src, W, H, x, y) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0
+  const out = [0, 0, 0, 0]
+  for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+    const xi = Math.min(W - 1, Math.max(0, x0 + dx)), yi = Math.min(H - 1, Math.max(0, y0 + dy))
+    const w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy)
+    const i = (yi * W + xi) * 4
+    for (let c = 0; c < 4; c++) out[c] += src[i + c] * w
+  }
+  return out
+}
+async function makeMirrorOverlay(mood) {
+  const SS = 2 // 280x280 pixels for the 140x140 world patch
+  const { data, info } = await sharp(`public/assets/regulars/mirror/${mood}.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const W = MIRROR_PATCH.width * SS, H = MIRROR_PATCH.height * SS
+  const out = Buffer.alloc(W * H * 4)
+  for (let oy = 0; oy < H; oy++) for (let ox = 0; ox < W; ox++) {
+    const wx = MIRROR_PATCH.left + (ox + 0.5) / SS, wy = MIRROR_PATCH.top + (oy + 0.5) / SS
+    const [u, v] = quadUV(MIRROR_GLASS, wx, wy)
+    if (u < -0.01 || u > 1.01 || v < -0.01 || v > 1.01) continue
+    let a = mirrorSm(0, 0.018, u) * (1 - mirrorSm(0.982, 1, u)) * mirrorSm(0, 0.018, v) * (1 - mirrorSm(0.982, 1, v))
+    // the sticky notes on the interior CRT sit in front of the glass: never paint the patch over them
+    a *= 1 - (1 - mirrorSm(2106, 2111, wx)) * (1 - mirrorSm(495, 500, wy))
+    if (a <= 0.001) continue
+    const [sx, sy] = quadPoint(MIRROR_SRC, u, v)
+    const p = sampleRGBA(data, info.width, info.height, sx, sy)
+    const o = (oy * W + ox) * 4
+    // slight warm balance so the glowing glass sits in the room light
+    out[o] = clamp(p[0] * 1.03 + 2)
+    out[o + 1] = clamp(p[1] * 0.98 + 1)
+    out[o + 2] = clamp(p[2] * 0.93)
+    out[o + 3] = Math.round(clamp(p[3] * a))
+  }
+  await sharp(out, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 92, alphaQuality: 100, effort: 5 }).toFile(`${OUT}/mirror/${mood}.webp`)
+}
+mkdirSync(`${OUT}/mirror`, { recursive: true })
+for (const mood of ['focused', 'closed', 'smug', 'grudge_anger']) await makeMirrorOverlay(mood)
 console.table(rows)
 console.log('room assets written to', OUT)

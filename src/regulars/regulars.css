@@ -82,16 +82,17 @@
 }
 .room-shell.is-swiping .room-person { filter: blur(1.5px) brightness(.76) saturate(.9); }
 .person-lift { display: block; height: 100%; transform-origin: 50% 100%; transition: transform 420ms cubic-bezier(.22, 1, .36, 1), filter 420ms ease; will-change: transform; }
-.person-breathe { position: relative; display: block; height: 100%; transform-origin: 50% 100%; animation: room-breathe 5.4s ease-in-out infinite; }
+.person-breathe { position: relative; display: block; height: 100%; transform-origin: 50% 100%; animation: room-breathe 6.4s ease-in-out infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .person-img { display: block; height: 100%; width: auto; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 
 .room-person.is-picked .person-lift { transform: translateY(-1.2%) rotate(-.9deg) scale(1.035); filter: brightness(1.045) saturate(1.03) drop-shadow(0 0 14px rgba(255, 214, 158, .22)); }
 .room-person.is-picked .person-breathe { animation-play-state: paused; }
+.room-person.is-picked .hand-loop { animation-play-state: paused; }
 .room-person.is-shaking .person-lift { animation: room-shake 260ms ease-in-out; }
 
 @keyframes room-breathe {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-.22%) scaleY(1.0035); }
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-.13%) scale(1.0018); }
 }
 @keyframes room-shake {
   0%, 100% { transform: translateX(0); }
@@ -101,52 +102,69 @@
   80% { transform: translateX(2px); }
 }
 
-/* idle patches: one hand or prop from the same cutout, animated over its own rest pixels */
-.hand-loop { position: absolute; inset: 0; display: block; pointer-events: none; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; }
+/* idle patches: a soft-masked area of the SAME cutout around one hand or prop. The mask feathers to zero
+   before any edge, so small moves blend into the rest pixels instead of showing a clipped rectangle. */
+.hand-loop { position: absolute; inset: 0; display: block; pointer-events: none; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .hand-loop .person-img { position: absolute; left: 0; top: 0; }
 @keyframes loop-write {
-  0%, 100% { transform: rotate(.1deg) translate(0, 0); }
-  24% { transform: rotate(.95deg) translate(.02em, -.015em); }
-  52% { transform: rotate(.18deg) translate(0, 0); }
-  78% { transform: rotate(-.55deg) translate(-.015em, .01em); }
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  5% { transform: rotate(-.8deg) translate(-.06%, .02%); }
+  11% { transform: rotate(.45deg) translate(.05%, -.03%); }
+  17% { transform: rotate(-1deg) translate(-.05%, .02%); }
+  23% { transform: rotate(.25deg) translate(.03%, 0); }
+  30%, 56% { transform: rotate(0deg) translate(0, 0); }
+  63% { transform: rotate(-.55deg) translate(-.04%, .02%); }
+  71%, 100% { transform: rotate(0deg) translate(0, 0); }
 }
 @keyframes loop-write-b {
-  0%, 100% { transform: rotate(-.1deg) translate(0, 0); }
-  30% { transform: rotate(.82deg) translate(.015em, .012em); }
-  58% { transform: rotate(.08deg) translate(0, 0); }
-  82% { transform: rotate(-.5deg) translate(-.012em, 0); }
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  7% { transform: rotate(.65deg) translate(.05%, .02%); }
+  14% { transform: rotate(-.5deg) translate(-.04%, 0); }
+  21% { transform: rotate(.9deg) translate(.05%, .03%); }
+  28%, 62% { transform: rotate(0deg) translate(0, 0); }
+  70% { transform: rotate(-.5deg) translate(-.04%, .01%); }
+  78%, 100% { transform: rotate(0deg) translate(0, 0); }
 }
 @keyframes loop-device {
-  0%, 100% { transform: rotate(0deg) translateY(0); }
-  50% { transform: rotate(.55deg) translateY(-.22%); }
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  24% { transform: rotate(.35deg) translate(.02%, -.12%); }
+  38% { transform: rotate(-.2deg) translate(0, 0); }
+  62% { transform: rotate(.25deg) translate(-.02%, -.08%); }
+  78%, 100% { transform: rotate(0deg) translate(0, 0); }
 }
 @keyframes loop-sip {
-  0%, 56%, 100% { transform: rotate(0deg) translateY(0); }
-  70%, 84% { transform: rotate(-.95deg) translateY(-.55%); }
+  0%, 58%, 100% { transform: rotate(0deg) translate(0, 0); }
+  72%, 86% { transform: rotate(-.8deg) translate(-.12%, -.48%); }
+  94% { transform: rotate(0deg) translate(0, 0); }
 }
 @keyframes loop-bite {
-  0%, 100% { transform: rotate(0deg) translate(0, 0); }
-  38% { transform: rotate(-.85deg) translate(-.32%, -.32%); }
-  55% { transform: rotate(-.35deg) translate(-.14%, -.12%); }
+  0%, 52%, 100% { transform: rotate(0deg) translate(0, 0); }
+  64% { transform: rotate(-.75deg) translate(-.2%, -.34%); }
+  72% { transform: rotate(-.35deg) translate(-.1%, -.16%); }
+  80% { transform: rotate(0deg) translate(0, 0); }
 }
 
-/* hot tea steam at Monk's cup */
-.tea-steam { position: absolute; left: 41%; top: 18%; width: 11%; height: 15%; pointer-events: none; }
-.tea-steam i { position: absolute; bottom: 0; width: 2.2px; height: 52%; border-radius: 99px; background: rgba(246, 240, 228, .58); filter: blur(1.6px); opacity: 0; animation: tea-rise 4.4s ease-out infinite; }
-.tea-steam i:nth-child(1) { left: 26%; animation-delay: .2s; }
-.tea-steam i:nth-child(2) { left: 50%; height: 66%; animation-delay: 1.5s; }
-.tea-steam i:nth-child(3) { left: 72%; animation-delay: 2.8s; }
-@keyframes tea-rise {
-  0% { transform: translate3d(0, 5px, 0) scaleY(.55); opacity: 0; }
-  22% { opacity: .5; }
-  100% { transform: translate3d(5px, -22px, 0) scaleY(1.35); opacity: 0; }
+/* steam wisps at the coffee cup (Intern) and the teapot (Monk) */
+.brew-steam { position: absolute; pointer-events: none; z-index: 2; }
+.cup-intern { left: 4.5%; top: 24%; width: 11%; height: 14%; }
+.cup-monk { left: 68.5%; top: 42%; width: 10%; height: 14%; }
+.brew-steam i { position: absolute; bottom: 0; width: 2px; height: 48%; border-radius: 999px; background: linear-gradient(to top, rgba(246, 240, 228, 0), rgba(246, 240, 228, .62) 45%, rgba(246, 240, 228, 0)); filter: blur(1.8px); opacity: 0; animation: steam-rise 5.6s ease-out infinite; }
+.brew-steam i:nth-child(1) { left: 22%; animation-delay: -0.2s; }
+.brew-steam i:nth-child(2) { left: 50%; height: 62%; animation-delay: -2.1s; }
+.brew-steam i:nth-child(3) { left: 74%; animation-delay: -3.9s; }
+@keyframes steam-rise {
+  0% { transform: translate3d(0, 4px, 0) scaleY(.5); opacity: 0; }
+  20% { opacity: .42; }
+  55% { transform: translate3d(-2px, -12px, 0) scaleY(1); opacity: .3; }
+  100% { transform: translate3d(3px, -26px, 0) scaleY(1.3); opacity: 0; }
 }
 
 /* the handheld console's small screen glow */
-.device-glow { position: absolute; left: 45%; top: 32%; width: 17%; height: 9%; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(140, 230, 255, .42), rgba(140, 230, 255, 0) 72%); mix-blend-mode: screen; animation: device-flicker 2.6s steps(4, end) infinite; }
-@keyframes device-flicker { 0%, 100% { opacity: .55; } 25% { opacity: .85; } 50% { opacity: .5; } 75% { opacity: .95; } }
+.device-glow { position: absolute; left: 61%; top: 41%; width: 15%; height: 7.5%; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at 50% 50%, rgba(140, 230, 255, .28), rgba(140, 230, 255, 0) 70%); mix-blend-mode: screen; filter: blur(1px); animation: device-flicker 3.6s linear infinite; }
+@keyframes device-flicker { 0%, 100% { opacity: .22; } 16% { opacity: .46; } 24% { opacity: .28; } 43% { opacity: .5; } 51% { opacity: .22; } 69% { opacity: .42; } 79% { opacity: .26; } }
 
-/* ---------- Mirror: no cutout; screen states on the CRT already in the interior ---------- */
+/* ---------- Mirror: no cutout; screen states are perspective patches that live on the interior plane ---------- */
+.room-mirror-plane { z-index: 1; }
 .room-mirror {
   position: absolute;
   display: block;
@@ -159,22 +177,14 @@
   transition: filter 380ms ease;
   z-index: 1;
 }
-.room-mirror.is-focus { z-index: 7; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, .55)) brightness(1.02); }
+.room-mirror.is-focus { filter: brightness(1.02) saturate(1.03); }
 .regulars-shell.is-swiping .room-mirror { filter: blur(1.3px) brightness(.8) saturate(.92); }
 .mirror-lift { position: absolute; inset: 0; display: block; transform-origin: 50% 100%; transition: transform 360ms cubic-bezier(.22, 1, .36, 1); }
 .room-mirror.is-picked .mirror-lift { transform: scale(1.03); }
 .room-mirror.is-shaking .mirror-lift { animation: room-shake 260ms ease-in-out; }
-.mirror-screen {
-  position: absolute;
-  overflow: hidden;
-  background: #0e141c;
-  clip-path: polygon(6% 4%, 94% 3%, 99% 12%, 98% 88%, 93% 97%, 7% 97%, 2% 88%, 1% 12%);
-  box-shadow: inset 0 0 10px rgba(0, 0, 0, .9);
-  pointer-events: none;
-}
-.mirror-screen img { position: absolute; display: block; max-width: none; pointer-events: none; -webkit-user-drag: none; }
-.mirror-roll { position: absolute; left: 0; right: 0; top: -28%; height: 20%; background: rgba(180, 226, 255, .11); animation: mirror-roll 4.6s linear infinite; pointer-events: none; }
-@keyframes mirror-roll { from { transform: translateY(0); } to { transform: translateY(680%); } }
+.mirror-screen { position: absolute; display: block; pointer-events: none; }
+.mirror-screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none; opacity: 0; transition: opacity 140ms linear; pointer-events: none; -webkit-user-drag: none; }
+.mirror-screen img.on { opacity: 1; }
 
 /* ---------- shadow scrim behind the in-scene caption (no card, no slab) ---------- */
 .room-shade { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: .72; transition: opacity 420ms ease; background: linear-gradient(180deg, rgba(8, 7, 6, .42) 0%, transparent 19%, transparent 58%, rgba(8, 7, 6, .84) 100%); }
@@ -245,14 +255,13 @@
 /* ---------- reduced motion ---------- */
 body.reduced .hand-loop,
 body.reduced .person-breathe,
-body.reduced .tea-steam i,
-body.reduced .device-glow,
-body.reduced .mirror-roll { animation: none; }
-body.reduced .hand-loop, body.reduced .tea-steam { display: none; }
+body.reduced .brew-steam i,
+body.reduced .device-glow { animation: none; }
+body.reduced .hand-loop, body.reduced .brew-steam, body.reduced .device-glow { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .hand-loop, .person-breathe, .tea-steam i, .device-glow, .mirror-roll { animation: none; }
-  .hand-loop, .tea-steam { display: none; }
-  .room-person, .room-mirror, .room-bg-img { transition: none; }
+  .hand-loop, .person-breathe, .brew-steam i, .device-glow { animation: none; }
+  .hand-loop, .brew-steam, .device-glow { display: none; }
+  .room-person, .room-mirror, .room-bg-img, .mirror-screen img { transition: none; }
 }
 
 /* ---------- larger screens: keep the room full-bleed, scale the caption a little ---------- */
