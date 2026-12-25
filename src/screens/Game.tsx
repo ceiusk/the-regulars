@@ -92,6 +92,7 @@ interface Ctx {
   drawBlocked: number
   drawOffers: number
   lastOfferPly: number
+  ver: number // bumps on every move or takeback: keys the move-list caches below (chess.js history() replays the game)
   lowStreak: number // player moves in a row with the bot clearly behind
   grudge: number // 0-100: how sore the bot is after the player turned its draw offer down; fades every move
   bodyLv: Level // the face's evaluation level, with a dead band so it does not flicker
@@ -146,7 +147,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       eval: 0, turnStart: performance.now(), clock: { w: startMs(mode), b: startMs(mode) }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
       speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
-      drawBlocked: 0, drawOffers: 0, lastOfferPly: -99, lowStreak: 0, grudge: 0, bodyLv: 2, sore: 0, evalSm: null, offering: null, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
+      ver: 0, drawBlocked: 0, drawOffers: 0, lastOfferPly: -99, lowStreak: 0, grudge: 0, bodyLv: 2, sore: 0, evalSm: null, offering: null, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
     }
   }
   if (resume && !g.current.started && g.current.chess.history().length === 0 && resume.botId === botId) {
@@ -163,6 +164,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
 
   // ----- render state
   const [cuts, setCuts] = useState<Cut[]>([])
+  const cutsRef = useRef<Cut[]>([])
+  cutsRef.current = cuts
   const lastBigCut = useRef(-1e9)
   const [selected, setSelected] = useState<string | null>(null)
   const [targets, setTargets] = useState<{ sq: string; capture: boolean }[]>([])
@@ -227,7 +230,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const remaining = (side: 'w' | 'b') => {
     if (mode === 'normal') return null
     if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
-    return G.clock[side] - ((G.offering?.t0 ?? performance.now()) - G.turnStart) // frozen while a draw offer waits
+    return G.clock[side] - Math.max(0, (G.offering?.t0 ?? performance.now()) - G.turnStart) // frozen while a draw offer waits; a move's settling time is not charged
   }
 
   // ----- finishing
@@ -340,6 +343,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const nowTs = performance.now()
     if (mode !== 'normal') G.clock[m.color] -= nowTs - G.turnStart
     G.turnStart = nowTs
+    G.ver++
     const ply = chess.history().length
     setSelected(null); setTargets([])
     setLast({ from: m.from, to: m.to, key: ply })
@@ -485,9 +489,20 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const panic = mode !== 'normal' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', bitter: G.grudge > GRUDGE_ON, grudge: GRUDGE_ATTACKS[botId] ? Math.round(G.grudge * GRUDGE_K[botId]) : 0, mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
     const epoch = G.epoch
+    // pace: the player's move and any cut finish first, then a short varied rest; the bot's own answer never arrives faster than a floor.
+    // Quick in the opening and for an immediate recapture. The extra waiting is not charged to anybody's clock.
+    const lastMv = chess.history({ verbose: true }).at(-1)
+    const quick = ply < 10 || !!lastMv?.captured
+    const w0 = performance.now()
+    while (cutsRef.current.length && performance.now() - w0 < 9000 && !G.dead && epoch === G.epoch) await sleep(100)
+    await sleep(quick ? rnd(250, 450) : rnd(500, 850))
+    const floor = quick ? rnd(450, 700) : rnd(850, 1350)
+    const extra = performance.now() - w0 + Math.max(0, floor - d)
+    d = Math.max(d, floor)
     const tl = setTimeout(() => setThinkLong(true), 2000)
     const [res] = await Promise.all([engine(req), sleep(d)])
     clearTimeout(tl); setThinkLong(false)
+    G.turnStart += extra
     if (G.over || G.dead || epoch !== G.epoch) return
     // no usable reply (engine error or timeout): play any legal move rather than leave the player waiting
     let mv = res.move
@@ -495,6 +510,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const thinkMs = performance.now() - G.turnStart
     const m = chess.move({ from: mv.from, to: mv.to, promotion: mv.promotion })
     await processMove(m, false, thinkMs)
+    G.turnStart = performance.now() + 600 // the player's clock starts once the bot's move has landed
   }, [G, bot, botId, engine, mode, processMove])
 
   // the losing bot asks for a draw: after a few clearly worse moves, never in the opening, at most twice with a gap. The clock waits for the answer.
@@ -570,7 +586,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     G.epoch++
     G.busy = false
     for (let i = 0; i < n; i++) ch.undo()
-    G.recs.splice(-n)
+    G.recs.splice(-n); G.ver++
     if (G.turningIdx >= G.recs.length) G.turningIdx = -1
     setSelected(null); setTargets([]); setLast(null)
     sfx.thock(); force()
@@ -651,18 +667,17 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const flipped = G.playerColor === 'b'
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
-  const scope = G.over || intro ? [] : scopeTargets(chess)
+  const scope = useMemo(() => (G.over || intro ? [] : scopeTargets(chess)), [G.ver, G.over, intro]) // eslint-disable-line react-hooks/exhaustive-deps
   const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
   const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
   const mateColor = null as 'w' | 'b' | null
   const botSide = G.botColor
-  const plySans = chess.history()
+  const plySans = useMemo(() => chess.history(), [G.ver]) // eslint-disable-line react-hooks/exhaustive-deps
   const oppRem = remaining(botSide)
   const myRem = remaining(G.playerColor)
-  const capByMe = capturedBy(G.playerColor)
-  const capByBot = capturedBy(botSide)
+  const [capByMe, capByBot] = useMemo(() => [capturedBy(G.playerColor), capturedBy(botSide)], [G.ver]) // eslint-disable-line react-hooks/exhaustive-deps
   const STD: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 } // whole points, not engine centipawns
   const ahead = capByMe.reduce((n, c) => n + STD[c], 0) - capByBot.reduce((n, c) => n + STD[c], 0) // + when the player is ahead
   const aheadTxt = (n: number) => String(Math.abs(n))
