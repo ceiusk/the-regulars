@@ -438,3 +438,5 @@
 .near-layer { transition: opacity 200ms ease; }
 .scene-stage.is-picked .near-layer { opacity: 0; }
 :root:lang(vi) .opponent-name { font-family: 'BVP Display', 'Be Vietnam Pro', sans-serif; font-weight: 400; }
+
+.picker-back { position: absolute; z-index: 30; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 12px); min-width: 44px; height: 44px; padding: 0 16px; box-sizing: border-box; }
