@@ -488,3 +488,30 @@ body.reduced .botface img { animation: none !important; }
 .t-lang { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 3; }
 .t-lang button { min-height: 36px; padding: 4px 10px; font-size: 14px; background: var(--paper); }
 .t-lang button.on { background: var(--ink); color: var(--paper); }
+
+/* scope: reticle on the enemy pieces the last move now threatens */
+.b25lock { transform-box: fill-box; transform-origin: center; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lockon { 0%, 38% { opacity: 0; transform: scale(2.3) rotate(-70deg); } 39% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.scopemark { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; z-index: 7; pointer-events: none; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+body.reduced .b25lock, body.reduced .scopemark { animation: none; }
+
+/* 3D cuts: the canvas (cutstage) draws the panels; this DOM layer adds flashes, burst lines and the big word on the stage's beats */
+.cutstage { width: min(100vw, 560px); left: 50%; right: auto; transform: translateX(-50%); background: #f4f1ea; }
+.cutstage::before, .cutstage::after { display: none !important; }
+.cut.c3d { background: transparent; z-index: 60; width: min(100vw, 560px); left: 50%; right: auto; transform: translateX(-50%); overflow: hidden; }
+.c3d .c3flash { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 6; pointer-events: none; animation: c3fl .14s linear both; }
+.c3d .c3flash.hit { background: #fff; animation-duration: .2s; }
+@keyframes c3fl { 0% { opacity: 0; } 20% { opacity: .95; } 100% { opacity: 0; } }
+.c3d .c3burst { position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none; animation: c3bu .5s ease-out both; }
+.c3d .c3burst .speed { position: absolute; inset: 0; width: 100%; height: 100%; }
+@keyframes c3bu { 0% { opacity: 0; transform: scale(.7); } 3% { opacity: .95; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.25); } }
+.c3d .c3word { left: 50%; right: auto; top: 9%; white-space: nowrap; font-size: min(32vw, 150px); color: var(--red); -webkit-text-stroke: 10px var(--ink); transform: translateX(-50%) rotate(var(--rot)); opacity: 0; z-index: 5; animation: c3word .3s cubic-bezier(.2,1.6,.4,1) both; }
+.c3d.k-solo .c3word, .c3d.k-check .c3word { font-size: min(24vw, 112px); top: 14%; }
+.c3d.k-promo .c3word { top: 12%; }
+@keyframes c3word { 0% { opacity: 0; transform: translateX(-50%) rotate(var(--rot)) scale(2.6); } 60% { opacity: 1; } 100% { opacity: 1; transform: translateX(-50%) rotate(var(--rot)) scale(1); } }
+.c3d .sq-tag { top: calc(var(--sat) + 10px); left: 12px; }
+.c3d .c3line { opacity: 0; animation: fadein .2s ease-out both; bottom: calc(var(--sab) + 26px); z-index: 7; }
+.c3d .c3sub, .c3d .c3title { opacity: 0; animation: fadein .3s ease-out both; z-index: 7; }
+.c3d.k-mate .c3flash.hit { background: #fff; }
+.hitword { position: absolute; z-index: 8; transform: translate(-50%, -110%) rotate(-7deg); font-family: var(--display); font-size: 26px; letter-spacing: -.02em; color: var(--red); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; pointer-events: none; animation: hitword .7s ease-out both; text-transform: uppercase; }
+@keyframes hitword { 0% { opacity: 0; transform: translate(-50%, -80%) rotate(-7deg) scale(2); } 20% { opacity: 1; transform: translate(-50%, -110%) rotate(-7deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -150%) rotate(-7deg); } }
