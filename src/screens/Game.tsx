@@ -30,7 +30,8 @@ import type { EngineRequest, EngineResponse } from '../engine/engine'
 import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
-import { planCut, nextCutId } from '../game/panelDirector'
+import { planCut, nextCutId, mateWord } from '../game/panelDirector'
+import { viTitle, viMate } from '../data/resultVi'
 import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
 import { detectMate } from '../game/mates'
@@ -321,7 +322,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       G.afterCut = () => onResult(entryId)
       pushCut({
         id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
-        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title, sub: mate ? mate.name : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
       })
     } else {
       const trig: Trigger = result === 'draw' ? 'draw' : 'resign'
@@ -652,7 +653,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const topCut = cuts[0]
   const scope = G.over || intro ? [] : scopeTargets(chess)
   const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
-  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.sfx } : null), [stageOn, topCut])
+  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
   const mateColor = null as 'w' | 'b' | null
