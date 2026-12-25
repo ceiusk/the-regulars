@@ -313,6 +313,12 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
                       draggable={false}
                     />
                   )}
+                  {activeOpponent.popIdleSrc && activeOpponent.popPickedSrc && (
+                    <div className="pop-clip" aria-hidden="true"><div className="pop">
+                      <img src={BASE + activeOpponent.popIdleSrc} alt="" className="panel-img" style={{ display: showPickedState ? 'none' : 'block' }} draggable={false} />
+                      <img src={BASE + activeOpponent.popPickedSrc} alt="" className="panel-img" style={{ display: showPickedState ? 'block' : 'none' }} draggable={false} />
+                    </div></div>
+                  )}
                   {activeOpponent.locked && (
                     <>
                       <img src={BASE + activeOpponent.idleSrc} alt="" className="panel-img glitch glitch-a" draggable={false} />

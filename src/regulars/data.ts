@@ -8,6 +8,9 @@ export interface RegularOpponent {
   idleSrc: string;
   pickedSrc: string;
   beaten?: boolean;
+  /** cut-out of the head and shoulders, drawn over the frame when picked so the head breaks out of it */
+  popIdleSrc?: string;
+  popPickedSrc?: string;
 }
 
 export const REGULARS: RegularOpponent[] = [
@@ -20,6 +23,8 @@ export const REGULARS: RegularOpponent[] = [
     locked: false,
     idleSrc: 'assets/panels/hd/intern-idle.webp',
     pickedSrc: 'assets/panels/hd/intern-picked.webp',
+    popIdleSrc: 'assets/panels/hd/intern-idle-pop.webp',
+    popPickedSrc: 'assets/panels/hd/intern-picked-pop.webp',
   },
   {
     id: 'gremlin',
@@ -30,6 +35,8 @@ export const REGULARS: RegularOpponent[] = [
     locked: false,
     idleSrc: 'assets/panels/hd/gremlin-idle.webp',
     pickedSrc: 'assets/panels/hd/gremlin-picked.webp',
+    popIdleSrc: 'assets/panels/hd/gremlin-idle-pop.webp',
+    popPickedSrc: 'assets/panels/hd/gremlin-picked-pop.webp',
   },
   {
     id: 'accountant',
@@ -40,6 +47,8 @@ export const REGULARS: RegularOpponent[] = [
     locked: false,
     idleSrc: 'assets/panels/hd/accountant-idle.webp',
     pickedSrc: 'assets/panels/hd/accountant-picked.webp',
+    popIdleSrc: 'assets/panels/hd/accountant-idle-pop.webp',
+    popPickedSrc: 'assets/panels/hd/accountant-picked-pop.webp',
   },
   {
     id: 'monk',
