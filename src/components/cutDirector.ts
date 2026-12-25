@@ -25,7 +25,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 1290, hit: 1420, total: 3400, at: [0, 430, 860] }
+  if (isBig(spec)) return { tF: 1220, hit: 1420, total: 3400, at: [0, 430, 860] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -41,10 +41,11 @@ const LAYOUT: Record<number, number[][][]> = {
 }
 
 const COMP_V = `varying vec2 vUv; varying vec2 vPx; attribute vec2 loc; void main(){ vUv = uv; vPx = loc; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`
-const COMP_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform sampler2D uTex; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uCen; uniform vec2 uSize; uniform float uSeed;
+const COMP_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform sampler2D uTex; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uCen; uniform vec2 uSize; uniform float uSeed; uniform float uSil;
 float h1(float n){ return fract(sin(n*91.3458+uSeed*7.13)*43758.5453); }
 void main(){
   vec4 t = texture2D(uTex, vUv);
+  if(uSil > 0.5 && t.a > 0.5 && !(t.r > 0.55 && t.g < 0.35)){ vec2 sq = vPx/(uSize.y/90.0); sq.x += floor(sq.y)*0.5; t.rgb = vec3(mix(1.0, 0.1, step(length(fract(sq)-0.5), 0.34))); } // the hero as a tone-only silhouette, only the eye stays red
   vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
   float n = 140.0; float id = floor(a*n); float cell = fract(a*n);
   float hh = h1(id); float wid = 0.10 + 0.55*hh*hh;
@@ -260,7 +261,7 @@ export class CutDirector {
     if (!this.active) return
     const sc = this.sc, r = sc.renderer
     this.active = false
-    this.inv = false; setPaper(false); PAPER.set('#f4f1ea'); sc.cutPage(false)
+    this.inv = false; setPaper(false); PAPER.set('#f4f1ea'); sc.cutPage(false); sc.cutLines(1)
     r.autoClear = true
     r.setRenderTarget(null); r.setScissorTest(false)
     r.setViewport(0, 0, sc.canvas.clientWidth, sc.canvas.clientHeight)
@@ -326,8 +327,8 @@ export class CutDirector {
         th = 0.42 * ease((t - 60) / 330) - 0.5 * ease((t - 1000) / 280)
         y = t > 800 ? 0.12 * Math.sin(Math.PI * Math.min(1, (t - 800) / 490)) : 0
       } else if (t < tl.hit) {
-        const u = Math.min(1, (t - tl.tF) / (tl.hit - tl.tF)), e = u * u // the knight is out of frame when the page opens and arrives in about four frames
-        pos.lerpVectors(S, Kp, e); th = 0.25 - 0.55 * e; y = 0.12 * (1 - e)
+        const u = Math.min(1, (t - tl.tF) / (tl.hit - tl.tF)), e = Math.pow(u, 1.7) // the knight starts out of frame and runs in for a few frames
+        pos.lerpVectors(T.clone().addScaledVector(dir, -3.7), Kp, e); th = 0.25 - 0.55 * e; y = 0.12 * (1 - e)
       } else {
         pos.copy(Kp)
         const u = ease(post / 240)
@@ -360,8 +361,8 @@ export class CutDirector {
       return { ink: atk?.color === 'w', cen: [0.5, 0.45] as [number, number] }
     }
     if (i === 1) { // the queen's crown, filling the frame
-      const pos = vp.clone().addScaledVector(dir, -0.95).addScaledVector(perp, 0.4); pos.y = 1.35
-      this.focus(pos, vp.clone().setY(1.22), 38, aspect, 0.012)
+      const pos = vp.clone().addScaledVector(dir, -1.5).addScaledVector(perp, 1.3); pos.y = 0.8
+      this.focus(pos, vp.clone().setY(0.95), 42, aspect, 0.012)
       this.roll = 0.13
       return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number] }
     }
@@ -389,6 +390,7 @@ export class CutDirector {
     const sc = this.sc, r = sc.renderer, tl = this.tl
     const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0
     this.lastNow = now
+    sc.cutLines(0.45)
     let t = now - this.t0
     if (!this.hit && t >= tl.hit) { this.hit = true; this.impactAt = now; this.holdEnd = now + HOLD; this.t0 += HOLD }
     const held = this.hit && now < this.holdEnd
@@ -405,7 +407,7 @@ export class CutDirector {
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
     r.setClearColor(PAPER, 1); r.clear()
     if (t < tl.tF) {
-      sc.cutPage(false)
+      sc.cutPage(true)
       this.compScene.children.forEach((c) => { c.visible = false })
       r.render(this.backScene, this.ortho)
       this.panels.forEach((p, i) => {
@@ -449,7 +451,7 @@ export class CutDirector {
       u.uSeed.value = this.hit && post < 500 ? Math.floor(now / 45) % 97 : 3
       void a
       r.render(this.finScene, this.ortho); r.clearDepth()
-      sc.cutPage(true); this.show(this.F, 0); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
+      this.show(this.F, 0); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
       r.render(sc.scene, this.cam)
       this.tickRing(now)
       this.drawWord(now, w / h)
@@ -486,9 +488,9 @@ export class CutDirector {
       const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam}` }
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
       g.save(); g.translate(512, 205); g.transform(1, 0, -0.2, 1, 0, 0) // slanted like a stamp, straight on the picture with no box behind it
-      g.lineWidth = size * 0.17; g.strokeStyle = '#111'; g.strokeText(word, size * 0.025, size * 0.035)
-      g.lineWidth = size * 0.15; g.strokeText(word, 0, 0)
-      g.fillStyle = '#e11d2e'; g.fillText(word, 0, 0)
+      g.lineWidth = size * 0.24; g.strokeStyle = '#111'; g.strokeText(word, size * 0.03, size * 0.04)
+      g.lineWidth = size * 0.21; g.strokeText(word, 0, 0)
+      g.fillStyle = '#ff2038'; g.fillText(word, 0, 0)
       g.restore()
       this.wordTex!.needsUpdate = true
     }
@@ -520,25 +522,16 @@ export class CutDirector {
     const y0 = geo.boundingBox!.min.y, H = geo.boundingBox!.max.y - y0
     const grp = vic.mesh.children[0], s = grp.scale.x
     const q = vic.mesh.quaternion.clone(), vp = vic.mesh.position.clone()
-    const levels = [0.2, 0.45, 0.68, 0.85].map((f) => y0 + H * (f + (Math.random() - 0.5) * 0.06))
-    const tilt = () => new THREE.Vector3((Math.random() - 0.5) * 0.9, 1, (Math.random() - 0.5) * 0.9)
-    const cuts = levels.map((y) => { const n = tilt(); return { n, y } })
-    const above = (i: number) => new THREE.Vector4(-cuts[i].n.x, -cuts[i].n.y, -cuts[i].n.z, cuts[i].y) // keeps what lies above cut i
-    const below = (i: number) => new THREE.Vector4(cuts[i].n.x, cuts[i].n.y, cuts[i].n.z, -cuts[i].y)
-    const none = new THREE.Vector4(0, 0, 0, -1e3)
-    const defs: { pl: THREE.Vector4[]; f0: number; f1: number; side: number }[] = [
-      { pl: [below(1), new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(0, 0, 1, 0)], f0: 0, f1: 0.45, side: -1 },
-      { pl: [below(1), new THREE.Vector4(-1, 0, 0, 0), new THREE.Vector4(0, 0, 1, 0)], f0: 0, f1: 0.45, side: 1 },
-      { pl: [below(1), new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(0, 0, -1, 0)], f0: 0, f1: 0.45, side: -1 },
-      { pl: [below(1), new THREE.Vector4(-1, 0, 0, 0), new THREE.Vector4(0, 0, -1, 0)], f0: 0, f1: 0.45, side: 1 },
-      { pl: [above(1), below(2), none], f0: 0.45, f1: 0.68, side: 0 },
-      { pl: [above(2), below(3), none], f0: 0.68, f1: 0.85, side: 0 },
-      { pl: [above(3), none, none], f0: 0.85, f1: 1, side: 0 },
-    ]
+    // the queen's own mesh, cut into irregular chunks: random seed points, each chunk keeps what is nearest to its seed (bisector planes to its three nearest neighbours)
+    const bb = geo.boundingBox!, rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.36
+    const N = 16, seeds: THREE.Vector3[] = []
+    for (let k = 0; k < N; k++) { const f = (k + 0.5) / N, a = Math.random() * 6.283, r = rad * Math.sqrt(Math.random()) * (1 - 0.4 * f); seeds.push(new THREE.Vector3(Math.cos(a) * r, y0 + H * (0.04 + 0.94 * f * (0.8 + 0.2 * Math.random())), Math.sin(a) * r)) }
     const ax = this.bigAxis()
-    for (const d of defs) {
-      const cy = (y0 + H * (d.f0 + d.f1) / 2) * s
-      const off = new THREE.Vector3(0, cy, 0).applyQuaternion(q)
+    for (let k = 0; k < N; k++) {
+      const si = seeds[k]
+      const near = seeds.map((sj, j) => ({ j, d: sj.distanceToSquared(si) })).filter((o) => o.j !== k).sort((a, b) => a.d - b.d).slice(0, 3)
+      const pl = near.map((o) => { const sj = seeds[o.j], n = sj.clone().sub(si); return new THREE.Vector4(n.x, n.y, n.z, -(sj.lengthSq() - si.lengthSq()) / 2) })
+      const off = si.clone().multiplyScalar(s).applyQuaternion(q)
       const c = vic.mesh.clone(true)
       const mats: THREE.ShaderMaterial[] = []
       c.traverse((o) => {
@@ -547,8 +540,8 @@ export class CutDirector {
         const mt = m.material as THREE.Material
         if ((mt as THREE.ShaderMaterial).uniforms?.uCl) {
           const cm = (mt as THREE.ShaderMaterial).clone()
-          cm.uniforms.uCl = { value: d.pl.map((v) => v.clone()) }
-          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper }; cm.uniforms.uCr = { value: this.chunkCrown } // cyan while the page is inverted
+          cm.uniforms.uCl = { value: pl.map((v) => v.clone()) }
+          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper }; cm.uniforms.uCr = { value: this.chunkCrown }
           if (cm.uniforms.uBlack) cm.side = THREE.DoubleSide
           mats.push(cm); m.material = cm
         } else m.visible = false // detail lines and the shadow stay with the board
@@ -556,10 +549,14 @@ export class CutDirector {
       c.position.copy(off).negate(); c.quaternion.copy(q); c.scale.set(1, 1, 1)
       const pivot = new THREE.Group(); pivot.position.copy(vp).add(off); pivot.add(c)
       sc.root.add(pivot)
-      const f = (d.f0 + d.f1) / 2
-      const v = this.dir.clone().multiplyScalar(0.9 + 2.4 * f * f).add(new THREE.Vector3(0, 1.3 + 2.4 * f, 0)).addScaledVector(this.perp, d.side * 1.3 + (Math.random() - 0.5) * 0.8)
-      const w = ax.clone().multiplyScalar(-(1.5 + 5.5 * f)).add(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3))
-      v.multiplyScalar(1.6); pivot.position.addScaledVector(v, 0.06); this.chunks.push({ p: pivot, v, w, mats })
+      const f = (si.y - y0) / H, out = new THREE.Vector3(si.x, 0, si.z).applyQuaternion(q).normalize()
+      if (out.lengthSq() < 0.5) out.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize()
+      const fore = k % 5 === 0 // a few come toward the camera and stay in the foreground
+      const v = out.multiplyScalar(2.6 + 2.2 * Math.random()).addScaledVector(this.dir, 0.4 + 2.2 * f * Math.random()).addScaledVector(this.perp, fore ? 3.5 + Math.random() * 2 : (Math.random() - 0.3) * 2)
+      v.y = 1.6 + 1.8 * f + Math.random() * 1.4
+      const w = ax.clone().multiplyScalar(-(2 + 5 * Math.random())).add(new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6))
+      pivot.position.addScaledVector(v, 0.11)
+      this.chunks.push({ p: pivot, v, w, mats })
     }
     sc.root.remove(vic.mesh)
   }
@@ -577,16 +574,7 @@ export class CutDirector {
     const mats = this.flatMat ??= [new THREE.MeshBasicMaterial({ color: '#e11d2e', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#2be8e0', side: THREE.DoubleSide })]
     const R = (a: number, b: number) => a + Math.random() * (b - a)
     const edgeMats = this.flatEdge ??= [new THREE.LineBasicMaterial({ color: '#111111' }), new THREE.LineBasicMaterial({ color: '#ffffff' })]
-    if (!cyan) { // a few large chunks with thickness, and ink splashes that skid across the board
-      for (let i = 0; i < 16; i++) {
-        const red = i % 2 === 0, g = new THREE.Group(), sz = R(0.22, 0.5)
-        const body = new THREE.Mesh(geos[4], mats[red ? 0 : 1]); const ed = new THREE.LineSegments(geos[6], edgeMats[red ? 0 : 1])
-        g.add(body, ed); g.scale.set(sz * R(0.8, 1.5), sz * R(0.6, 1.1), sz * R(0.8, 1.5)); g.renderOrder = 22
-        g.position.copy(F).add(new THREE.Vector3(R(-0.2, 0.2), R(-0.3, 0.4), R(-0.2, 0.2)))
-        const a = R(0, Math.PI * 2), sp = R(1.5, 5)
-        const v = new THREE.Vector3(Math.cos(a) * sp, R(3, 7), Math.sin(a) * sp).addScaledVector(this.dir, R(0, 2)).addScaledVector(this.perp, R(-1, 3.5))
-        sc.scene.add(g); this.flat.push({ m: g, v, w: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-9, 9)), rest: false, solid: true })
-      }
+    if (!cyan) { // ink splashes that skid across the board
       for (let i = 0; i < 6; i++) {
         const m = new THREE.Mesh(geos[5], mats[i % 3 === 0 ? 0 : 1]), sz = R(0.18, 0.5)
         m.scale.set(sz * R(1, 1.8), 1, sz); m.position.copy(F).setY(0.05 + i * 0.002); m.rotation.y = R(0, 6); m.renderOrder = 6

@@ -199,11 +199,14 @@ export class Scene3D {
       this.extM.position.y = -0.02; this.scene.add(this.extM)
     }
     if (this.extM) this.extM.visible = on
+  }
+  /** outline weight of the pieces, 1 = normal */
+  cutLines(k: number) {
     for (const m of Object.values(this.mats)) {
       const sm = m as THREE.ShaderMaterial
       if (!sm.uniforms?.uW) continue
       if (!this.uW0.has(sm)) this.uW0.set(sm, sm.uniforms.uW.value)
-      sm.uniforms.uW.value = this.uW0.get(sm)! * (on ? 0.45 : 1)
+      sm.uniforms.uW.value = this.uW0.get(sm)! * k
     }
   }
   private tileMat(dark: boolean) {
