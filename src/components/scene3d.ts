@@ -238,7 +238,7 @@ export class Scene3D {
     frame.position.y = -0.17
     this.scene.add(frame); this.frameM = frame
     const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim); this.rimM = rim
-    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uMin: { value: 0 }, uCut: this.cut } })
+    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uMin: { value: 0 }, uCut: this.seatCut } })
     this.bgMat = bgm
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg); this.bgM = bg
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
@@ -261,7 +261,7 @@ export class Scene3D {
   }
   labels = new THREE.Group()
   res = { value: new THREE.Vector2(390, 844) }
-  cut = { value: 0 }
+  seatCut = { value: 0 }
 
   private makeTextures() {
     const mk = (draw: (g: CanvasRenderingContext2D, s: number) => void) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')!, 128); return new THREE.CanvasTexture(c) }
@@ -552,7 +552,7 @@ export class Scene3D {
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
     this.res.value.set(w * this.px, h * this.px)
-    this.cut.value = this.canvas.closest('.seated3') ? Math.min(0.5, 112 / h) : 0
+    this.seatCut.value = this.canvas.closest('.seated3') ? Math.min(0.5, 112 / h) : 0
     this.camera.aspect = w / h
     this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / (this.camera.aspect * 0.78)) * 180) / Math.PI // the board takes 78% of the width, table shows on both sides
     if (this.canvas.closest('.seated3')) this.camera.setViewOffset(w, h, 0, -40, w, h) // far row up against the sitter's hands
