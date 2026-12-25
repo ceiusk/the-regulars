@@ -164,7 +164,6 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
             <rect x="-300" y="-300" width={W + 600} height={H + 600} fill="url(#cfVig)" />
             {/* one cup and one red book, nothing else */}
             <g transform={`translate(40 ${H - 17})`}><ellipse cx="26" cy="3" rx="30" ry="6" fill="#000" opacity="0.35" /><ellipse cx="26" cy="0" rx="26" ry="5.5" fill="#f4efe4" stroke="#111" strokeWidth="1.3" /><path d="M10 -22h32l-4 21q-12 5 -24 0z" fill="#f4efe4" stroke="#111" strokeWidth="1.4" /><path d="M11 -14h30" stroke="#b5352c" strokeWidth="4" /><ellipse cx="26" cy="-22" rx="16" ry="3.6" fill="#5a3017" stroke="#111" strokeWidth="1.2" /><path d="M42 -18q13 0 7 11q-3 5 -10 4" fill="none" stroke="#111" strokeWidth="2.4" /><path d="M20 -28q-6 -8 0 -15q5 -7 0 -13" fill="none" stroke={NIGHT ? '#f4efe4' : '#6b5a40'} strokeWidth="1.5" opacity="0.7" strokeLinecap="round" /></g>
-            <g transform={`translate(286 ${H - 38}) rotate(-5)`}><rect x="2" y="3" width="86" height="20" fill="#000" opacity="0.3" /><rect width="86" height="20" fill="#b5352c" stroke="#111" strokeWidth="1.4" /><rect x="3" y="3" width="80" height="14" fill="#f4efe4" stroke="#111" strokeWidth="1" /><path d="M10 8h40M10 12h28" stroke="#6b5a40" strokeWidth="1" /><circle cx="68" cy="10" r="5" fill="#b5352c" /></g>
           </g>
         )}
         {/* cast shadow of the slab on the table (light from the upper left), thick left lit face, dark right face, inked front */}
