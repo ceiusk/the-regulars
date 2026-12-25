@@ -58,9 +58,10 @@ void main(){
 const TILT = -0.62
 const OUT_V = `uniform float uW; attribute vec3 hn; void main(){ float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
 const OUT_F = `uniform vec3 uC; void main(){ gl_FragColor = vec4(uC,1.0); }`
-const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes;
+const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes; uniform float uCut;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
+  if (uv.y > 1.0 - uCut) discard; // seated opponent shows through above the far edge
   float r = length((uv-vec2(0.5,0.48))*vec2(uRes.x/uRes.y,1.0));
   vec2 q = gl_FragCoord.xy/(uRes.y/95.0); q.x += floor(q.y)*0.5;
   float cell = length(fract(q)-0.5);
@@ -116,7 +117,7 @@ export class Scene3D {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace
     this.px = Math.min(window.devicePixelRatio || 1, 2)
     this.renderer.setPixelRatio(this.px)
-    this.renderer.setClearColor(PAPER, 1)
+    this.renderer.setClearColor(PAPER, 0)
     this.scene.add(this.root, this.overlays, this.fx)
     this.buildBoard()
     this.makeTextures()
@@ -157,7 +158,7 @@ export class Scene3D {
     r.render(sc, cam)
     tws.forEach((v) => v.set(0.72, 0.42))
     const url = this.canvas.toDataURL('image/png')
-    r.setClearColor(PAPER, 1); r.setPixelRatio(this.px); this.resize()
+    r.setClearColor(PAPER, 0); r.setPixelRatio(this.px); this.resize()
     return url
   }
 
@@ -170,7 +171,7 @@ export class Scene3D {
     frame.position.y = -0.17
     this.scene.add(frame)
     const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim)
-    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res } })
+    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uCut: this.cut } })
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg)
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
     const dark = this.tileMat(true), light = this.tileMat(false)
@@ -192,6 +193,7 @@ export class Scene3D {
   }
   labels = new THREE.Group()
   res = { value: new THREE.Vector2(390, 844) }
+  cut = { value: 0 }
 
   private makeTextures() {
     const mk = (draw: (g: CanvasRenderingContext2D, s: number) => void) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')!, 128); return new THREE.CanvasTexture(c) }
@@ -545,6 +547,7 @@ export class Scene3D {
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
     this.res.value.set(w * this.px, h * this.px)
+    this.cut.value = this.canvas.closest('.seated3') ? Math.min(0.5, 112 / h) : 0
     this.camera.aspect = w / h
     this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
     this.camera.updateProjectionMatrix()
