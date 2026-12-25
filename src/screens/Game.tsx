@@ -13,7 +13,7 @@ import { NM_LINES, NM_REMARKS } from '../data/nightmare'
 import { tr } from '../i18n'
 import { drawLine } from '../data/drawLines'
 import { viLine } from '../data/vi'
-import { BotFace } from '../components/BotFace'
+import { BotFace, BotSeat } from '../components/BotFace'
 import type { Mood } from '../components/BotFace'
 import { classify, NM_COST, NM_HEALTH } from '../game/grade'
 const pickOne = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
@@ -646,9 +646,10 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (use25 ? ' seated' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+        {use25 && <div className="o-seat" data-bot={botId}><BotSeat id={botId} mood={mood.k} nonce={mood.n} /><i className="seatfade" /></div>}
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} /><i className="sl" /><i className="shade" /></div>
+          <div className="o-art">{use25 ? null : <BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} />}<i className="sl" /><i className="shade" /></div>
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>

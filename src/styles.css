@@ -641,3 +641,21 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .col.game.nm .drawoffer { background: #1a1312; color: #eee1d4; }
 .drawoffer button { background: #fff; color: #111; border: 2px solid #111; font-weight: 800; letter-spacing: .06em; }
 .drawoffer button.danger { background: #c4231f; color: #fff; }
+
+/* ---------- the opponent sits across the table: one picture from the panel down to the far edge of the board ---------- */
+.o-seat { position: absolute; z-index: 0; left: 0; right: 0; top: var(--sat); height: 278px; overflow: hidden; background: #111; pointer-events: none; }
+.botseat { position: relative; width: 100%; overflow: hidden; }
+.botseat img { position: absolute; left: 0; width: 100%; max-width: none; transform-origin: 50% 40%; }
+.botseat.calm img { animation: bfbreath 5s ease-in-out infinite; }
+.botseat.gloat img { animation: bfgloat 2.4s ease-out both; }
+.botseat.shock img { animation: bfshock .5s steps(2) 2, bfgloat 2.4s ease-out both; }
+.botseat.hurt img { animation: bfshock .4s steps(2) 3; filter: sepia(1) saturate(4) hue-rotate(-30deg) contrast(1.1); }
+body.reduced .botseat img { animation: none !important; }
+.o-seat .seatfade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.4) 0, transparent 30%, transparent 62%, rgba(40,24,12,.7) 100%); }
+.col.game.nm .botseat img { filter: saturate(.7) contrast(1.1) brightness(.8); }
+.col.game.seated .stage-opp { background: transparent; }
+.col.game.seated .stage-opp .shade { display: none; }
+.col.game.seated .board-wrap.b25w { border-top: 0; background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }
+.col.game.seated .board-wrap.b25w:has(svg.b25.vb) { background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }
+.col.game.seated .board-wrap.b25w:has(svg.b25.vn) { background: linear-gradient(180deg, transparent 0 128px, #2a1d14 128px); }
+.col.game.seated .board-wrap.b25w::before { display: none; }
