@@ -643,7 +643,7 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .drawoffer button.danger { background: #c4231f; color: #fff; }
 
 /* ---------- the opponent sits across the table: one picture from the panel down to the far edge of the board ---------- */
-.o-seat { position: absolute; z-index: 0; left: 0; right: 0; top: var(--sat); height: 278px; overflow: hidden; background: #111; pointer-events: none; }
+.o-seat { position: absolute; z-index: 0; left: 0; right: 0; top: var(--sat); height: calc(var(--opp-h, 150px) + 128px); overflow: hidden; background: #111; pointer-events: none; }
 .botseat { position: relative; width: 100%; overflow: hidden; }
 .botseat img { position: absolute; left: 0; width: 100%; max-width: none; transform-origin: 50% 40%; }
 .botseat.calm img { animation: bfbreath 5s ease-in-out infinite; }
@@ -663,3 +663,15 @@ body.reduced .botseat img { animation: none !important; }
 .col.game.seated3 .board-wrap.b3 { border-top: 0; background: transparent; }
 .col.game.seated3 .board-wrap.b3 .board3d { background: transparent; -webkit-mask-image: linear-gradient(180deg, transparent 0 100px, #000 124px); mask-image: linear-gradient(180deg, transparent 0 100px, #000 124px); }
 .col.game.seated3 .board-wrap.b3::before { content: ''; position: absolute; left: 0; right: 0; top: 108px; height: 22px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, var(--ink) 0 3px, rgba(17,17,17,.35) 3px, transparent 100%); }
+/* tall phones (844, 932): the opponent panel and the board take the extra height, controls stay at the bottom */
+.col.game { background: var(--paper2, #e9e3d4); }
+.col.game.nm { background: #14100f; }
+.board-wrap:not(.b3):not(.b25w) { margin-block: auto; }
+@media (min-height: 800px) {
+  .col.game { --game-chrome: 302px; }
+  .stage-opp { height: 196px; }
+  .col.game { --opp-h: 196px; }
+  .o-say { top: auto; bottom: 8px; }
+  .stage-opp .caps { bottom: auto; top: 40px; left: 12px; }
+  .stage-opp .bubble.seatb { max-width: 80%; }
+}
