@@ -494,7 +494,7 @@ export class CutDirector {
     }
     const age = now - this.impactAt - HOLD // the word is stamped on the burst frame
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
-    const pop = age < 100 ? 2.6 - 1.6 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
+    const pop = age < 100 ? 1.35 - 0.35 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
     const fade = 1 - ease((age - 1900) / 300)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
@@ -587,20 +587,20 @@ export class CutDirector {
         const v = new THREE.Vector3(Math.cos(a) * sp, R(3, 7), Math.sin(a) * sp).addScaledVector(this.dir, R(0, 2)).addScaledVector(this.perp, R(-1, 3.5))
         sc.scene.add(g); this.flat.push({ m: g, v, w: new THREE.Vector3(R(-9, 9), R(-9, 9), R(-9, 9)), rest: false, solid: true })
       }
-      for (let i = 0; i < 9; i++) {
-        const m = new THREE.Mesh(geos[5], mats[i % 3 === 0 ? 0 : 1]), sz = R(0.35, 0.9)
+      for (let i = 0; i < 6; i++) {
+        const m = new THREE.Mesh(geos[5], mats[i % 3 === 0 ? 0 : 1]), sz = R(0.18, 0.5)
         m.scale.set(sz * R(1, 1.8), 1, sz); m.position.copy(F).setY(0.05 + i * 0.002); m.rotation.y = R(0, 6); m.renderOrder = 6
         const a = R(0, Math.PI * 2), sp = R(2.5, 7)
         sc.scene.add(m); this.flat.push({ m, v: new THREE.Vector3(Math.cos(a) * sp + this.perp.x * 2, 0.4, Math.sin(a) * sp + this.perp.z * 2), w: new THREE.Vector3(), rest: false })
       }
     }
-    for (let i = 0; i < (cyan ? 40 : 110); i++) {
+    for (let i = 0; i < (cyan ? 130 : 130); i++) {
       const kind = cyan ? (i % 3 === 0 ? 2 : i % 2) : i < 12 ? 3 : i < 44 ? 2 : i % 2, big = Math.random() < 0.16
       const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? (i % 9 === 0 ? R(0.35, 0.6) : R(0.05, 0.17)) : big ? R(0.3, 0.55) : R(0.08, 0.26)
       const m = new THREE.Mesh(geos[kind], cyan ? mats[2] : kind === 3 ? mats[0] : kind === 2 ? mats[1] : mats[Math.random() < 0.62 ? 0 : 1])
       m.scale.set(sz, kind === 3 ? 1 : sz, 1); m.renderOrder = 20
       const a = R(0, Math.PI * 2), sp = R(1.4, 6.2) * (big ? 0.7 : 1)
-      const v = new THREE.Vector3(Math.cos(a) * sp, R(1.5, 6.5), Math.sin(a) * sp).addScaledVector(this.dir, R(0.5, 2.5))
+      const v = new THREE.Vector3(Math.cos(a) * sp, R(1.5, 6.5), Math.sin(a) * sp).addScaledVector(this.dir, R(-3.5, 2.5)).addScaledVector(this.perp, cyan ? 0 : R(-0.5, 2.5))
       m.position.copy(F).add(new THREE.Vector3(R(-0.2, 0.2), R(-0.3, 0.5), R(-0.2, 0.2)))
       if (kind === 3) { m.lookAt(m.position.clone().add(v)); m.rotateY(Math.PI / 2) }
       else m.rotation.set(R(0, 6), R(0, 6), R(0, 6))
