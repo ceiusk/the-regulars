@@ -687,7 +687,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       )}
       <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (seated ? ' seated' : '') + (use3d ? ' seated3' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         {seated && (
-          <div className={'o-seat' + (G.bodyLv === 0 ? ' deep' : '')} data-bot={botId} style={{ backgroundPosition: `${(['intern', 'gremlin', 'accountant', 'monk', 'sumo', 'queen', 'mirror'].indexOf(botId) / 6) * 100}% 40%` }}>
+          <div className={'o-seat' + (G.bodyLv === 0 ? ' deep' : '')} data-bot={botId} data-ev={(G.evalSm ?? 0).toFixed(2)} data-grudge={Math.round(G.grudge)} style={{ backgroundPosition: `${(['intern', 'gremlin', 'accountant', 'monk', 'sumo', 'queen', 'mirror'].indexOf(botId) / 6) * 100}% 40%` }}>
             <OpponentBody id={botId} mood={bodyMood} lean={lean} laugh={flash === 'smug'} />
             <i className="o-vig" />
           </div>

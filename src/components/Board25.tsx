@@ -18,7 +18,7 @@ const PC_H = 1.82 // sprite height in squares
 /** layout for a given stage size: scale C (px per square) chosen so the whole board plus the tallest back-row piece fits */
 /** where the table starts: the opponent sits behind this line, hands resting on it */
 export const EDGE = 128
-const YS = 1.4 // ranks are spaced wider than files so the board fills the table without leaving the 78% width
+const YS = 1.18 // ranks are spaced wider than files so the board fills the table without leaving the 78% width
 const BOARD_W = 0.78 // share of the screen width the board takes, table shows on both sides
 function layout(w: number, h: number) {
   const sP = (v: number) => D / (D - v * Math.sin(TH))
@@ -177,16 +177,16 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
           <g pointerEvents="none">
             <defs>
               <clipPath id="cfTable"><rect x="-300" y={EDGE + 8} width={W + 600} height={H + 600} /></clipPath>
-              <radialGradient id="cfSun" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffe9b0" stopOpacity="0.5" /><stop offset="0.5" stopColor="#ffe0a0" stopOpacity="0.22" /><stop offset="1" stopColor="#ffe0a0" stopOpacity="0" /></radialGradient>
+              <radialGradient id="cfSun" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#e9e4da" stopOpacity="0.3" /><stop offset="0.5" stopColor="#e4ded2" stopOpacity="0.14" /><stop offset="1" stopColor="#e4ded2" stopOpacity="0" /></radialGradient>
               <linearGradient id="cfEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0.4" /><stop offset="1" stopColor="#000" stopOpacity="0" /></linearGradient>
               <radialGradient id="cfPool" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffd48a" stopOpacity="0.8" /><stop offset="0.65" stopColor="#ff9f4a" stopOpacity="0.2" /><stop offset="1" stopColor="#ff9f4a" stopOpacity="0" /></radialGradient>
               <radialGradient id="cfVig" cx="50%" cy="55%" r="75%"><stop offset="0.55" stopColor="#0a0a1a" stopOpacity="0" /><stop offset="1" stopColor="#0a0a1a" stopOpacity={NIGHT ? 0.85 : 0.42} /></radialGradient>
             </defs>
             {/* tabletop: fills everything around and under the board, ink grain on paper-wood */}
-            <rect x="-300" y={EDGE} width={W + 600} height={H + 600} fill={NIGHT ? '#2a1d14' : '#b98b52'} />
+            <rect x="-300" y={EDGE} width={W + 600} height={H + 600} fill={NIGHT ? '#2a1d14' : '#8c7a68'} />
             {/* planks: alternating tones so the tabletop reads as real boards, also past the edges of the frame */}
-            {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={EDGE + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#c99a5d' : '#b58649')} />)}
-            {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#5a3a1c'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
+            {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={EDGE + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#9a8773' : '#85735f')} />)}
+            {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#3b2f27'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
             {Array.from({ length: 5 }, (_, i) => <line key={'p' + i} x1={20 + i * 85} y1="130" x2={-30 + i * 105} y2={H} stroke="#2a1d14" strokeWidth="1.6" opacity={NIGHT ? 0.7 : 0.45} />)}
             <rect x="-300" y={EDGE} width={W + 600} height="3" fill="#2a1d14" /><rect x="-300" y={EDGE + 3} width={W + 600} height="34" fill="url(#cfEdge)" />
             {NIGHT ? <ellipse cx={W / 2} cy="300" rx="260" ry="250" fill="url(#cfPool)" clipPath="url(#cfTable)" style={{ mixBlendMode: 'screen' }} /> : <ellipse cx={W / 2} cy="290" rx="300" ry="260" fill="url(#cfSun)" clipPath="url(#cfTable)" />}

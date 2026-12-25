@@ -270,7 +270,7 @@ export class Scene3D {
 
   private basePose(): [THREE.Vector3, THREE.Vector3] {
     const s = this.flipped ? -1 : 1
-    return [new THREE.Vector3(0, 13.4, 8.6 * s), new THREE.Vector3(0, 0, 0.55 * s)]
+    return [new THREE.Vector3(0, 14, 6.2 * s), new THREE.Vector3(0, 0, 0.55 * s)]
   }
   setCamera(animate: boolean, instant = false, sq: string | null = null) {
     let [p, l] = this.basePose()
@@ -546,7 +546,7 @@ export class Scene3D {
     this.cut.value = this.canvas.closest('.seated3') ? Math.min(0.5, 112 / h) : 0
     this.camera.aspect = w / h
     this.camera.fov = (2 * Math.atan(Math.tan((33 * Math.PI) / 360) / (this.camera.aspect * 0.78)) * 180) / Math.PI // the board takes 78% of the width, table shows on both sides
-    if (this.canvas.closest('.seated3')) this.camera.setViewOffset(w, h, 0, 30, w, h) // far row up against the sitter's hands
+    if (this.canvas.closest('.seated3')) this.camera.setViewOffset(w, h, 0, -40, w, h) // far row up against the sitter's hands
     else this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
     this.dirty = true
