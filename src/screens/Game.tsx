@@ -13,7 +13,7 @@ import { NM_LINES, NM_REMARKS } from '../data/nightmare'
 import { tr } from '../i18n'
 import { drawLine } from '../data/drawLines'
 import { viLine } from '../data/vi'
-import { BotFace, BotSeat } from '../components/BotFace'
+import { BotFace } from '../components/BotFace'
 import type { Mood } from '../components/BotFace'
 import { classify, NM_COST, NM_HEALTH } from '../game/grade'
 const pickOne = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
@@ -609,9 +609,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const myRem = remaining(G.playerColor)
   const capByMe = capturedBy(G.playerColor)
   const capByBot = capturedBy(botSide)
-  const STD: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 } // the usual whole points, for the lead shown next to the captured pieces
-  const ahead = capByMe.reduce((n, c) => n + STD[c], 0) - capByBot.reduce((n, c) => n + STD[c], 0) // points ahead, + when the player is
-  const aheadTxt = (n: number) => String(Math.abs(n))
+  const ahead = capByMe.reduce((n, c) => n + VAL[c], 0) / 100 - capByBot.reduce((n, c) => n + VAL[c], 0) / 100 // pawns ahead, + when the player is
+  const aheadTxt = (n: number) => String(Math.round(Math.abs(n) * 10) / 10)
   void now
 
   const clockCls = (ms: number | null) => (ms !== null && ms <= 10000 ? ' danger2' : ms !== null && ms <= 60000 ? ' danger' : '')
@@ -649,10 +648,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (use25 || use3d ? ' seated' : '') + (use3d ? ' seated3' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
-        {(use25 || use3d) && <div className="o-seat" data-bot={botId}><BotSeat id={botId} mood={mood.k} nonce={mood.n} h={(tall ? 196 : 150) + 128} eye={tall ? 100 : 96} /><i className="seatfade" /></div>}
+      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <div className="o-art">{use25 || use3d ? null : <BotFace id={botId} mood={mood.k} nonce={mood.n} at={tall ? 0.42 : 0.58} />}<i className="sl" /><i className="shade" /></div>
+          <div className="o-art"><BotFace id={botId} mood={mood.k} nonce={mood.n} at={tall ? 0.42 : 0.58} /><i className="sl" /><i className="shade" /></div>
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>

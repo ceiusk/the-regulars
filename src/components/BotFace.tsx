@@ -62,38 +62,3 @@ export function BotFace({ id, mood, nonce, className, at }: { id: BotId; mood: M
     </div>
   )
 }
-
-/** The whole sitter, face to chest, in one picture that runs from the top of the opponent panel down behind the far edge of the board.
- *  `h` is the height in px of the area it fills; the eye line lands at `eye` px from the top. */
-export function BotSeat({ id, mood, nonce, h = 278, eye = 96 }: { id: BotId; mood: Mood; nonce: number; h?: number; eye?: number }) {
-  const [live, setLive] = useState<Mood>('calm')
-  const [w, setW] = useState(390)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const m = () => el.clientWidth && setW(el.clientWidth)
-    m()
-    const ro = new ResizeObserver(m)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  useEffect(() => {
-    if (mood === 'calm') { setLive('calm'); return }
-    setLive(mood)
-    const t = setTimeout(() => setLive('calm'), 2400)
-    return () => clearTimeout(t)
-  }, [mood, nonce])
-  const picked = live !== 'calm'
-  const a = HD[id]
-  const pos = (f: F) => {
-    const ih = w * f.r // image height at full width
-    return { top: -Math.max(0, Math.min(ih - h, f.e * ih - eye)), height: ih }
-  }
-  return (
-    <div ref={ref} className={`botseat ${live}`} data-bot={id} style={{ height: h }}>
-      <img src={`${BASE}assets/panels/hd/${id}-idle.webp`} alt="" draggable={false} style={{ opacity: picked ? 0 : 1, ...pos(a.idle) }} />
-      <img src={`${BASE}assets/panels/hd/${id}-picked.webp`} alt="" draggable={false} style={{ opacity: picked ? 1 : 0, ...pos(a.picked) }} />
-    </div>
-  )
-}
