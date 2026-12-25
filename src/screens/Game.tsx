@@ -5,7 +5,6 @@ import { Board } from '../components/Board'
 import { Board3D } from '../components/Board3D'
 import { Board25 } from '../components/Board25'
 import { Piece } from '../components/Piece'
-import { EyeCloseup } from '../components/OpponentPortrait'
 import { PanelCut } from '../components/PanelCut'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
@@ -92,6 +91,7 @@ interface Ctx {
   hp: number
   mirror: store.MirrorData
   workerId: number
+  epoch: number // bumped by takeback so a bot reply that is still on its way is dropped
   pending: Map<number, (r: EngineResponse) => void>
 }
 
@@ -114,7 +114,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       eval: 0, turnStart: performance.now(), clock: { w: RAPID_MS, b: RAPID_MS }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
       speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
-      drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, pending: new Map(),
+      drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
     }
   }
   if (resume && !g.current.started && g.current.chess.history().length === 0 && resume.botId === botId) {
@@ -157,6 +157,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       const id = G.workerId++
       G.pending.set(id, resolve)
       workerRef.current?.postMessage({ ...req, id })
+      // a lost reply must never freeze the game: after 15 s answer with nothing and let the caller fall back
+      setTimeout(() => { const r = G.pending.get(id); if (r) { G.pending.delete(id); r({ id, score: 0 }) } }, 15000)
     })
   }, [G])
 
@@ -432,10 +434,14 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     d = Math.max(250, d)
     const panic = rapid && (myMs ?? 1e9) < 60000
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
+    const epoch = G.epoch
     const [res] = await Promise.all([engine(req), sleep(d)])
-    if (G.over || G.dead || !res.move) return
+    if (G.over || G.dead || epoch !== G.epoch) return
+    // no usable reply (engine error or timeout): play any legal move rather than leave the player waiting
+    let mv = res.move
+    if (!mv) { const legal = chess.moves({ verbose: true }); const r = legal[Math.floor(Math.random() * legal.length)]; if (!r) return; mv = { from: r.from, to: r.to, promotion: r.promotion, san: r.san } }
     const thinkMs = performance.now() - G.turnStart
-    const m = chess.move({ from: res.move.from, to: res.move.to, promotion: res.move.promotion })
+    const m = chess.move({ from: mv.from, to: mv.to, promotion: mv.promotion })
     await processMove(m, false, thinkMs)
   }, [G, bot, botId, engine, mode, processMove])
 
@@ -473,13 +479,19 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     } else { setSelected(null); setTargets([]) }
   }
 
-  // ----- takeback: normal mode only. takes back the opponent's reply and the player's own move
+  // ----- takeback: normal mode only. On the player's turn it takes back the opponent's reply and the player's own move;
+  // while the opponent is still thinking (or stuck) it takes back just the player's move and drops the pending reply
   const takeback = () => {
     const ch = G.chess
-    if (mode !== 'normal' || !G.started || G.over || G.busy || ch.turn() !== G.playerColor) return
-    if (ch.history().length < (G.playerColor === 'w' ? 2 : 3)) return
-    ch.undo(); ch.undo()
-    G.recs.splice(-2)
+    if (mode !== 'normal' || !G.started || G.over) return
+    const botThinking = ch.turn() === G.botColor
+    if (!botThinking && G.busy) return
+    const n = botThinking ? 1 : 2
+    if (ch.history().length < n + (G.playerColor === 'w' ? 0 : 1)) return
+    G.epoch++
+    G.busy = false
+    for (let i = 0; i < n; i++) ch.undo()
+    G.recs.splice(-n)
     if (G.turningIdx >= G.recs.length) G.turningIdx = -1
     setSelected(null); setTargets([]); setLast(null)
     sfx.thock(); force()
@@ -660,7 +672,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         </section>
         <nav className={'controls' + (mode === 'normal' ? ' five' : '')}>
           <button onClick={() => setPanel('resign')}>{tr(['RESIGN', 'ĐẦU HÀNG'])}</button>
-          {mode === 'normal' && <button onClick={takeback} disabled={G.busy || G.chess.turn() !== G.playerColor || G.chess.history().length < (G.playerColor === 'w' ? 2 : 3)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
+          {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={offerDraw}>{tr(['OFFER DRAW', 'XIN HOÀ'])}</button>
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
           <button onClick={() => { const s = store.getSettings(); s.sound = !s.sound; store.saveSettings(s); window.dispatchEvent(new Event('panelmate-settings')) }}>{settings.sound ? tr(['MUTE', 'TẮT TIẾNG']) : tr(['SOUND', 'BẬT TIẾNG'])}</button>

@@ -4,6 +4,7 @@ import { storyOf } from '../data/story'
 import { getLang } from '../i18n'
 import { INK, PAPER } from '../components/Piece'
 import { REGULARS } from '../regulars/data'
+import { ART, posY } from '../components/BotFace'
 
 const W = 1080
 const H = 1920
@@ -23,11 +24,11 @@ function img(url: string): Promise<HTMLImageElement> {
 }
 
 /** cover-fit draw of the opponent's own panel art, in the same black-and-white screentone look as the result screen */
-function art(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number, darken = 1) {
+function art(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, w: number, h: number, eye: number, darken = 1) {
   const k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
   ctx.filter = `grayscale(1) contrast(1.25) brightness(${darken})`
-  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * 0.2, dw, dh)
+  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * (posY(eye, im.height / im.width, w / h) / 100), dw, dh)
   ctx.filter = 'none'
   dots(ctx, x, y, w, h, 7, 1.5, 'rgba(0,0,0,0.28)')
   ctx.restore()
@@ -119,7 +120,8 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   const heart = e.reason === 'out of hearts'
   const artUrl = (e.result === 'win' ? reg?.idleSrc : reg?.pickedSrc) ?? ''
   const artIm = artUrl ? await img(artUrl) : null
-  if (artIm) art(ctx, artIm, M, ys[0], pw, hs[0])
+  const eye = reg ? (e.result === 'win' ? ART[e.botId].idle : ART[e.botId].picked) : 0.4
+  if (artIm) art(ctx, artIm, M, ys[0], pw, hs[0], eye)
   border(ctx, M, ys[0], pw, hs[0])
   ctx.fillStyle = INK; ctx.fillRect(M, ys[0] + hs[0] - 96, 360, 96)
   text(ctx, `${story.chapter}`, M + 22, ys[0] + hs[0] - 22, 84, PAPER)
@@ -145,7 +147,7 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   // 4: climax
   frame(ctx, M, ys[3], pw, hs[3], INK)
   const heroIm = artIm ?? null
-  if (heroIm) art(ctx, heroIm, M, ys[3], pw, hs[3], e.result === 'win' ? 1.05 : 0.75)
+  if (heroIm) art(ctx, heroIm, M, ys[3], pw, hs[3], eye, e.result === 'win' ? 1.05 : 0.75)
   ctx.save(); ctx.beginPath(); ctx.rect(M, ys[3], pw, hs[3]); ctx.clip()
   const cx = M + pw / 2, cy = ys[3] + hs[3] * 0.42
   ctx.fillStyle = e.result === 'win' ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.85)'
