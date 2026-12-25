@@ -41,7 +41,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : k === 'check' ? { tF: 520, hit: 840, total: 2000, at: [0, 70, 140] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
+  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : k === 'check' ? { tF: 0, hit: 560, total: 1150, at: [0] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -582,12 +582,13 @@ export class CutDirector {
     const held = this.hit && now < this.holdEnd
     if (held) t = tl.hit
     else if (this.hit) t = now - this.t0
-    if (this.hit && !this.broke) { this.broke = true; if (this.spec?.kind !== 'mate' && this.spec?.kind !== 'check') this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
+    if (this.hit && !this.broke) { this.broke = true; if (this.spec?.kind !== 'mate' && this.spec?.kind !== 'check') this.breakVictim(); if (this.spec?.kind !== 'check') { this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now) }; // a check breaks nothing: no debris, no cracks
+    this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
     const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
-    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.atk?.type === 'k' ? 5 : 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
+    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.spec?.kind === 'check' ? 1.4 : this.atk?.type === 'k' ? 5 : 3.2; if (this.spec?.kind !== 'check') { this.dropFlat(); this.spawnFlat() }; this.ringAt = now } // hard cut to the burst
     this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkLine.set(wantInv ? '#000000' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
-    if (!this.hit && this.crackAt < 0 && this.variant === 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
+    if (!this.hit && this.crackAt < 0 && this.spec?.kind !== 'check' && this.variant === 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
     this.poseBig(t, now)
     if (this.hit && !held && this.atk && now - this.impactAt - HOLD > 250) this.clearAround(this.atk.mesh.position, now - this.impactAt - HOLD)
     this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
