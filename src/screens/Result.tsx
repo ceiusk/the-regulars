@@ -40,9 +40,9 @@ const NM_HEARTS = 5
 
 const REASON: Record<string, [string, string]> = {
   checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HOÀ CỜ BÍ'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
-  resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'CẠN SẠCH TIM'],
+  resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['ALL FIVE HEARTS BROKEN', 'NĂM TRÁI TIM ĐÃ VỠ'],
 }
-const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['NO HEARTS', 'HẾT TIM'] }
+const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
 const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE', 'NIGHTMARE'] } as const
 const BOX = 6 / 5 // hero panel width / height (css aspect-ratio)
 const base = (p: string) => import.meta.env.BASE_URL + p

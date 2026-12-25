@@ -33,9 +33,7 @@
 .r-word b { font-family: var(--display); font-weight: 400; font-size: clamp(44px, 16vw, 78px); line-height: .95; letter-spacing: -.02em; color: var(--paper); -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 4px 4px 0 var(--red); text-transform: uppercase; }
 .rk-loss .r-word b, .rk-hearts .r-word b { color: var(--red); text-shadow: 4px 4px 0 var(--ink); -webkit-text-stroke: 7px var(--paper); }
 .rk-draw .r-word b { color: var(--paper); text-shadow: 4px 4px 0 var(--ink); }
-.rk-hearts .r-word b { font-size: clamp(38px, 13vw, 64px); }
 :root:lang(vi) .r-word b { font-size: clamp(36px, 12vw, 60px); }
-:root:lang(vi) .rk-hearts .r-word b { font-size: clamp(32px, 10.5vw, 52px); }
 .r-word em { font-family: var(--sans); font-style: normal; font-weight: 800; font-size: 12px; letter-spacing: .14em; background: var(--paper); color: var(--ink); padding: 2px 8px; margin-top: 4px; border: 2px solid var(--ink); }
 
 .r-title { margin: 16px 0 0; padding-left: 10px; border-left: 6px solid var(--red); display: flex; flex-direction: column; }
