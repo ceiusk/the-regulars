@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { invertInk } from './scene3d'
 import type { Scene3D, Item } from './scene3d'
 
 // Big-moment cuts, staged like a manga page in real 3D: slanted panels slide in one by one (attacker close-up, victim close-up,
@@ -12,7 +13,7 @@ export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 
 export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
 /** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
 export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'capture' && s.panels === 3
-const HOLD = 300 // ms the frame is held on the blow
+const HOLD = 280 // ms the inverted frame is held on the blow
 
 const FILES = 'abcdefgh'
 const INK = new THREE.Color('#111111'), PAPER = new THREE.Color('#f4f1ea'), RED = new THREE.Color('#d92323')
@@ -24,7 +25,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 1150, hit: 1570, total: 3900, at: [0, 250, 500] }
+  if (isBig(spec)) return { tF: 1290, hit: 1420, total: 3400, at: [0, 430, 860] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -59,7 +60,7 @@ void main(){
   float n = 96.0; float id = floor(a*n); float cell = fract(a*n);
   float hh = h1(id); float wid = 0.14 + 0.62*hh*hh;
   float spoke = step(abs(cell-0.5), wid*0.5) * step(0.07 + 0.22*h1(id+17.0), r) * step(h1(id+3.0), uK);
-  vec2 q = vPx/(uSize.y/46.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.17*(1.0-uK)); // the quiet after the break is screentone, not blank paper
+  vec2 q = vPx/(uSize.y/46.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.4*clamp((vPx.y/uSize.y-0.4)*1.9, 0.0, 1.0)); // fine screentone thickening toward the top edge
   gl_FragColor = vec4(mix(uBg, uLn, max(spoke, dt)), 1.0);
 }`
 const BACK_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uSize;
@@ -102,6 +103,10 @@ export class CutDirector {
   private finScene = new THREE.Scene()
   private chunks: { p: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; mats: THREE.ShaderMaterial[] }[] = []
   private wordSpr: THREE.Sprite | null = null
+  private inv = false
+  private flat: { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; rest: boolean }[] = []
+  private chunkInk = new THREE.Color('#111111')
+  private chunkPaper = new THREE.Color('#f4f1ea')
   private wordTex: THREE.CanvasTexture | null = null
   private wordKey = ''
   private roll = 0
@@ -168,7 +173,7 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
-    this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
+    this.flatGeo?.forEach((g) => g.dispose()); this.flatMat?.forEach((m) => m.dispose()); this.flatGeo = this.flatMat = null; this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
     this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
@@ -240,6 +245,7 @@ export class CutDirector {
     if (!this.active) return
     const sc = this.sc, r = sc.renderer
     this.active = false
+    this.inv = false; invertInk(false)
     r.autoClear = true
     r.setRenderTarget(null); r.setScissorTest(false)
     r.setViewport(0, 0, sc.canvas.clientWidth, sc.canvas.clientHeight)
@@ -295,20 +301,18 @@ export class CutDirector {
   /** poses the knight and the queen for time t (ms into the cut; frozen while the blow is held) */
   private poseBig(t: number, now: number) {
     const { A, T, dir, atk, vic, tl } = this
-    const dd = Math.min(1.6, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -1.0)
+    const dd = Math.min(2.4, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -1.0)
     const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     if (atk) {
       const pos = A.clone()
       let th = 0, sx = 1, sy = 1, y = 0
       if (t < tl.tF) {
-        pos.lerp(S, ease((t - 640) / (tl.tF - 640)))
-        th = 0.42 * ease((t - 60) / 330) - 0.5 * ease((t - 600) / 220)
-        y = t > 640 ? 0.12 * Math.sin(Math.PI * Math.min(1, (t - 640) / 510)) : 0
+        pos.lerp(S, ease((t - 800) / (tl.tF - 800)))
+        th = 0.42 * ease((t - 60) / 330) - 0.5 * ease((t - 1000) / 280)
+        y = t > 800 ? 0.12 * Math.sin(Math.PI * Math.min(1, (t - 800) / 490)) : 0
       } else if (t < tl.hit) {
-        const lt = t - tl.tF
-        pos.copy(S)
-        if (lt < 300) { th = -0.1 + 0.4 * ease(lt / 190); y = 0.12 * ease(lt / 190) }
-        else { const u = Math.min(1, (lt - 300) / 120), e = u * u; pos.lerpVectors(S, Kp, e); th = 0.3 - 0.6 * e; y = 0.12 * (1 - e) }
+        const u = Math.min(1, (t - tl.tF) / (tl.hit - tl.tF)), e = u * u // the knight is out of frame when the page opens and arrives in about four frames
+        pos.lerpVectors(S, Kp, e); th = 0.25 - 0.55 * e; y = 0.12 * (1 - e)
       } else {
         pos.copy(Kp)
         const u = ease(post / 240)
@@ -354,18 +358,16 @@ export class CutDirector {
   }
 
   private bigFinCam(t: number, now: number, aspect: number) {
-    const { A, T, dir, perp, tl } = this
-    const dd = Math.min(1.6, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), C = T.clone().addScaledVector(dir, -0.5)
+    const { T, dir, perp, tl } = this
     const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
-    const u = ease((lt - 300) / 120)
-    // one wide profile shot from the start: the rearing horse and the queen it faces, both whole; it slides along with the lunge and settles on the contact
-    const M = S.clone().lerp(T, 0.36).lerp(C, this.hit ? 1 : u).addScaledVector(dir, 0.75 * ease(post / 700))
-    const d = this.hit ? 3.5 - 0.2 * ease(since / HOLD) + 1.0 * ease(post / 1500) : 5.0 - 1.2 * ease(lt / 300)
-    const pos = M.clone().addScaledVector(perp, d); pos.y = 0.8 + 0.7 * ease(post / 1500)
-    const look = M.clone().setY(0.42 - 0.12 * ease(post / 1500))
-    const shake = this.hit && post < 500 ? this.sc.shake * 0.12 : 0
-    this.focus(pos, look, 52, aspect, shake)
-    this.roll = (-0.06 + 0.12 * u) * (this.hit ? 1 - ease(post / 900) : 1)
+    const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 1250) / 700)
+    // the page looks down at the board from a three-quarter height; it creeps in on the blow, shakes on the break, then backs off
+    const M = T.clone().addScaledVector(dir, -0.45).addScaledVector(perp, -0.5) // shifted so the board's far edge stays out of the frame
+    const k = 1.3 - 0.09 * push + 0.7 * out
+    const pos = M.clone().addScaledVector(perp, 4.2 * k).addScaledVector(dir, -2.0 * k); pos.y = 2.7 * k
+    const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
+    this.focus(pos, M.clone().setY(0.55), 44, aspect, shake)
+    this.roll = 0.2 * (1 - 0.5 * out) + (this.hit && post < 500 ? (Math.random() - 0.5) * this.sc.shake * 0.05 : 0)
   }
 
   private renderBig(now: number, w: number, h: number) {
@@ -373,15 +375,20 @@ export class CutDirector {
     const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0
     this.lastNow = now
     let t = now - this.t0
-    if (!this.hit && t >= tl.hit) { this.hit = true; this.impactAt = now; this.holdEnd = now + HOLD; this.t0 += HOLD; sc.shake = 1.6 }
+    if (!this.hit && t >= tl.hit) { this.hit = true; this.impactAt = now; this.holdEnd = now + HOLD; this.t0 += HOLD }
     const held = this.hit && now < this.holdEnd
     if (held) t = tl.hit
     else if (this.hit) t = now - this.t0
-    if (this.hit && !this.broke && !held) { this.broke = true; this.breakVictim(); this.ringAt = now; sc.shake = 1.4 }
+    if (this.hit && !this.broke) { this.broke = true; this.breakVictim(); this.spawnFlat(true); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
+    if (held !== this.inv) { // hard cut between the inverted frame and the burst
+      this.inv = held; invertInk(held)
+      if (!held) { sc.shake = 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now }
+    }
+    this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set(held ? '#ffffff' : '#f4f1ea')
     this.poseBig(t, now)
-    if (!held) this.stepChunks(this.broke && now - this.impactAt - HOLD < 750 ? dt * 0.33 : dt) // the first beat of the break hangs in slow motion
+    this.stepChunks(held ? dt * 0.22 : dt); this.stepFlat(held ? dt * 0.22 : dt)
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
-    r.setClearColor(INK, 1); r.clear()
+    r.setClearColor(this.inv ? PAPER : INK, 1); r.clear()
     if (t < tl.tF) {
       this.compScene.children.forEach((c) => { c.visible = false })
       r.render(this.backScene, this.ortho)
@@ -422,8 +429,9 @@ export class CutDirector {
       const C = this.T.clone().addScaledVector(this.dir, -0.37).setY(0.7).project(this.cam)
       const u = this.finMat.uniforms
       u.uSize.value.set(w, h); u.uCen.value.set((C.x * 0.5 + 0.5) * w, (C.y * 0.5 + 0.5) * h)
-      u.uBg.value.copy(INK).lerp(PAPER, a); u.uLn.value.copy(PAPER).lerp(INK, a); u.uK.value = this.hit ? 1 - a : 0.75 + 0.25 * ease((t - tl.tF) / 400)
-      u.uSeed.value = this.hit && post < 700 ? Math.floor(now / 55) % 97 : 3
+      u.uBg.value.copy(this.inv ? INK : PAPER); u.uLn.value.copy(this.inv ? PAPER : INK); u.uK.value = 0.9
+      u.uSeed.value = this.hit && post < 500 ? Math.floor(now / 45) % 97 : 3
+      void a
       r.render(this.finScene, this.ortho); r.clearDepth()
       this.show(this.F, 3.8); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
       r.render(sc.scene, this.cam)
@@ -438,7 +446,7 @@ export class CutDirector {
     const sc = this.sc, spec = this.spec!, word = (spec.word ?? '').toUpperCase()
     if (!this.hit || !word) { if (this.wordSpr) this.wordSpr.visible = false; return }
     if (!this.wordSpr) {
-      const c = document.createElement('canvas'); c.width = c.height = 512
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 384
       this.wordTex = new THREE.CanvasTexture(c)
       this.wordSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wordTex, transparent: true, depthTest: false, depthWrite: false }))
       this.wordSpr.renderOrder = 50
@@ -447,36 +455,31 @@ export class CutDirector {
     if (this.wordKey !== word) {
       this.wordKey = word
       const c = this.wordTex!.image as HTMLCanvasElement, g = c.getContext('2d')!
-      g.clearRect(0, 0, 512, 512)
-      const rnd = (n: number) => { const x = Math.sin(n * 127.1 + spec.id * 311.7) * 43758.5; return x - Math.floor(x) }
-      const star = (R: number, ox: number, oy: number) => { g.beginPath(); const N = 20; for (let i = 0; i < N * 2; i++) { const a = (i / (N * 2)) * Math.PI * 2, rr = R * (i % 2 ? 0.66 : 0.88 + 0.12 * rnd(i)); g.lineTo(256 + ox + Math.cos(a) * rr, 256 + oy + Math.sin(a) * rr) } g.closePath() }
-      g.lineJoin = 'miter'
-      star(246, 8, 8); g.fillStyle = '#111'; g.fill()
-      star(240, 0, 0); g.fillStyle = '#f4f1ea'; g.fill(); g.lineWidth = 12; g.strokeStyle = '#111'; g.stroke()
+      g.clearRect(0, 0, c.width, c.height)
       const fam = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'Impact, sans-serif'
-      let size = 210; g.font = `${size}px ${fam}`
-      const wd = g.measureText(word).width; if (wd > 340) { size *= 340 / wd; g.font = `${size}px ${fam}` }
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
-      g.save(); g.translate(256, 262); g.rotate(-0.1)
-      g.lineWidth = size * 0.2; g.strokeStyle = '#111'; g.strokeText(word, 0, 0)
-      g.fillStyle = '#d92323'; g.fillText(word, 0, 0)
+      let size = 300; g.font = `${size}px ${fam}`
+      const wd = g.measureText(word).width; if (wd > 900) { size *= 900 / wd; g.font = `${size}px ${fam}` }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'miter'; g.miterLimit = 3
+      g.save(); g.translate(512, 205); g.transform(1, 0, -0.18, 1, 0, 0) // slanted like a stamp
+      g.lineWidth = size * 0.3; g.strokeStyle = '#111'; g.strokeText(word, size * 0.04, size * 0.05)
+      g.lineWidth = size * 0.26; g.strokeText(word, 0, 0)
+      g.lineWidth = size * 0.1; g.strokeStyle = '#f4f1ea'; g.strokeText(word, 0, 0)
+      g.fillStyle = '#e11d2e'; g.fillText(word, 0, 0)
       g.restore()
       this.wordTex!.needsUpdate = true
     }
-    const age = now - this.impactAt - 150 // the contact is held for 0.15 s with no word, then the word bursts in
+    const age = now - this.impactAt - HOLD // the word is stamped on the burst frame
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
-    const pop = age < 130 ? 0.15 + 1.25 * ease(age / 130) : 1 + 0.4 * Math.max(0, 1 - (age - 130) / 170)
-    const fade = 1 - ease((age - 1650) / 300)
+    const pop = age < 100 ? 2.6 - 1.6 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
+    const fade = 1 - ease((age - 1900) / 300)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
-    const size = Math.min(0.27 * visH, 0.7 * visW) * pop * (0.85 + 0.15 * fade)
-    // the burst sits above the hit, in the top third, and is kept whole inside the frame
-    const half = size / visH, halfX = size / visW
-    const tx = Math.max(-1 + halfX * 1.02, Math.min(1 - halfX * 1.02, -0.6)), ty = Math.min(1 - half * 1.05, 0.7) // to the upper left, clear of the queen's crown
+    const W = 0.98 * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.375
+    const tx = 0, ty = 0.25 + 0.4 * ease((age - 100) / 300) // stamped big across the hit, then it rides up out of the way of the debris
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
-    spr.scale.set(size, size, 1)
+    spr.scale.set(W, Hh, 1)
     ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = -0.12
     spr.visible = fade > 0.01
   }
@@ -520,6 +523,7 @@ export class CutDirector {
         if ((mt as THREE.ShaderMaterial).uniforms?.uCl) {
           const cm = (mt as THREE.ShaderMaterial).clone()
           cm.uniforms.uCl = { value: d.pl.map((v) => v.clone()) }
+          cm.uniforms.uInk = { value: this.chunkInk }; cm.uniforms.uPaper = { value: this.chunkPaper } // cyan while the page is inverted
           if (cm.uniforms.uBlack) cm.side = THREE.DoubleSide
           mats.push(cm); m.material = cm
         } else m.visible = false // detail lines and the shadow stay with the board
@@ -530,10 +534,51 @@ export class CutDirector {
       const f = (d.f0 + d.f1) / 2
       const v = this.dir.clone().multiplyScalar(0.9 + 2.4 * f * f).add(new THREE.Vector3(0, 1.3 + 2.4 * f, 0)).addScaledVector(this.perp, d.side * 1.3 + (Math.random() - 0.5) * 0.8)
       const w = ax.clone().multiplyScalar(-(1.5 + 5.5 * f)).add(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3))
-      this.chunks.push({ p: pivot, v, w, mats })
+      v.multiplyScalar(1.5); this.chunks.push({ p: pivot, v, w, mats })
     }
     sc.root.remove(vic.mesh)
   }
+
+  /** the burst: dozens of flat red and black shards of every size, ink dots and motion slashes, thrown from the contact point, bouncing and settling on the board */
+  private spawnFlat(cyan = false) {
+    const sc = this.sc, F = this.T.clone().setY(0.85)
+    const geos = this.flatGeo ??= (() => {
+      const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.3, 0, 0.55, 0, 0, -0.2, 0.45, 0], 3))
+      const quad = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.2, 0, 0.5, -0.3, 0, 0.35, 0.4, 0, -0.5, -0.2, 0, 0.35, 0.4, 0, -0.35, 0.3, 0], 3))
+      const hex = new THREE.CircleGeometry(0.5, 6), slash = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, -0.06, 0, 0.5, 0.06, 0, -0.5, 0, 0, 0.5, 0.06, 0, -0.5, 0.03, 0], 3))
+      return [tri, quad, hex, slash]
+    })()
+    const mats = this.flatMat ??= [new THREE.MeshBasicMaterial({ color: '#e11d2e', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#2be8e0', side: THREE.DoubleSide })]
+    const R = (a: number, b: number) => a + Math.random() * (b - a)
+    for (let i = 0; i < (cyan ? 40 : 170); i++) {
+      const kind = cyan ? (i % 3 === 0 ? 2 : i % 2) : i < 12 ? 3 : i < 44 ? 2 : i % 2, big = Math.random() < 0.16
+      const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? R(0.05, 0.17) : big ? R(0.3, 0.55) : R(0.08, 0.26)
+      const m = new THREE.Mesh(geos[kind], cyan ? mats[2] : kind === 3 ? mats[0] : kind === 2 ? mats[1] : mats[Math.random() < 0.62 ? 0 : 1])
+      m.scale.set(sz, kind === 3 ? 1 : sz, 1); m.renderOrder = 20
+      const a = R(0, Math.PI * 2), sp = R(1.4, 6.2) * (big ? 0.7 : 1)
+      const v = new THREE.Vector3(Math.cos(a) * sp, R(1.5, 6.5), Math.sin(a) * sp).addScaledVector(this.dir, R(0.5, 2.5))
+      m.position.copy(F).add(new THREE.Vector3(R(-0.2, 0.2), R(-0.3, 0.5), R(-0.2, 0.2)))
+      if (kind === 3) { m.lookAt(m.position.clone().add(v)); m.rotateY(Math.PI / 2) }
+      else m.rotation.set(R(0, 6), R(0, 6), R(0, 6))
+      sc.scene.add(m)
+      this.flat.push({ m, v, w: new THREE.Vector3(R(-14, 14), R(-14, 14), R(-14, 14)), rest: false })
+    }
+  }
+  private flatGeo: THREE.BufferGeometry[] | null = null
+  private flatMat: THREE.MeshBasicMaterial[] | null = null
+  private stepFlat(dt: number) {
+    for (const f of this.flat) {
+      if (f.rest) continue
+      f.v.y -= 9 * dt
+      f.m.position.addScaledVector(f.v, dt)
+      f.m.rotation.x += f.w.x * dt; f.m.rotation.y += f.w.y * dt; f.m.rotation.z += f.w.z * dt
+      if (f.m.position.y < 0.06) {
+        f.m.position.y = 0.06; f.v.y *= -0.35; f.v.x *= 0.6; f.v.z *= 0.6; f.w.multiplyScalar(0.5)
+        if (Math.abs(f.v.y) < 0.5) { f.rest = true; f.m.rotation.set(-Math.PI / 2, 0, f.m.rotation.z) } // lies flat on the board
+      }
+    }
+  }
+  private dropFlat() { for (const f of this.flat) this.sc.scene.remove(f.m); this.flat = [] }
 
   private stepChunks(dt: number) {
     for (const c of this.chunks) {
@@ -547,6 +592,7 @@ export class CutDirector {
   private dropChunks() {
     for (const c of this.chunks) { this.sc.root.remove(c.p); c.mats.forEach((m) => m.dispose()) }
     this.chunks = []
+    this.dropFlat()
   }
 
   // ------------------------------------------------------------------ helpers
@@ -704,9 +750,9 @@ export class CutDirector {
   private tickRing(now: number) {
     const ring = this.ring!, spec = this.spec!, m = ring.material as THREE.MeshBasicMaterial
     if (this.ringAt < 0) return
-    const k = (now - this.ringAt) / (spec.kind === 'promo' ? 520 : 560)
+    const k = (now - this.ringAt) / (spec.kind === 'promo' ? 520 : this.big ? 900 : 560)
     ring.visible = k < 1
-    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : 0.4 + 1.9 * ease(k))
-    m.color.copy(spec.kind === 'capture' ? INK : RED); m.opacity = 1 - k * k
+    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : this.big ? 0.5 + 3.2 * ease(k) : 0.4 + 1.9 * ease(k))
+    m.color.copy(spec.kind === 'capture' ? (this.inv ? PAPER : INK) : RED); m.opacity = 1 - k * k
   }
 }

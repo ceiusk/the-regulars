@@ -5,6 +5,8 @@ import { CutDirector, noClip, type CutSpec } from './cutDirector'
 // Original Panelmate 3D board: ink-and-paper toon shading, halftone dots, diagonal hatching, inverted-hull outlines.
 const INK = new THREE.Color('#111111')
 const PAPER = new THREE.Color('#f4f1ea')
+/** swap ink and paper everywhere the shared colours are used (the inverted impact frame of a cut) */
+export function invertInk(on: boolean) { INK.set(on ? '#f4f1ea' : '#111111'); PAPER.set(on ? '#111111' : '#f4f1ea') }
 const RED = '#d92323'
 const FILES = 'abcdefgh'
 
