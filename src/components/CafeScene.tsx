@@ -16,13 +16,13 @@ void main(){
   vec2 px=u*vec2(${IW}.,${IH}.);
   vec3 m=texture2D(msk,u).rgb;              // r: tree leaves, g: leaf shadows on the wall, b: plants
   // gusts pass through, with lulls between them
-  float G=.18+.82*pow(max(0.,sin(t*.9-px.x*.0022)),1.5);
+  float G=.15+.85*pow(max(0.,sin(t*1.05-px.x*.0022)),1.2);
   float s1=sin(t*1.5-px.x*.004-px.y*.002)*G+.35*sin(t*3.1-px.y*.005)*G;
   // whole branches swing from the trunk (a turn about a point off the top-left corner) ...
   vec2 pv=vec2(-120.,-60.),r0=px-pv;
-  vec2 dT=vec2(-r0.y,r0.x)*.070*s1;
+  vec2 dT=vec2(-r0.y,r0.x)*.058*s1;
   // ... while single leaves flutter on top of that
-  vec2 fl=vec2(sin(t*3.3+px.x*.05+px.y*.03),sin(t*2.7+px.y*.045-px.x*.025))*9.*G;
+  vec2 fl=vec2(sin(t*3.3+px.x*.05+px.y*.03),sin(t*2.7+px.y*.045-px.x*.025))*10.*G;
   vec2 d=(dT+fl)*m.r+dT*.6*m.g;
   // plants lean from the pot
   vec2 pb=px.x<450.?vec2(215.,1330.):px.x<760.?vec2(655.,1515.):vec2(850.,1680.);
@@ -34,14 +34,16 @@ void main(){
   float sw=.05*sin(t*1.3+1.)*(.35+.65*G)+.015*sin(t*3.1);
   d+=vec2(-(px.y-338.),px.x-392.)*sw*q.r;
   // parallax: near things shift more than far ones
-  d+=(q.b-.5)*2.*tilt*8.;
+  d+=(q.b-.5)*2.*tilt*5.;
   for(int i=0;i<${LEAVES.length};i++){      // loose leaves flutter on the spot
     vec2 r=px-lf[i].xy;float k=1.-smoothstep(lf[i].z*.4,lf[i].z,length(r));
     float s=sin(t*1.6+ph[i])*sin(t*.53+ph[i]*2.);
     float th=.2*s*(.4+.6*G)*amp;
     d+=k*(vec2(-r.y,r.x)*th+vec2(9.*s,4.*sin(t*1.1+ph[i]))*(.4+.6*G));
   }
-  vec3 c=texture2D(img,clamp(u-d/vec2(${IW}.,${IH}.),0.,1.)).rgb;
+  vec2 u2=clamp(u-d/vec2(${IW}.,${IH}.),0.,1.);
+  vec3 c=texture2D(img,u2).rgb;
+  q.g=texture2D(dep,u2).g;
   // light is the only colour besides the red sign: warm glass, warm lamps
   float fw=.9+.1*sin(t*.8);
   c*=mix(vec3(1.),vec3(1.28,1.03,.66),q.g*.9*fw);
@@ -53,9 +55,8 @@ void main(){
 
 // sprites cut from the picture's own falling leaves, drifting down past the tree
 const FALL = [
-  { img: 'leafA', x: 9, dur: 17, delay: -2, sz: 26, dx: 70 },
-  { img: 'leafD', x: 24, dur: 21, delay: -11, sz: 22, dx: 90 },
-  { img: 'leafA', x: 3, dur: 25, delay: -17, sz: 20, dx: 110 },
+  { img: 'leafA', x: 4, dur: 19, delay: -3, sz: 15, dx: 14 },
+  { img: 'leafD', x: 8, dur: 24, delay: -14, sz: 13, dx: 18 },
 ]
 
 export function CafeScene({ enterRef }: { enterRef?: React.MutableRefObject<(() => Promise<void>) | null> }) {
