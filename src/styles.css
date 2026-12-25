@@ -651,8 +651,8 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .botseat.shock img { animation: bfshock .5s steps(2) 2, bfgloat 2.4s ease-out both; }
 .botseat.hurt img { animation: bfshock .4s steps(2) 3; filter: sepia(1) saturate(4) hue-rotate(-30deg) contrast(1.1); }
 body.reduced .botseat img { animation: none !important; }
-.o-seat .seatfade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.4) 0, transparent 30%, transparent 62%, rgba(40,24,12,.7) 100%); }
-.col.game.nm .botseat img { filter: saturate(.7) contrast(1.1) brightness(.8); }
+.o-seat .seatfade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.4) 0, transparent 30%, transparent 78%, rgba(30,18,8,.35) 100%); }
+.col.game.nm .botseat img { filter: saturate(.55) contrast(1.15) brightness(.5); }
 .col.game.seated .stage-opp { background: transparent; }
 .col.game.seated .stage-opp .shade { display: none; }
 .col.game.seated .board-wrap.b25w { border-top: 0; background: linear-gradient(180deg, transparent 0 128px, #b98b52 128px); }

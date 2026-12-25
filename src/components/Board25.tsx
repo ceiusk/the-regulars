@@ -153,7 +153,7 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
             {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={128 + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#c99a5d' : '#b58649')} />)}
             {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#5a3a1c'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
             {Array.from({ length: 5 }, (_, i) => <line key={'p' + i} x1={20 + i * 85} y1="130" x2={-30 + i * 105} y2={H} stroke="#2a1d14" strokeWidth="1.6" opacity={NIGHT ? 0.7 : 0.45} />)}
-            <rect x="-300" y="128" width={W + 600} height="8" fill="#2a1d14" /><rect x="-300" y="136" width={W + 600} height="26" fill="url(#cfEdge)" />
+            <rect x="-300" y="128" width={W + 600} height="3" fill="#2a1d14" /><rect x="-300" y="131" width={W + 600} height="34" fill="url(#cfEdge)" /><ellipse cx={W / 2} cy="134" rx={W * 0.42} ry="16" fill="#000" opacity="0.32" style={{ filter: 'blur(6px)' }} />
             {NIGHT ? <ellipse cx={W / 2} cy="300" rx="260" ry="250" fill="url(#cfPool)" clipPath="url(#cfTable)" style={{ mixBlendMode: 'screen' }} /> : <ellipse cx={W / 2} cy="290" rx="300" ry="260" fill="url(#cfSun)" clipPath="url(#cfTable)" />}
             <rect x="-300" y="128" width={W + 600} height={H + 600} fill="url(#cfVig)" />
           </g>
