@@ -21,14 +21,15 @@ export function tierOf(f: MoveFacts): 0 | 1 | 2 | 3 {
 }
 
 export function sfxWord(f: MoveFacts): string {
-  // plain words in the player's language (interim set; the dialogue pass owns the final list)
-  if (f.mate) return tr(['CHECKMATE!', 'CHIẾU BÍ!'])
-  if (f.promotion || f.enPassant) return tr(['LEVEL UP!', 'LÊN CẤP!'])
-  if (f.sacrifice) return tr(['GAMBLE!', 'LIỀU!'])
+  // plain words in the player's language (list agreed with the dialogue pass)
+  if (f.mate) return tr(['SLAM!', 'RẦM!'])
+  if (f.promotion || f.enPassant) return tr(['WHOOSH!', 'VÙT!'])
+  if (f.sacrifice) return tr(['CRACK!', 'RẮC!'])
   if (f.check) return tr(['CHECK!', 'CHIẾU!'])
-  if (f.captured === 'q') return tr(['CRACK!', 'RẮC!'])
-  if (f.capture) return tr(['SMASH!', 'ĐẬP!'])
-  return tr(['BAM!', 'BỐP!'])
+  if (f.major) return tr(['CRASH!', 'CHOANG!'])
+  if (f.castleUnderAttack) return tr(['SLASH!', 'XOẸT!'])
+  if (f.capture) return f.piece === 'p' ? tr(['TAP!', 'CỘP!']) : tr(['SLASH!', 'XOẸT!'])
+  return tr(['CRACK!', 'RẮC!'])
 }
 
 export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {

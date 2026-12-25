@@ -223,11 +223,11 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const oIdx = Math.min(G.recs.length - 1, 7)
     const avgLoss = st.evalLossMoves ? st.evalLoss / st.evalLossMoves : 0
     const accuracy = Math.round(100 * Math.exp(-avgLoss / 220))
-    let sfxWord = 'DON'
-    if (reason === 'flag') sfxWord = 'SHAA'
-    else if (reason === 'checkmate') sfxWord = 'DON'
-    else if (result === 'draw') sfxWord = 'SHAA'
-    else if (reason === 'resign') sfxWord = 'BAKI'
+    let sfxWord = tr(['SLAM!', 'RẦM!'])
+    if (reason === 'flag') sfxWord = tr(['WHOOSH!', 'VÙT!'])
+    else if (reason === 'checkmate') sfxWord = tr(['SLAM!', 'RẦM!'])
+    else if (result === 'draw') sfxWord = tr(['WHOOSH!', 'VÙT!'])
+    else if (reason === 'resign') sfxWord = tr(['CRACK!', 'RẮC!'])
     const comp = mate?.comp
     const entryId = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
     const entry: ScoreEntry = {

@@ -104,6 +104,9 @@ export class CutDirector {
   private wordTex: THREE.CanvasTexture | null = null
   private wordKey = ''
   private roll = 0
+  private eyes: THREE.Group | null = null
+  private eyeGeo: THREE.SphereGeometry | null = null
+  private eyeMats: THREE.MeshBasicMaterial[] = []
 
   constructor(private sc: Scene3D) {}
 
@@ -163,7 +166,7 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
-    this.dropPanels(); this.dropChunks(); this.rt?.dispose(); this.rt = null
+    this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
     this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
@@ -197,6 +200,8 @@ export class CutDirector {
     }
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
+    sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 1 : 0 })
+    if (this.big) this.addEyes()
     this.build(this.pn())
     if (this.backMat) { this.backMat.uniforms.uBg.value.copy(this.big ? INK : PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#3a3a3a' : '#bdb8ab') }
     this.t0 = performance.now()
@@ -238,7 +243,7 @@ export class CutDirector {
     r.setClearColor(PAPER, 1)
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
     if (this.big) {
-      this.dropChunks()
+      this.dropChunks(); this.removeEyes()
       if (this.vic?.mesh.parent) sc.root.remove(this.vic.mesh)
       if (this.atk) { this.atk.mesh.position.copy(this.T); this.atk.mesh.position.y = 0; this.atk.mesh.quaternion.identity(); this.atk.mesh.scale.set(1, 1, 1) }
       if (this.wordSpr) this.wordSpr.visible = false
@@ -249,44 +254,69 @@ export class CutDirector {
     for (const it of sc.items.values()) it.mesh.visible = true
     if (this.ring) this.ring.visible = false
     sc.labels.visible = true; sc.overlays.visible = true; sc.darkShards = false
+    sc.tileMats.forEach((m) => { m.uniforms.uTone.value = 0 })
     this.spec = null; this.atk = null; this.vic = null
     sc.dirty = true
   }
 
 
   // ------------------------------------------------------------------ the big cut: a queen taken
+  /** an inked red eye on each side of the knight's head, for the cut only: it is what makes the silhouette read as a horse */
+  private addEyes() {
+    const it = this.atk
+    if (!it || it.type !== 'n') return
+    let inner: THREE.Object3D | null = null
+    it.mesh.traverse((o) => { if (!inner && (o as THREE.Mesh).isMesh && o.userData.pick) inner = o.parent })
+    if (!inner) return
+    this.eyeGeo ??= new THREE.SphereGeometry(1, 14, 10)
+    if (!this.eyeMats.length) this.eyeMats = [new THREE.MeshBasicMaterial({ color: INK }), new THREE.MeshBasicMaterial({ color: RED }), new THREE.MeshBasicMaterial({ color: PAPER })]
+    const g = new THREE.Group()
+    for (const z of [-1, 1]) {
+      const ring = new THREE.Mesh(this.eyeGeo, this.eyeMats[0]); ring.scale.set(0.085, 0.095, 0.05); ring.position.set(0.1, 1.27, z * 0.225)
+      const iris = new THREE.Mesh(this.eyeGeo, this.eyeMats[1]); iris.scale.set(0.058, 0.066, 0.05); iris.position.set(0.1, 1.27, z * 0.24)
+      const glint = new THREE.Mesh(this.eyeGeo, this.eyeMats[2]); glint.scale.set(0.016, 0.016, 0.016); glint.position.set(0.12, 1.295, z * 0.285)
+      g.add(ring, iris, glint)
+    }
+    ;(inner as THREE.Object3D).add(g); this.eyes = g
+  }
+  private removeEyes() { this.eyes?.parent?.remove(this.eyes); this.eyes = null }
+  /** a knight's profile runs along its local x; turn it to face the target so the camera beside the line sees a horse in profile */
+  private facing() {
+    const f0x = this.atk?.color === 'w' ? -1 : 1
+    return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(this.dir.x, this.dir.z) - Math.atan2(f0x, 0))
+  }
   private bigAxis() { return new THREE.Vector3(-this.dir.z, 0, this.dir.x) } // +angle about it tips a piece's head backwards, away from the target
 
   /** poses the knight and the queen for time t (ms into the cut; frozen while the blow is held) */
   private poseBig(t: number, now: number) {
     const { A, T, dir, atk, vic, tl } = this
-    const dd = Math.min(1.9, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -0.74)
+    const dd = Math.min(1.6, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -1.0)
     const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     if (atk) {
       const pos = A.clone()
       let th = 0, sx = 1, sy = 1, y = 0
       if (t < tl.tF) {
         pos.lerp(S, ease((t - 640) / (tl.tF - 640)))
-        th = 0.62 * ease((t - 60) / 330) - 0.8 * ease((t - 600) / 220)
+        th = 0.42 * ease((t - 60) / 330) - 0.5 * ease((t - 600) / 220)
         y = t > 640 ? 0.12 * Math.sin(Math.PI * Math.min(1, (t - 640) / 510)) : 0
       } else if (t < tl.hit) {
         const lt = t - tl.tF
         pos.copy(S)
-        if (lt < 300) { th = -0.18 + 0.78 * ease(lt / 190); y = 0.18 * ease(lt / 190) }
-        else { const u = Math.min(1, (lt - 300) / 120), e = u * u; pos.lerpVectors(S, Kp, e); th = 0.6 - 1.0 * e; y = 0.18 * (1 - e) }
+        if (lt < 300) { th = -0.1 + 0.4 * ease(lt / 190); y = 0.12 * ease(lt / 190) }
+        else { const u = Math.min(1, (lt - 300) / 120), e = u * u; pos.lerpVectors(S, Kp, e); th = 0.3 - 0.6 * e; y = 0.12 * (1 - e) }
       } else {
         pos.copy(Kp)
         const u = ease(post / 240)
-        sx = 1.22 - 0.22 * u; sy = 0.8 + 0.2 * u; th = -0.4 * (1 - u)
+        sx = 1.07 - 0.07 * u; sy = 0.93 + 0.07 * u; th = -0.3 * (1 - u)
         pos.lerp(T, ease((post - 400) / 600))
       }
       atk.mesh.position.set(pos.x, y, pos.z)
-      atk.mesh.quaternion.setFromAxisAngle(ax, th)
+      atk.mesh.quaternion.setFromAxisAngle(ax, th).multiply(this.facing())
       atk.mesh.scale.set(sx, sy, sx)
     }
     if (vic && vic.mesh.parent && !this.broke) {
       let amp = 0, th = 0, sx = 1, sy = 1
-      if (this.hit) { amp = 0.02; th = 0.42; sx = 1.24; sy = 0.78 }
+      if (this.hit) { amp = 0.014; th = 0.26; sx = 1.08; sy = 0.9 }
       else if (t > 250) { amp = 0.016 * ease((t - 250) / 900); th = t > tl.tF ? 0.1 * ease((t - tl.tF) / 300) : 0 }
       vic.mesh.position.set(T.x + (Math.random() - 0.5) * amp * 2, 0, T.z + (Math.random() - 0.5) * amp * 2)
       vic.mesh.quaternion.setFromAxisAngle(ax, th)
@@ -299,10 +329,10 @@ export class CutDirector {
     const { dir, perp, atk, vic, T } = this
     const ap = atk ? atk.mesh.position : this.A, vp = vic ? vic.mesh.position : T
     if (i === 0) { // extreme low angle: the knight rears up and blots out the light
-      const d = 1.0 - 0.3 * Math.min(1, lt / 0.45)
-      const pos = ap.clone().addScaledVector(perp, d).addScaledVector(dir, -0.15); pos.y = 0.05
-      this.focus(pos, ap.clone().setY(0.78), 78, aspect)
-      this.roll = -0.16
+      const d = 1.9 - 0.35 * Math.min(1, lt / 0.45)
+      const pos = ap.clone().addScaledVector(perp, d); pos.y = 0.3 // a low three-quarter-less side view: ears, eye and muzzle stay in the silhouette
+      this.focus(pos, ap.clone().setY(0.82), 50, aspect)
+      this.roll = -0.1
       return { ink: atk?.color === 'w', cen: [0.5, 0.45] as [number, number] }
     }
     if (i === 1) { // the queen's crown, filling the frame
@@ -311,27 +341,26 @@ export class CutDirector {
       this.roll = 0.13
       return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number] }
     }
-    const pos = ap.clone().addScaledVector(dir, -1.0).addScaledVector(perp, 0.3); pos.y = 0.1 // the run, seen from the floor behind the knight
-    this.focus(pos, T.clone().setY(0.5), 76, aspect)
-    this.roll = -0.1
-    return { ink: true, cen: [0.62, 0.5] as [number, number] }
+    const mid = ap.clone().addScaledVector(dir, 0.25) // the charge side-on: the whole knight, tight, running at the queen
+    const pos = mid.clone().addScaledVector(perp, 1.75); pos.y = 0.35
+    this.focus(pos, mid.clone().setY(0.55), 52, aspect)
+    this.roll = -0.07
+    return { ink: true, cen: [0.72, 0.5] as [number, number] }
   }
 
   private bigFinCam(t: number, now: number, aspect: number) {
     const { A, T, dir, perp, tl } = this
-    const dd = Math.min(1.9, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), C = T.clone().addScaledVector(dir, -0.37)
+    const dd = Math.min(1.6, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), C = T.clone().addScaledVector(dir, -0.5)
     const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
-    const camA = S.clone().addScaledVector(perp, 1.95 - 0.35 * ease(lt / 300)).addScaledVector(dir, 0.25); camA.y = 0.14
-    const lookA = S.clone().setY(0.8)
     const u = ease((lt - 300) / 120)
-    const M = S.clone().lerp(C, this.hit ? 1 : u).addScaledVector(dir, 0.75 * ease(post / 700)) // the camera whips along with the lunge and settles on the contact point
-    const d = this.hit ? 3.0 - 0.5 * ease(since / HOLD) + 1.1 * ease(post / 1500) : 3.2
-    const camB = M.clone().addScaledVector(perp, d); camB.y = 0.28 + 0.9 * ease(post / 1500)
-    const lookB = M.clone().setY(0.52 - 0.15 * ease(post / 1500))
-    const pos = camA.lerp(camB, u), look = lookA.lerp(lookB, u)
+    // one wide profile shot from the start: the rearing horse and the queen it faces, both whole; it slides along with the lunge and settles on the contact
+    const M = S.clone().lerp(T, 0.36).lerp(C, this.hit ? 1 : u).addScaledVector(dir, 0.75 * ease(post / 700))
+    const d = this.hit ? 3.5 - 0.2 * ease(since / HOLD) + 1.0 * ease(post / 1500) : 5.0 - 1.2 * ease(lt / 300)
+    const pos = M.clone().addScaledVector(perp, d); pos.y = 0.8 + 0.7 * ease(post / 1500)
+    const look = M.clone().setY(0.42 - 0.12 * ease(post / 1500))
     const shake = this.hit && post < 500 ? this.sc.shake * 0.12 : 0
-    this.focus(pos, look, 62 - 16 * u, aspect, shake)
-    this.roll = (-0.1 * (1 - u) + 0.1 * u) * (this.hit ? 1 - ease(post / 900) : 1)
+    this.focus(pos, look, 52, aspect, shake)
+    this.roll = (-0.06 + 0.12 * u) * (this.hit ? 1 - ease(post / 900) : 1)
   }
 
   private renderBig(now: number, w: number, h: number) {
@@ -429,18 +458,20 @@ export class CutDirector {
       g.restore()
       this.wordTex!.needsUpdate = true
     }
-    const age = now - this.impactAt
-    const pop = age < 150 ? 0.15 + 1.25 * ease(age / 150) : 1 + 0.4 * Math.max(0, 1 - (age - 150) / 170)
-    const fade = 1 - ease((age - 1350) / 300)
-    const C = this.T.clone().addScaledVector(this.dir, -0.37)
-    const toCam = this.cam.position.clone().sub(C).setY(0).normalize()
-    const spr = this.wordSpr, pos = C.clone().add(new THREE.Vector3(0, 1.5, 0)).addScaledVector(toCam, 0.5)
-    spr.position.copy(pos)
-    const dist = this.cam.position.distanceTo(pos), visH = 2 * dist * Math.tan((this.cam.fov * Math.PI) / 360)
-    const size = Math.min(0.42 * visH, 0.8 * visH * aspect) * pop * (0.85 + 0.15 * fade)
+    const age = now - this.impactAt - 150 // the contact is held for 0.15 s with no word, then the word bursts in
+    if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
+    const pop = age < 130 ? 0.15 + 1.25 * ease(age / 130) : 1 + 0.4 * Math.max(0, 1 - (age - 130) / 170)
+    const fade = 1 - ease((age - 1250) / 300)
+    const cam = this.cam
+    const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
+    const size = Math.min(0.36 * visH, 0.8 * visW) * pop * (0.85 + 0.15 * fade)
+    // the burst sits above the hit, in the top third, and is kept whole inside the frame
+    const half = size / visH, halfX = size / visW
+    const tx = Math.max(-1 + halfX * 1.02, Math.min(1 - halfX * 1.02, 0.02)), ty = Math.min(1 - half * 1.05, 0.66)
+    const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
+    const spr = this.wordSpr
+    spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
     spr.scale.set(size, size, 1)
-    const nd = pos.clone().project(this.cam), half = size / visH, ex = nd.y + half - 0.94 // keep the burst whole on screen
-    if (ex > 0) spr.position.y -= ex * visH * 0.5
     ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = -0.12
     spr.visible = fade > 0.01
   }

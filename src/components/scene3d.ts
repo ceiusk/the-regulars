@@ -72,9 +72,10 @@ void main(){
   gl_FragColor = vec4(col,1.0);
 }`
 const TILE_V = `varying vec3 vW; varying vec2 vU; void main(){ vU = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
-const TILE_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform float uDark; uniform vec3 uInk; uniform vec3 uPaper;
+const TILE_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform float uDark; uniform float uTone; uniform vec3 uInk; uniform vec3 uPaper;
 void main(){
   vec3 col = uPaper;
+  if(uDark < 0.5 && uTone > 0.5){ vec2 q = vW.xz*7.0; q.x += floor(q.y)*0.5; col = mix(uPaper, uInk, step(length(fract(q)-0.5), 0.2)); } // screentone on pale squares, cuts only
   if(uDark > 0.5){
     float hh = fract((vW.x+vW.z)*4.4);
     col = mix(uPaper, uInk, step(0.82, hh));
@@ -164,8 +165,11 @@ export class Scene3D {
   }
 
   // ----- setup
+  tileMats: THREE.ShaderMaterial[] = []
   private tileMat(dark: boolean) {
-    return new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
+    const m = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uTone: { value: 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
+    this.tileMats.push(m)
+    return m
   }
   private buildBoard() {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(8.7, 0.3, 8.7), new THREE.MeshBasicMaterial({ color: INK }))
