@@ -653,7 +653,16 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (ply < G.drawBlocked) { showSpoken(G.speech.declineLine()); return }
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
     if (acceptsDraw(evalBot, ply, G.grudge)) { showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'take', mode === 'nightmare') }); void finish('draw', 'agreement') }
-    else { G.drawBlocked = ply + 10; flashBody('smug', 1000); showSpoken(G.speech.declineLine()); force() } // turning the player's offer down: a gloating second
+    else { // turning the player's offer down: the same sore pose and grudge as when the bot's own offer is refused
+      G.drawBlocked = ply + 10
+      G.grudge = Math.min(100, G.grudge + Math.round(75 * GRUDGE_K[botId]))
+      G.sore = Math.min(100, G.sore + 75)
+      setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
+      setBodyTick((t) => t + 1)
+      flashBody('special', 1200)
+      if (botId !== 'monk') showSpoken(G.speech.declineLine())
+      force()
+    }
   }
   const resign = () => { setPanel(null); void finish('loss', 'resign') }
 

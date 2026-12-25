@@ -15,6 +15,7 @@ Các lệnh khác:
 
 ```bash
 npm run crop-panels   # Crop lại 14 panel + icon PWA tạm từ assets-upload/
+npm run room-assets   # Tách nền, khử ám xanh, chỉnh tone da và xuất bộ ảnh phòng vào public/assets/room/
 npm run build         # Build production vào dist/ (kèm PWA service worker)
 npm run preview       # Xem thử bản build tại local
 ```
@@ -27,7 +28,7 @@ Xem hướng dẫn chi tiết từng bước tại [DEPLOY.md](./DEPLOY.md).
 
 Luồng: Menu → Chọn chế độ (Normal / Rapid / Nightmare) → Chọn đối thủ → ván cờ. Cờ chuẩn (chess.js), engine chạy trong Web Worker, song ngữ Việt/Anh (nút VI/EN ở menu và Settings).
 Nightmare mở khoá sau khi thắng Monk: đối thủ mạnh hơn, 5 trái tim (mỗi inaccuracy/mistake/blunder trừ máu), thoại ác hơn. Normal có đi lại nước.
-Màn chọn đối thủ nằm trong `src/regulars/` (bản chỉnh nhẹ từ `OpponentSelect` gốc: đường dẫn ảnh, tiền tố lưu trữ, CSS gói trong `.regulars-shell`, chữ song ngữ).
+Màn chọn đối thủ nằm trong `src/regulars/`: một căn phòng liền mạch (nền interior, 6 cutout nhân vật, foreground), camera lia ngang rồi zoom theo `src/data/roomLayout.json`; không card, không panel, không chấm vị trí. Sau mỗi ván, kết quả ở lại trong phòng với hai lựa chọn **Ngồi lại** / **Đứng dậy**. Gói gốc nằm ở `assets-upload/room/`; chạy `npm run room-assets` khi thay asset phòng.
 
 ## Cấu trúc chính
 

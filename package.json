@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "crop-panels": "node scripts/crop-panels.mjs",
+    "room-assets": "node scripts/room-assets.mjs",
     "key-regulars": "node scripts/key-regulars.mjs"
   },
   "dependencies": {
