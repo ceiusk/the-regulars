@@ -74,4 +74,5 @@ export interface ScoreEntry {
   comp?: PieceComp[]
   flag?: boolean
   matingPiece?: PK
+  hp?: number // nightmare only: health left at the end (0-10, half-hearts)
 }
