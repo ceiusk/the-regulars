@@ -7,6 +7,7 @@ export interface RegularOpponent {
   locked: boolean;
   idleSrc: string;
   pickedSrc: string;
+  beaten?: boolean;
 }
 
 export const REGULARS: RegularOpponent[] = [
@@ -17,8 +18,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '400',
     quote: '...Thật luôn? Ok, một ván thôi.',
     locked: false,
-    idleSrc: 'assets/panels/intern-idle.jpg',
-    pickedSrc: 'assets/panels/intern-picked.jpg',
+    idleSrc: 'assets/panels/hd/intern-idle.webp',
+    pickedSrc: 'assets/panels/hd/intern-picked.webp',
   },
   {
     id: 'gremlin',
@@ -27,8 +28,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '800',
     quote: 'Heh. Đừng khóc khi thua nha.',
     locked: false,
-    idleSrc: 'assets/panels/gremlin-idle.jpg',
-    pickedSrc: 'assets/panels/gremlin-picked.jpg',
+    idleSrc: 'assets/panels/hd/gremlin-idle.webp',
+    pickedSrc: 'assets/panels/hd/gremlin-picked.webp',
   },
   {
     id: 'accountant',
@@ -37,8 +38,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '1200',
     quote: 'Ngồi đi. Đừng phí thời gian của tôi.',
     locked: false,
-    idleSrc: 'assets/panels/accountant-idle.jpg',
-    pickedSrc: 'assets/panels/accountant-picked.jpg',
+    idleSrc: 'assets/panels/hd/accountant-idle.webp',
+    pickedSrc: 'assets/panels/hd/accountant-picked.webp',
   },
   {
     id: 'monk',
@@ -47,8 +48,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '1600',
     quote: 'Ngồi.',
     locked: false,
-    idleSrc: 'assets/panels/monk-idle.jpg',
-    pickedSrc: 'assets/panels/monk-picked.jpg',
+    idleSrc: 'assets/panels/hd/monk-idle.webp',
+    pickedSrc: 'assets/panels/hd/monk-picked.webp',
   },
   {
     id: 'sumo',
@@ -57,8 +58,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '1800',
     quote: 'Ngồi xuống! Ăn hành no luôn!',
     locked: false,
-    idleSrc: 'assets/panels/sumo-idle.jpg',
-    pickedSrc: 'assets/panels/sumo-picked.jpg',
+    idleSrc: 'assets/panels/hd/sumo-idle.webp',
+    pickedSrc: 'assets/panels/hd/sumo-picked.webp',
   },
   {
     id: 'queen',
@@ -67,8 +68,8 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '2000',
     quote: 'Me? ...Được thôi.',
     locked: false,
-    idleSrc: 'assets/panels/queen-idle.jpg',
-    pickedSrc: 'assets/panels/queen-picked.jpg',
+    idleSrc: 'assets/panels/hd/queen-idle.webp',
+    pickedSrc: 'assets/panels/hd/queen-picked.webp',
   },
   {
     id: 'mirror',
@@ -77,7 +78,7 @@ export const REGULARS: RegularOpponent[] = [
     displayRating: '----',
     quote: '',
     locked: true,
-    idleSrc: 'assets/panels/mirror-idle.jpg',
-    pickedSrc: 'assets/panels/mirror-idle.jpg',
+    idleSrc: 'assets/panels/hd/mirror-idle.webp',
+    pickedSrc: 'assets/panels/hd/mirror-idle.webp',
   },
 ];

@@ -12,14 +12,14 @@ interface OpponentSelectProps {
 const BASE = import.meta.env.BASE_URL
 
 // Room mood per person: light colour [r,g,b], epithet [en, vi], chapter.
-const MOOD: Record<string, { ar: number; rgb: string; ch: string; epi: [string, string] }> = {
-  intern: { ar: 0.601, rgb: '255, 196, 120', ch: 'CH.1', epi: ['counter duty', 'trực quầy'] },
-  gremlin: { ar: 0.615, rgb: '140, 235, 170', ch: 'CH.2', epi: ['double pudding', 'pudding đôi'] },
-  accountant: { ar: 0.649, rgb: '255, 236, 170', ch: 'CH.3', epi: ['snack fund', 'quỹ ăn vặt'] },
-  monk: { ar: 0.719, rgb: '255, 170, 90', ch: 'CH.4', epi: ['the wobbly table', 'cái bàn khập khiễng'] },
-  sumo: { ar: 1.377, rgb: '255, 120, 96', ch: 'CH.5', epi: ['good push', 'cú đẩy đẹp'] },
-  queen: { ar: 1.354, rgb: '214, 160, 255', ch: 'CH.6', epi: ['deadline', 'hạn chót'] },
-  mirror: { ar: 0.767, rgb: '110, 225, 255', ch: 'CH.7', epi: ['', ''] },
+const MOOD: Record<string, { ar: number; op: string; mw: number; rgb: string; ch: string; epi: [string, string] }> = {
+  intern: { ar: 0.601, op: '50%', mw: 80, rgb: '255, 196, 120', ch: 'CH.1', epi: ['counter duty', 'trực quầy'] },
+  gremlin: { ar: 0.615, op: '50%', mw: 80, rgb: '140, 235, 170', ch: 'CH.2', epi: ['double pudding', 'pudding đôi'] },
+  accountant: { ar: 0.649, op: '50%', mw: 80, rgb: '255, 236, 170', ch: 'CH.3', epi: ['snack fund', 'quỹ ăn vặt'] },
+  monk: { ar: 0.719, op: '50%', mw: 80, rgb: '255, 170, 90', ch: 'CH.4', epi: ['the wobbly table', 'cái bàn khập khiễng'] },
+  sumo: { ar: 1.02, op: '63%', mw: 92, rgb: '255, 120, 96', ch: 'CH.5', epi: ['good push', 'cú đẩy đẹp'] },
+  queen: { ar: 1.05, op: '46%', mw: 92, rgb: '214, 160, 255', ch: 'CH.6', epi: ['deadline', 'hạn chót'] },
+  mirror: { ar: 0.767, op: '50%', mw: 80, rgb: '110, 225, 255', ch: 'CH.7', epi: ['', ''] },
 }
 const RAYS = Array.from({ length: 40 }, (_, i) => {
   const a = (i / 40) * Math.PI * 2, w = 0.035 + ((i * 7) % 5) * 0.012
@@ -29,10 +29,7 @@ const RAYS = Array.from({ length: 40 }, (_, i) => {
 const MOTES = Array.from({ length: 16 }, (_, i) => ({
   l: (i * 61) % 100, t: (i * 37) % 80, s: 2 + (i % 3), d: -((i * 1.7) % 9), u: 7 + (i % 5) * 2,
 }))
-const LAMPS = [6, 27, 49, 71, 92]
-const CUPS = [16, 58, 84]
-const NEAR_FACTOR = 1.55 // foreground slides this much faster than the far room
-const GHOST_FACTOR = 0.55 // big name behind the panel slides slower than the panel
+const NEAR_SCALE = 1.9 // foreground = out-of-focus copy of the user's own panorama, this much larger
 const SWIPE_TAP_THRESHOLD_PX = 40;
 const SNAP_THRESHOLD_PX = 48;
 const LAST_INDEX_KEY = 'last-opponent-index';
@@ -229,7 +226,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
   const clampedProgress = Math.max(0, Math.min(1, baseProgress + dragProgressDelta));
   const panoramaTranslateX = -clampedProgress * panoramaRangePx;
 
-  const nearTranslateX = -clampedProgress * panoramaRangePx * NEAR_FACTOR;
+  const nearTranslateX = -clampedProgress * Math.max(0, panoramaWidth * NEAR_SCALE - viewportWidth);
   const sitDown = () => {
     if (leaving) return;
     setLeaving(true);
@@ -274,9 +271,6 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
             className={`panel-track${isDragging ? ' is-dragging' : ''}`}
             style={{ transform: `translate3d(${panelVisualTranslateX}px, 0, 0)`, '--dx': `${panelVisualTranslateX}px` } as CSSProperties}
           >
-            <div className="ghost-name" aria-hidden="true" key={`g${activeIndex}`}>
-              {activeOpponent.displayName.toUpperCase()}
-            </div>
             <svg className="rays" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
               {RAYS.map((pts, i) => <polygon key={i} points={pts} />)}
             </svg>
@@ -286,7 +280,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
                 <div
                   className={`panel-frame${isPopping ? ' is-popping' : ''}${isShaking ? ' is-shaking' : ''}`}
                   data-panel-frame="true"
-                  style={{ '--ar': mood.ar } as CSSProperties}
+                  style={{ '--ar': mood.ar, '--op': mood.op, '--mw': `${mood.mw}vw` } as CSSProperties}
                   data-opponent-id={activeOpponent.id}
                   data-state={showPickedState ? 'picked' : 'idle'}
                   role="button"
@@ -338,24 +332,8 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
         </div>
 
         <div className="near-layer" aria-hidden="true">
-          <div
-            className={`near-track${isDragging ? ' is-dragging' : ''}`}
-            style={{ transform: `translate3d(${nearTranslateX}px, 0, 0)`, width: `${viewportWidth + panoramaRangePx * NEAR_FACTOR}px` }}
-          >
-            {LAMPS.map((x, i) => (
-              <div key={x} className="lamp" style={{ left: `${x}%`, animationDelay: `${-i * 1.3}s`, '--len': `${10 + (i % 3) * 12}px` } as CSSProperties}>
-                <b className="cord" />
-                <b className="shade" />
-                <b className="bulb" />
-              </div>
-            ))}
-            <div className="table-top" />
-            {CUPS.map((x, i) => (
-              <div key={x} className="cup" style={{ left: `${x}%` }}>
-                <svg viewBox="0 0 24 30" className="steam"><path d="M8 28C4 22 12 18 8 12C5 8 10 4 8 0" /><path d="M16 28C12 21 20 18 16 11" style={{ animationDelay: `${-1.1 - i}s` }} /></svg>
-                <b />
-              </div>
-            ))}
+          <div className={`near-track${isDragging ? ' is-dragging' : ''}`} style={{ transform: `translate3d(${nearTranslateX}px, 0, 0)` }}>
+            <img src={`${BASE}assets/cafe_panorama.webp`} alt="" className="near-img" draggable={false} />
           </div>
         </div>
       </section>
@@ -369,7 +347,7 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
         }}
       >
         <div className="identity-row" key={`i${activeIndex}`}>
-          <h1 className="opponent-name">{activeOpponent.displayName}</h1>
+          <h1 className={`opponent-name${activeOpponent.displayName.length > 8 ? ' long' : ''}`}>{activeOpponent.displayName}</h1>
           <span className="strength" aria-hidden="true">
             {Array.from({ length: 8 }, (_, i) => (
               <i key={i} className={!activeOpponent.locked && i < Math.ceil(activeOpponent.rating / 300) ? 'on' : ''} style={{ height: 6 + i * 2 }} />
@@ -392,7 +370,12 @@ export default function OpponentSelect({ opponents, onSitDown }: OpponentSelectP
             <button type="button" className="sit-down-button" onClick={sitDown}>
               {tr(['Sit down', 'Ngồi xuống'])}
             </button>
-          ) : null}
+          ) : (
+            <span className="hint">{activeOpponent.locked ? tr(['Not yet', 'Chưa tới lúc']) : tr(['Tap to pick', 'Chạm để chọn'])}</span>
+          )}
+          {!activeOpponent.locked && (
+            <span className={`record${activeOpponent.beaten ? ' won' : ''}`}>{activeOpponent.beaten ? tr(['Beaten', 'Đã thắng']) : tr(['Not beaten', 'Chưa thắng'])}</span>
+          )}
         </div>
 
         <div className="position-dots" role="tablist" aria-label="Vị trí đối thủ">
