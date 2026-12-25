@@ -220,7 +220,7 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
   const word = useMemo(() => ({ rot: (rng(cut.id)() * 6 - 9).toFixed(1) }), [cut.id])
   const d = (ms: number) => ({ animationDelay: `${ms}ms` })
   const big = isBig({ kind: cut.kind!, panels: cut.panels ?? 2 }) // the big cut draws its own flash-free impact and word inside the 3D scene
-  const hitAt = big ? tl.hit + 300 + 1100 : tl.hit // its bot line waits for the quiet after the break
+  const hitAt = big ? tl.hit + 300 + 1500 : tl.hit // its bot line waits for the quiet after the break
   return (
     <div className={`cut c3d k-${cut.kind}`} key={cut.id} onPointerDown={done}>
       {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}

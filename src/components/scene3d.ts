@@ -61,13 +61,13 @@ void main(){
 const TILT = -0.62
 const OUT_V = `uniform float uW; attribute vec3 hn; varying vec3 vP; void main(){ vP = position; float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
 const OUT_F = `uniform vec3 uC; uniform vec4 uCl[3]; varying vec3 vP; void main(){ for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } gl_FragColor = vec4(uC,1.0); }`
-const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes;
+const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes; uniform float uMin;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
   float r = length((uv-vec2(0.5,0.48))*vec2(uRes.x/uRes.y,1.0));
   vec2 q = gl_FragCoord.xy/(uRes.y/95.0); q.x += floor(q.y)*0.5;
   float cell = length(fract(q)-0.5);
-  float rad = clamp((r-0.3)/0.45, 0.0, 1.0)*0.66;
+  float rad = max(clamp((r-0.3)/0.45, 0.0, 1.0)*0.66, uMin);
   vec3 col = mix(uPaper, uInk, step(cell, rad));
   gl_FragColor = vec4(col,1.0);
 }`
@@ -166,6 +166,7 @@ export class Scene3D {
 
   // ----- setup
   tileMats: THREE.ShaderMaterial[] = []
+  bgMat: THREE.ShaderMaterial | null = null
   private tileMat(dark: boolean) {
     const m = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: TILE_F, uniforms: { uDark: { value: dark ? 1 : 0 }, uTone: { value: 0 }, uInk: { value: INK }, uPaper: { value: PAPER } } })
     this.tileMats.push(m)
@@ -176,7 +177,8 @@ export class Scene3D {
     frame.position.y = -0.17
     this.scene.add(frame)
     const rim = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.3, 9.0), new THREE.MeshBasicMaterial({ color: PAPER })); rim.position.y = -0.2; this.scene.add(rim)
-    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res } })
+    const bgm = new THREE.ShaderMaterial({ vertexShader: TILE_V, fragmentShader: BG_F, uniforms: { uInk: { value: INK }, uPaper: { value: PAPER }, uRes: this.res, uMin: { value: 0 } } })
+    this.bgMat = bgm
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), bgm); bg.position.y = -0.4; this.scene.add(bg)
     const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2)
     const dark = this.tileMat(true), light = this.tileMat(false)

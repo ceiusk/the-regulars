@@ -24,7 +24,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return { tF: 1150, hit: 1570, total: 3500, at: [0, 250, 500] }
+  if (isBig(spec)) return { tF: 1150, hit: 1570, total: 3900, at: [0, 250, 500] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -59,7 +59,8 @@ void main(){
   float n = 96.0; float id = floor(a*n); float cell = fract(a*n);
   float hh = h1(id); float wid = 0.14 + 0.62*hh*hh;
   float spoke = step(abs(cell-0.5), wid*0.5) * step(0.07 + 0.22*h1(id+17.0), r) * step(h1(id+3.0), uK);
-  gl_FragColor = vec4(mix(uBg, uLn, spoke), 1.0);
+  vec2 q = vPx/(uSize.y/46.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), 0.17*(1.0-uK)); // the quiet after the break is screentone, not blank paper
+  gl_FragColor = vec4(mix(uBg, uLn, max(spoke, dt)), 1.0);
 }`
 const BACK_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uSize;
 void main(){ vec2 q = vPx/(uSize.y/60.0); q.x += floor(q.y)*0.5; float d = step(length(fract(q)-0.5), 0.2); gl_FragColor = vec4(mix(uBg, uLn, d*0.9), 1.0); }`
@@ -106,6 +107,7 @@ export class CutDirector {
   private roll = 0
   private eyes: THREE.Group | null = null
   private eyeGeo: THREE.SphereGeometry | null = null
+  private eyeBox: THREE.BoxGeometry | null = null
   private eyeMats: THREE.MeshBasicMaterial[] = []
 
   constructor(private sc: Scene3D) {}
@@ -166,7 +168,7 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
-    this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
+    this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
     this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
@@ -201,6 +203,7 @@ export class CutDirector {
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
     sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 1 : 0 })
+    if (sc.bgMat) sc.bgMat.uniforms.uMin.value = this.big ? 0.3 : 0
     if (this.big) this.addEyes()
     this.build(this.pn())
     if (this.backMat) { this.backMat.uniforms.uBg.value.copy(this.big ? INK : PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#3a3a3a' : '#bdb8ab') }
@@ -255,6 +258,7 @@ export class CutDirector {
     if (this.ring) this.ring.visible = false
     sc.labels.visible = true; sc.overlays.visible = true; sc.darkShards = false
     sc.tileMats.forEach((m) => { m.uniforms.uTone.value = 0 })
+    if (sc.bgMat) sc.bgMat.uniforms.uMin.value = 0
     this.spec = null; this.atk = null; this.vic = null
     sc.dirty = true
   }
@@ -269,13 +273,14 @@ export class CutDirector {
     it.mesh.traverse((o) => { if (!inner && (o as THREE.Mesh).isMesh && o.userData.pick) inner = o.parent })
     if (!inner) return
     this.eyeGeo ??= new THREE.SphereGeometry(1, 14, 10)
-    if (!this.eyeMats.length) this.eyeMats = [new THREE.MeshBasicMaterial({ color: INK }), new THREE.MeshBasicMaterial({ color: RED }), new THREE.MeshBasicMaterial({ color: PAPER })]
+    if (!this.eyeMats.length) this.eyeMats = [new THREE.MeshBasicMaterial({ color: INK }), new THREE.MeshBasicMaterial({ color: RED })]
     const g = new THREE.Group()
-    for (const z of [-1, 1]) {
-      const ring = new THREE.Mesh(this.eyeGeo, this.eyeMats[0]); ring.scale.set(0.085, 0.095, 0.05); ring.position.set(0.1, 1.27, z * 0.225)
-      const iris = new THREE.Mesh(this.eyeGeo, this.eyeMats[1]); iris.scale.set(0.058, 0.066, 0.05); iris.position.set(0.1, 1.27, z * 0.24)
-      const glint = new THREE.Mesh(this.eyeGeo, this.eyeMats[2]); glint.scale.set(0.016, 0.016, 0.016); glint.position.set(0.12, 1.295, z * 0.285)
-      g.add(ring, iris, glint)
+    for (const z of [-1, 1]) { // a narrow slit slanting down toward the muzzle, under a heavy brow: menacing, not startled
+      const rot = -0.42 * z
+      const brow = new THREE.Mesh(this.eyeBox ??= new THREE.BoxGeometry(1, 1, 1), this.eyeMats[0]); brow.scale.set(0.2, 0.034, 0.05); brow.position.set(0.1, 1.325, z * 0.215); brow.rotation.z = rot * 1.15
+      const ring = new THREE.Mesh(this.eyeGeo, this.eyeMats[0]); ring.scale.set(0.105, 0.05, 0.05); ring.position.set(0.1, 1.265, z * 0.225); ring.rotation.z = rot
+      const iris = new THREE.Mesh(this.eyeGeo, this.eyeMats[1]); iris.scale.set(0.088, 0.03, 0.05); iris.position.set(0.1, 1.265, z * 0.238); iris.rotation.z = rot
+      g.add(brow, ring, iris)
     }
     ;(inner as THREE.Object3D).add(g); this.eyes = g
   }
@@ -374,7 +379,7 @@ export class CutDirector {
     else if (this.hit) t = now - this.t0
     if (this.hit && !this.broke && !held) { this.broke = true; this.breakVictim(); this.ringAt = now; sc.shake = 1.4 }
     this.poseBig(t, now)
-    if (!held) this.stepChunks(this.broke && now - this.impactAt - HOLD < 450 ? dt * 0.4 : dt) // the first beat of the break hangs in slow motion
+    if (!held) this.stepChunks(this.broke && now - this.impactAt - HOLD < 750 ? dt * 0.33 : dt) // the first beat of the break hangs in slow motion
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
     r.setClearColor(INK, 1); r.clear()
     if (t < tl.tF) {
@@ -461,13 +466,13 @@ export class CutDirector {
     const age = now - this.impactAt - 150 // the contact is held for 0.15 s with no word, then the word bursts in
     if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
     const pop = age < 130 ? 0.15 + 1.25 * ease(age / 130) : 1 + 0.4 * Math.max(0, 1 - (age - 130) / 170)
-    const fade = 1 - ease((age - 1250) / 300)
+    const fade = 1 - ease((age - 1650) / 300)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
-    const size = Math.min(0.36 * visH, 0.8 * visW) * pop * (0.85 + 0.15 * fade)
+    const size = Math.min(0.27 * visH, 0.7 * visW) * pop * (0.85 + 0.15 * fade)
     // the burst sits above the hit, in the top third, and is kept whole inside the frame
     const half = size / visH, halfX = size / visW
-    const tx = Math.max(-1 + halfX * 1.02, Math.min(1 - halfX * 1.02, 0.02)), ty = Math.min(1 - half * 1.05, 0.66)
+    const tx = Math.max(-1 + halfX * 1.02, Math.min(1 - halfX * 1.02, -0.6)), ty = Math.min(1 - half * 1.05, 0.7) // to the upper left, clear of the queen's crown
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
