@@ -29,7 +29,7 @@ export function Climax({ e }: { e: ScoreEntry }) {
           </div>
         ))}
       </div>
-      <div className="sub3">{e.mateName ?? (e.flag ? 'FLAG FALL' : e.reason.toUpperCase())}</div>
+      <div className="sub3">{e.mateName ? viMate(e.mateName) : e.flag ? tr(['FLAG FALL', 'RỚT CỜ']) : tr(REASON[e.reason] ?? [e.reason.toUpperCase()])}</div>
     </div>
   )
 }
@@ -37,12 +37,12 @@ export function Climax({ e }: { e: ScoreEntry }) {
 type Kind = 'win' | 'loss' | 'draw' | 'hearts'
 const NM_HEARTS = 5
 
-const REASON: Record<string, [string, string]> = {
+export const REASON: Record<string, [string, string]> = {
   checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HẾT NƯỚC ĐI'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
   resign: ['RESIGNED', 'XIN THUA'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
-const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
-const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE 5+0', 'NIGHTMARE 5+0'] } as const
+export const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
+export const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE 5+0', 'NIGHTMARE 5+0'] } as const
 const BOX = 6 / 5 // hero panel width / height (css aspect-ratio)
 const base = (p: string) => import.meta.env.BASE_URL + p
 
