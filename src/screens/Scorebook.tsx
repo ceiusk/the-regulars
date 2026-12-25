@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { useState } from 'react'
 import { getScorebook } from '../game/storage'
 import { storyOf } from '../data/story'
@@ -19,7 +20,7 @@ export function Scorebook({ onBack, openId }: { onBack: () => void; openId?: str
     const st = storyOf(open.botId)
     return (
       <div className="screen scorebook">
-        <header className="bar"><button onClick={() => { sfx.pageTurn(); setOpen(null) }}>‹ BINDER</button><b>CH.{open.chapterNo}</b></header>
+        <header className="bar"><button onClick={() => { sfx.pageTurn(); setOpen(null) }}>{tr(['‹ BINDER', '‹ SỔ'])}</button><b>CH.{open.chapterNo}</b></header>
         <div className="page">
           <div className="pagehead"><b>{st.name.toUpperCase()}</b> <span className={'res ' + open.result}>{open.result.toUpperCase()}</span></div>
           <Climax e={open} />
@@ -30,7 +31,7 @@ export function Scorebook({ onBack, openId }: { onBack: () => void; openId?: str
           {msg && <p className="note">{msg}</p>}
       {preview && <img className="export-prev" src={preview} alt="exported page, 1080 by 1920. long-press to save" />}
           <div className="btnrow">
-            <button onClick={async () => { setMsg('rendering…'); try { const r = await shareOrDownload(open); setMsg(r.how === 'shared' ? 'shared.' : 'downloaded.'); setPreview(r.url) } catch (err) { console.error(err); setMsg('export failed.') } }}>EXPORT PAGE</button>
+            <button onClick={async () => { setMsg(tr(['rendering…', 'Đang tạo ảnh…'])); try { const r = await shareOrDownload(open); setMsg(r.how === 'shared' ? tr(['shared.', 'Đã chia sẻ.']) : tr(['downloaded.', 'Đã tải về.'])); setPreview(r.url) } catch (err) { console.error(err); setMsg('export failed.') } }}>EXPORT PAGE</button>
             <button onClick={onBack}>CH.0</button>
           </div>
         </div>
@@ -39,7 +40,7 @@ export function Scorebook({ onBack, openId }: { onBack: () => void; openId?: str
   }
   return (
     <div className="screen scorebook">
-      <header className="bar"><button onClick={onBack}>‹ CH.0</button><b>SCOREBOOK</b></header>
+      <header className="bar"><button onClick={onBack}>‹ CH.0</button><b>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</b></header>
       {entries.length === 0 && <p className="empty">the binder is empty. play a chapter.</p>}
       <div className="binder">
         {entries.map((e) => (

@@ -31,7 +31,7 @@ export function ModePick({ mode, color, onColor, onPick, onBack }: { mode: Mode;
   const cards: { id: Mode | 'nightmare'; name: string; line: string }[] = [
     { id: 'normal', name: tr(['NORMAL', 'THƯỜNG']), line: tr(['no clock. take your time. takebacks allowed.', 'không đồng hồ. cứ thong thả. được đi lại nước.']) },
     { id: 'rapid', name: tr(['RAPID', 'NHANH']), line: tr(['10 minutes each. no increment.', 'mỗi bên 10 phút. không cộng giờ.']) },
-    { id: 'nightmare', name: 'NIGHTMARE', line: unlocked ? tr(['stronger regulars. five hearts. meaner lines.', 'đối thủ mạnh hơn. năm trái tim. thoại ác hơn.']) : tr(['the lights are off. not yet.', 'đèn đã tắt. chưa phải lúc.']) },
+    { id: 'nightmare', name: 'NIGHTMARE', line: unlocked ? tr(['five minutes each. five hearts. stronger regulars.', 'mỗi bên 5 phút. năm trái tim. đối thủ mạnh hơn.']) : tr(['the lights are off. not yet.', 'đèn đã tắt. chưa phải lúc.']) },
   ]
   return (
     <div className={'screen modepick' + (getLang() === 'vi' ? ' vn' : '')}>

@@ -644,3 +644,31 @@ body.reduced .stage-opp, body.reduced .stage-opp * { animation: none !important;
 .stage-opp .o-art .botface { inset: 0; }
 .o-say { bottom: auto; top: calc(100% - 10px); pointer-events: none; }
 .stage-opp .bubble.seatb { box-shadow: 3px 3px 0 var(--ink); }
+
+/* player bar with a clock: clock sits beside the name, hearts stay on the right */
+.seat.me .seat-head { align-items: center; gap: 8px; }
+.seat.me .seat-head .clock { margin: 0; font-size: 18px; min-width: 0; padding: 0 6px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); color: var(--ink); }
+.seat.me .seat-head .clock.danger2 { color: var(--paper); }
+.col.game.nm .clock { color: var(--ink); }
+.col.game.nm .clock.danger2 { color: var(--paper); }
+.seat.me .bubble.seatb span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.col.game.nm .hearts svg { width: 22px; height: 22px; }
+.col.game.nm .seat.me .clock.mono { color: var(--ink); }
+.col.game.nm .seat.me .clock.danger2 { color: var(--paper); }
+
+/* Vietnamese reads better in normal sentence case; the english UI keeps its lowercase look */
+html[lang='vi'] .bubble, html[lang='vi'] .titles b, html[lang='vi'] .mp .sub, html[lang='vi'] .page h2, html[lang='vi'] .setrow { text-transform: none; }
+
+/* scope: reticle on the enemy pieces the last move now threatens */
+.b25lock { transform-box: fill-box; transform-origin: center; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes lockon { 0%, 38% { opacity: 0; transform: scale(2.3) rotate(-70deg); } 39% { opacity: 1; } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+.scopemark { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; z-index: 7; pointer-events: none; animation: lockon .6s cubic-bezier(.2,.8,.2,1) both; }
+body.reduced .b25lock, body.reduced .scopemark { animation: none; }
+
+/* bot draw offer: a slim bar over the dock, board stays visible */
+.drawoffer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--paper, #f4efe4); border-top: 3px solid var(--ink); font-family: var(--sans); font-weight: 700; font-size: 13px; }
+.drawoffer span { flex: 1; letter-spacing: .04em; }
+.drawoffer button { min-height: 40px; padding: 2px 14px; }
+.col.game.nm .drawoffer { background: #1a1312; color: #eee1d4; }
+.drawoffer button { background: #fff; color: #111; border: 2px solid #111; font-weight: 800; letter-spacing: .06em; }
+.drawoffer button.danger { background: #c4231f; color: #fff; }
