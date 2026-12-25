@@ -18,23 +18,23 @@ export const ART: Record<BotId, { idle: number; picked: number; r: number }> = {
 // HD frames (public/assets/panels/hd): eye line (fraction of height) and height / width per frame
 type F = { e: number; r: number }
 const HD: Record<BotId, { idle: F; picked: F }> = {
-  intern: { idle: { e: 0.5, r: 1509 / 900 }, picked: { e: 0.5, r: 1221 / 732 } },
-  gremlin: { idle: { e: 0.44, r: 1509 / 936 }, picked: { e: 0.5, r: 1221 / 756 } },
-  accountant: { idle: { e: 0.4, r: 1509 / 1017 }, picked: { e: 0.43, r: 1221 / 822 } },
-  monk: { idle: { e: 0.3, r: 1389 / 1185 }, picked: { e: 0.3, r: 1128 / 963 } },
-  sumo: { idle: { e: 0.27, r: 1389 / 1734 }, picked: { e: 0.28, r: 1128 / 1407 } },
-  queen: { idle: { e: 0.3, r: 1476 / 1848 }, picked: { e: 0.27, r: 1194 / 1497 } },
+  intern: { idle: { e: 0.512, r: 1509 / 900 }, picked: { e: 0.43, r: 1221 / 732 } },
+  gremlin: { idle: { e: 0.47, r: 1509 / 936 }, picked: { e: 0.42, r: 1221 / 756 } },
+  accountant: { idle: { e: 0.435, r: 1509 / 1017 }, picked: { e: 0.357, r: 1221 / 822 } },
+  monk: { idle: { e: 0.3, r: 1389 / 1185 }, picked: { e: 0.287, r: 1128 / 963 } },
+  sumo: { idle: { e: 0.27, r: 1389 / 1734 }, picked: { e: 0.24, r: 1128 / 1407 } },
+  queen: { idle: { e: 0.396, r: 1476 / 1848 }, picked: { e: 0.254, r: 1194 / 1497 } },
   mirror: { idle: { e: 0.38, r: 1476 / 1068 }, picked: { e: 0.4, r: 1194 / 864 } },
 }
 
 /** object-position y (%) that puts the eyes a little above the middle of a box with the given width/height ratio */
-export const posY = (e: number, r: number, box: number) => {
+export const posY = (e: number, r: number, box: number, at = 0.46) => {
   const H = r, B = 1 / box // image height and box height, in units of box width
-  return H <= B ? 50 : Math.max(0, Math.min(100, ((e * H - 0.46 * B) / (H - B)) * 100))
+  return H <= B ? 50 : Math.max(0, Math.min(100, ((e * H - at * B) / (H - B)) * 100))
 }
 
 /** The user's art, two frames per regular. Mood only changes which frame shows and how it moves (zoom, shake, tint). */
-export function BotFace({ id, mood, nonce, className }: { id: BotId; mood: Mood; nonce: number; className?: string }) {
+export function BotFace({ id, mood, nonce, className, at }: { id: BotId; mood: Mood; nonce: number; className?: string; at?: number }) {
   const [live, setLive] = useState<Mood>('calm')
   const [box, setBox] = useState(1.7)
   const ref = useRef<HTMLDivElement>(null)
@@ -57,8 +57,8 @@ export function BotFace({ id, mood, nonce, className }: { id: BotId; mood: Mood;
   const a = HD[id]
   return (
     <div ref={ref} className={`botface ${live} ${className ?? ''}`} data-bot={id}>
-      <img src={`${BASE}assets/panels/hd/${id}-idle.webp`} alt="" draggable={false} style={{ opacity: picked ? 0 : 1, objectPosition: `50% ${posY(a.idle.e, a.idle.r, box)}%` }} />
-      <img src={`${BASE}assets/panels/hd/${id}-picked.webp`} alt="" draggable={false} style={{ opacity: picked ? 1 : 0, objectPosition: `50% ${posY(a.picked.e, a.picked.r, box)}%` }} />
+      <img src={`${BASE}assets/panels/hd/${id}-idle.webp`} alt="" draggable={false} style={{ opacity: picked ? 0 : 1, objectPosition: `50% ${posY(a.idle.e, a.idle.r, box, at)}%` }} />
+      <img src={`${BASE}assets/panels/hd/${id}-picked.webp`} alt="" draggable={false} style={{ opacity: picked ? 1 : 0, objectPosition: `50% ${posY(a.picked.e, a.picked.r, box, at)}%` }} />
     </div>
   )
 }

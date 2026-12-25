@@ -89,7 +89,7 @@ small { font-family: var(--sans); font-weight: 600; font-size: 10px; letter-spac
 /* ---------- game layout ---------- */
 .game-root { display: grid; grid-template-columns: 1fr minmax(0, 560px) 1fr; }
 .side { display: none; }
-.col.game { --game-chrome: 266px; --bs: min(100vw, 560px, calc(100dvh - var(--game-chrome) - var(--sat) - var(--sab))); height: 100dvh; width: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; position: relative; padding: var(--sat) 0 var(--sab); grid-column: 2; overflow: hidden; }
+.col.game { --game-chrome: 256px; --bs: min(100vw, 560px, calc(100dvh - var(--game-chrome) - var(--sat) - var(--sab))); height: 100dvh; width: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; position: relative; padding: var(--sat) 0 var(--sab); grid-column: 2; overflow: hidden; }
 .panel { flex: none; display: flex; align-items: stretch; gap: 8px; padding: 6px 10px; border-top: 4px solid var(--ink); border-bottom: 4px solid var(--ink); background: var(--paper); position: relative; }
 .panel.opp { height: 86px; }
 .panel.me { height: 80px; }
@@ -557,3 +557,16 @@ body.reduced .botface img { animation: none !important; }
 .col.game.nm .seat.me.low { animation: none; box-shadow: inset 0 0 28px rgba(255,0,0,.55); }
 .col.game.nm .seat.me.low .hearts svg { animation: beat 1s steps(2, end) infinite; }
 body.reduced .stage-opp, body.reduced .stage-opp * { animation: none !important; }
+
+.col.game.nm .bubble { color: var(--ink); }
+.seat.me { height: 44px; }
+.seat.me .seat-head { min-height: 0; }
+
+.seat.me { height: 48px; padding: 4px 10px; }
+.seat-body.me { flex-direction: row; align-items: center; gap: 8px; }
+.seat-body.me .me-l { flex: none; display: flex; flex-direction: column; gap: 0; }
+.seat-body.me .me-r { flex: none; display: flex; align-items: center; margin-left: auto; }
+.seat.me .seat-say.you { position: static; flex: 1; min-width: 0; display: flex; justify-content: flex-start; }
+.seat.me .bubble.seatb { font-size: 12px; line-height: 1.15; padding: 3px 8px; border-width: 2px; max-width: 100%; }
+.seat.me .caps { height: 14px; } .seat.me .cap { width: 14px; height: 14px; }
+.seat.me .hearts { margin: 0; }

@@ -570,6 +570,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const flipped = G.playerColor === 'b'
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
+  useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = topCut && topCut.tier === 2 && !reduced ? topCut.square : null
   const mateColor = topCut && topCut.tier === 3 && !topCut.flag && !reduced ? (topCut.mover === 'w' ? 'b' : 'w') : null
   const botSide = G.botColor
@@ -618,7 +619,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       )}
       <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         <section className={'stage-opp ' + moodOn + clockCls(oppRem)} data-bot={botId}>
-          <BotFace id={botId} mood={mood.k} nonce={mood.n} />
+          <BotFace id={botId} mood={mood.k} nonce={mood.n} at={0.58} />
           <i className="sl" /><i className="shade" />
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
@@ -652,10 +653,16 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           )}
         </div>
         <section className={'seat me' + clockCls(myRem) + (mode === 'nightmare' && G.hp <= 2 ? ' low' : '')}>
-          <div className="seat-body">
-            <div className="seat-head">
-              <b className="nm">{tr(['YOU', 'BẠN'])}</b>
-              <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
+          <div className="seat-body me">
+            <div className="me-l">
+              <div className="seat-head">
+                <b className="nm">{tr(['YOU', 'BẠN'])}</b>
+                <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
+              </div>
+              <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
+            </div>
+            <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
+            <div className="me-r">
               {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
               {mode === 'nightmare' && (
                 <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
@@ -672,8 +679,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
                 </div>
               )}
             </div>
-            <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
-            <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
           </div>
         </section>
         <nav className="dock">
@@ -719,7 +724,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           </div>
         )}
-        {topCut && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
+        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
       </main>
       <aside className="side right">
         <h4>SCOREBOOK</h4>
