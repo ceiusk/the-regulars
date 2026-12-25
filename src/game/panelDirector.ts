@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { Move } from 'chess.js'
 import type { MoveFacts } from './moveFacts'
 import type { Cut, PK, Spoken } from './types'
@@ -20,14 +21,14 @@ export function tierOf(f: MoveFacts): 0 | 1 | 2 | 3 {
 }
 
 export function sfxWord(f: MoveFacts): string {
-  if (f.mate) return 'DON'
-  if (f.promotion || f.enPassant) return 'SHAA'
-  if (f.sacrifice) return 'BAKI'
-  if (f.check) return 'DOKUN'
-  if (f.major) return 'GON'
-  if (f.castleUnderAttack) return 'ZAA'
-  if (f.capture) return f.piece === 'p' ? 'DON' : 'ZAA'
-  return 'BAKI'
+  // plain words in the player's language (interim set; the dialogue pass owns the final list)
+  if (f.mate) return tr(['CHECKMATE!', 'CHIẾU BÍ!'])
+  if (f.promotion || f.enPassant) return tr(['LEVEL UP!', 'LÊN CẤP!'])
+  if (f.sacrifice) return tr(['GAMBLE!', 'LIỀU!'])
+  if (f.check) return tr(['CHECK!', 'CHIẾU!'])
+  if (f.captured === 'q') return tr(['CRACK!', 'RẮC!'])
+  if (f.capture) return tr(['SMASH!', 'ĐẬP!'])
+  return tr(['BAM!', 'BỐP!'])
 }
 
 export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {

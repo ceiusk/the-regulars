@@ -7,7 +7,12 @@ import type { Scene3D, Item } from './scene3d'
 // Learned from how Action Chess paces its cuts (how many panels, what gets a close-up); the code and look are our own.
 
 export type CutKind = 'capture' | 'solo' | 'check' | 'promo' | 'mate'
-export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 'w' | 'b'; from: string; to: string }
+export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 'w' | 'b'; from: string; to: string; word?: string }
+/** local-space clip planes of a broken piece's chunk; the default never clips */
+export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
+/** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
+export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'capture' && s.panels === 3
+const HOLD = 300 // ms the frame is held on the blow
 
 const FILES = 'abcdefgh'
 const INK = new THREE.Color('#111111'), PAPER = new THREE.Color('#f4f1ea'), RED = new THREE.Color('#d92323')
@@ -19,6 +24,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
+  if (isBig(spec)) return { tF: 1150, hit: 1570, total: 3500, at: [0, 250, 500] }
   if (k === 'promo') return { tF: 0, hit: 820, total: 1700, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -29,6 +35,7 @@ export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
 const LAYOUT: Record<number, number[][][]> = {
   1: [[[0, 0.27], [1, 0.19], [1, 0.73], [0, 0.81]]],
   2: [[[0, 0], [1, 0], [1, 0.47], [0, 0.55]], [[0, 0.58], [1, 0.5], [1, 1], [0, 1]]],
+  4: [[[0, 0], [1, 0], [1, 0.5], [0, 0.6]], [[0, 0.63], [0.56, 0.615], [0.5, 1], [0, 1]], [[0.585, 0.613], [1, 0.6], [1, 1], [0.535, 1]]], // the big cut: one tall panel, two narrow ones under it
   3: [[[0, 0], [1, 0], [1, 0.3], [0, 0.37]], [[0, 0.395], [1, 0.325], [1, 0.665], [0, 0.72]], [[0, 0.745], [1, 0.69], [1, 1], [0, 1]]],
 }
 
@@ -44,6 +51,15 @@ void main(){
   vec2 q = vPx/(uSize.y/42.0); q.x += floor(q.y)*0.5; float dt = step(length(fract(q)-0.5), clamp((r-0.35)*0.55, 0.0, 0.5));
   vec3 bg = mix(uBg, uLn, max(spoke, dt));
   gl_FragColor = vec4(t.rgb + bg*(1.0-t.a), 1.0);
+}`
+const FIN_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uCen; uniform vec2 uSize; uniform float uSeed; uniform float uK;
+float h1(float n){ return fract(sin(n*91.3458+uSeed*7.13)*43758.5453); }
+void main(){
+  vec2 d = vPx - uCen; float r = length(d)/uSize.y; float a = atan(d.y, d.x)/6.2831853 + 0.5;
+  float n = 96.0; float id = floor(a*n); float cell = fract(a*n);
+  float hh = h1(id); float wid = 0.14 + 0.62*hh*hh;
+  float spoke = step(abs(cell-0.5), wid*0.5) * step(0.07 + 0.22*h1(id+17.0), r) * step(h1(id+3.0), uK);
+  gl_FragColor = vec4(mix(uBg, uLn, spoke), 1.0);
 }`
 const BACK_F = `precision highp float; varying vec2 vUv; varying vec2 vPx; uniform vec3 uBg; uniform vec3 uLn; uniform vec2 uSize;
 void main(){ vec2 q = vPx/(uSize.y/60.0); q.x += floor(q.y)*0.5; float d = step(length(fract(q)-0.5), 0.2); gl_FragColor = vec4(mix(uBg, uLn, d*0.9), 1.0); }`
@@ -75,9 +91,23 @@ export class CutDirector {
   private size = ''
   private ring: THREE.Mesh | null = null
   private ringAt = -1
+  // the big cut
+  private big = false
+  private holdEnd = 0
+  private impactAt = 0
+  private broke = false
+  private lastNow = 0
+  private finMat: THREE.ShaderMaterial | null = null
+  private finScene = new THREE.Scene()
+  private chunks: { p: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; mats: THREE.ShaderMaterial[] }[] = []
+  private wordSpr: THREE.Sprite | null = null
+  private wordTex: THREE.CanvasTexture | null = null
+  private wordKey = ''
+  private roll = 0
 
   constructor(private sc: Scene3D) {}
 
+  private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? 4 : s.panels }
   private wh() { return [this.sc.canvas.clientWidth, this.sc.canvas.clientHeight] as const }
 
   /** (re)build the render target and the panel meshes when the stage size or the layout changes; all GPU objects are reused between cuts */
@@ -106,10 +136,10 @@ export class CutDirector {
     }
     this.panels = (LAYOUT[panelsN] ?? LAYOUT[2]).map((frac) => {
       const poly = frac.map(([fx, fy]) => [fx * w, (1 - fy) * h])
-      const ys = poly.map((p) => p[1]), bbox: [number, number, number, number] = [0, Math.min(...ys), w, Math.max(...ys)]
+      const ys = poly.map((p) => p[1]), xs = poly.map((p) => p[0]), bbox: [number, number, number, number] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
       const c = poly.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0])
       const inner = poly.map((p) => { const dx = c[0] - p[0], dy = c[1] - p[1], l = Math.hypot(dx, dy) || 1; return [p[0] + (dx / l) * 3.4, p[1] + (dy / l) * 3.4] })
-      const mat = new THREE.ShaderMaterial({ vertexShader: COMP_V, fragmentShader: COMP_F, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTex: { value: rt.texture }, uBg: { value: new THREE.Color() }, uLn: { value: new THREE.Color() }, uCen: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(w, bbox[3] - bbox[1]) }, uSeed: { value: 0 } } })
+      const mat = new THREE.ShaderMaterial({ vertexShader: COMP_V, fragmentShader: COMP_F, depthTest: false, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTex: { value: rt.texture }, uBg: { value: new THREE.Color() }, uLn: { value: new THREE.Color() }, uCen: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(bbox[2] - bbox[0], bbox[3] - bbox[1]) }, uSeed: { value: 0 } } })
       const border = new THREE.Mesh(geo(poly, bbox), new THREE.MeshBasicMaterial({ color: INK, depthTest: false, side: THREE.DoubleSide }))
       const face = new THREE.Mesh(geo(inner, bbox), mat)
       border.renderOrder = 1; face.renderOrder = 2
@@ -133,7 +163,8 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
-    this.dropPanels(); this.rt?.dispose(); this.rt = null
+    this.dropPanels(); this.dropChunks(); this.rt?.dispose(); this.rt = null
+    this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
   }
@@ -143,6 +174,7 @@ export class CutDirector {
     const sc = this.sc
     if (this.active) this.stop()
     this.spec = spec; this.tl = cutTimeline(spec); this.hit = false; this.active = true; this.ringAt = -1
+    this.big = isBig(spec); this.broke = false; this.holdEnd = 0; this.lastNow = 0; this.roll = 0
     if (spec.kind !== 'capture' && sc.dying) sc.flushDying()
     sc.tweens.length = 0
     for (const it of sc.items.values()) it.mesh.scale.set(1, 1, 1) // a move tween cut short must not leave a piece half-grown
@@ -156,7 +188,7 @@ export class CutDirector {
     const enemy = spec.mover === 'w' ? 'b' : 'w'
     this.atk = sc.items.get(spec.to) ?? null
     this.vic = null
-    if (spec.kind === 'capture' && sc.dying) { this.atk = sc.dying.atk; this.vic = sc.dying.victim; this.F.copy(sc.dying.victim.mesh.position) }
+    if (spec.kind === 'capture' && sc.dying) { this.atk = sc.dying.atk; this.vic = sc.dying.victim; this.F.copy(sc.dying.victim.mesh.position); if (this.big) { clearTimeout(sc.dying.timer); sc.dying = null } } // the big cut owns the strike
     else if (spec.kind === 'mate' || spec.kind === 'check') { this.vic = [...sc.items.values()].find((i) => i.type === 'k' && i.color === enemy) ?? null; if (this.vic) this.F.copy(this.vic.mesh.position) }
     if (this.atk) { this.atk.mesh.position.copy(this.A); this.atk.mesh.position.y = 0 }
     if (spec.kind === 'promo') { // charge up as a pawn, the new piece appears at the strike
@@ -165,7 +197,8 @@ export class CutDirector {
     }
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
-    this.build(spec.kind === 'promo' ? 1 : spec.panels)
+    this.build(this.pn())
+    if (this.backMat) { this.backMat.uniforms.uBg.value.copy(this.big ? INK : PAPER); this.backMat.uniforms.uLn.value.set(this.big ? '#3a3a3a' : '#bdb8ab') }
     this.t0 = performance.now()
     if (!this.ring) {
       const g = new THREE.RingGeometry(0.86, 1, 56); g.rotateX(-Math.PI / 2)
@@ -204,7 +237,13 @@ export class CutDirector {
     r.setViewport(0, 0, sc.canvas.clientWidth, sc.canvas.clientHeight)
     r.setClearColor(PAPER, 1)
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
-    if (sc.dying) sc.flushDying()
+    if (this.big) {
+      this.dropChunks()
+      if (this.vic?.mesh.parent) sc.root.remove(this.vic.mesh)
+      if (this.atk) { this.atk.mesh.position.copy(this.T); this.atk.mesh.position.y = 0; this.atk.mesh.quaternion.identity(); this.atk.mesh.scale.set(1, 1, 1) }
+      if (this.wordSpr) this.wordSpr.visible = false
+      this.hit = true
+    } else if (sc.dying) sc.flushDying()
     else if (this.atk) { this.atk.mesh.position.copy(this.T); this.atk.mesh.position.y = 0 }
     if (this.spec?.kind === 'capture' && this.vic && !this.hit) sc.root.remove(this.vic.mesh)
     for (const it of sc.items.values()) it.mesh.visible = true
@@ -212,6 +251,266 @@ export class CutDirector {
     sc.labels.visible = true; sc.overlays.visible = true; sc.darkShards = false
     this.spec = null; this.atk = null; this.vic = null
     sc.dirty = true
+  }
+
+
+  // ------------------------------------------------------------------ the big cut: a queen taken
+  private bigAxis() { return new THREE.Vector3(-this.dir.z, 0, this.dir.x) } // +angle about it tips a piece's head backwards, away from the target
+
+  /** poses the knight and the queen for time t (ms into the cut; frozen while the blow is held) */
+  private poseBig(t: number, now: number) {
+    const { A, T, dir, atk, vic, tl } = this
+    const dd = Math.min(1.9, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -0.74)
+    const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
+    if (atk) {
+      const pos = A.clone()
+      let th = 0, sx = 1, sy = 1, y = 0
+      if (t < tl.tF) {
+        pos.lerp(S, ease((t - 640) / (tl.tF - 640)))
+        th = 0.62 * ease((t - 60) / 330) - 0.8 * ease((t - 600) / 220)
+        y = t > 640 ? 0.12 * Math.sin(Math.PI * Math.min(1, (t - 640) / 510)) : 0
+      } else if (t < tl.hit) {
+        const lt = t - tl.tF
+        pos.copy(S)
+        if (lt < 300) { th = -0.18 + 0.78 * ease(lt / 190); y = 0.18 * ease(lt / 190) }
+        else { const u = Math.min(1, (lt - 300) / 120), e = u * u; pos.lerpVectors(S, Kp, e); th = 0.6 - 1.0 * e; y = 0.18 * (1 - e) }
+      } else {
+        pos.copy(Kp)
+        const u = ease(post / 240)
+        sx = 1.22 - 0.22 * u; sy = 0.8 + 0.2 * u; th = -0.4 * (1 - u)
+        pos.lerp(T, ease((post - 400) / 600))
+      }
+      atk.mesh.position.set(pos.x, y, pos.z)
+      atk.mesh.quaternion.setFromAxisAngle(ax, th)
+      atk.mesh.scale.set(sx, sy, sx)
+    }
+    if (vic && vic.mesh.parent && !this.broke) {
+      let amp = 0, th = 0, sx = 1, sy = 1
+      if (this.hit) { amp = 0.02; th = 0.42; sx = 1.24; sy = 0.78 }
+      else if (t > 250) { amp = 0.016 * ease((t - 250) / 900); th = t > tl.tF ? 0.1 * ease((t - tl.tF) / 300) : 0 }
+      vic.mesh.position.set(T.x + (Math.random() - 0.5) * amp * 2, 0, T.z + (Math.random() - 0.5) * amp * 2)
+      vic.mesh.quaternion.setFromAxisAngle(ax, th)
+      vic.mesh.scale.set(sx, sy, sx)
+    }
+  }
+
+  /** cameras of the three panels: the attacker from the floor, the victim's crown, the run seen from behind */
+  private bigShot(i: number, lt: number, aspect: number) {
+    const { dir, perp, atk, vic, T } = this
+    const ap = atk ? atk.mesh.position : this.A, vp = vic ? vic.mesh.position : T
+    if (i === 0) { // extreme low angle: the knight rears up and blots out the light
+      const d = 1.0 - 0.3 * Math.min(1, lt / 0.45)
+      const pos = ap.clone().addScaledVector(perp, d).addScaledVector(dir, -0.15); pos.y = 0.05
+      this.focus(pos, ap.clone().setY(0.78), 78, aspect)
+      this.roll = -0.16
+      return { ink: atk?.color === 'w', cen: [0.5, 0.45] as [number, number] }
+    }
+    if (i === 1) { // the queen's crown, filling the frame
+      const pos = vp.clone().addScaledVector(dir, -0.95).addScaledVector(perp, 0.4); pos.y = 1.35
+      this.focus(pos, vp.clone().setY(1.22), 38, aspect, 0.012)
+      this.roll = 0.13
+      return { ink: vic?.color === 'w', cen: [0.5, 0.45] as [number, number] }
+    }
+    const pos = ap.clone().addScaledVector(dir, -1.0).addScaledVector(perp, 0.3); pos.y = 0.1 // the run, seen from the floor behind the knight
+    this.focus(pos, T.clone().setY(0.5), 76, aspect)
+    this.roll = -0.1
+    return { ink: true, cen: [0.62, 0.5] as [number, number] }
+  }
+
+  private bigFinCam(t: number, now: number, aspect: number) {
+    const { A, T, dir, perp, tl } = this
+    const dd = Math.min(1.9, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), C = T.clone().addScaledVector(dir, -0.37)
+    const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
+    const camA = S.clone().addScaledVector(perp, 1.95 - 0.35 * ease(lt / 300)).addScaledVector(dir, 0.25); camA.y = 0.14
+    const lookA = S.clone().setY(0.8)
+    const u = ease((lt - 300) / 120)
+    const M = S.clone().lerp(C, this.hit ? 1 : u).addScaledVector(dir, 0.75 * ease(post / 700)) // the camera whips along with the lunge and settles on the contact point
+    const d = this.hit ? 3.0 - 0.5 * ease(since / HOLD) + 1.1 * ease(post / 1500) : 3.2
+    const camB = M.clone().addScaledVector(perp, d); camB.y = 0.28 + 0.9 * ease(post / 1500)
+    const lookB = M.clone().setY(0.52 - 0.15 * ease(post / 1500))
+    const pos = camA.lerp(camB, u), look = lookA.lerp(lookB, u)
+    const shake = this.hit && post < 500 ? this.sc.shake * 0.12 : 0
+    this.focus(pos, look, 62 - 16 * u, aspect, shake)
+    this.roll = (-0.1 * (1 - u) + 0.1 * u) * (this.hit ? 1 - ease(post / 900) : 1)
+  }
+
+  private renderBig(now: number, w: number, h: number) {
+    const sc = this.sc, r = sc.renderer, tl = this.tl
+    const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0
+    this.lastNow = now
+    let t = now - this.t0
+    if (!this.hit && t >= tl.hit) { this.hit = true; this.impactAt = now; this.holdEnd = now + HOLD; this.t0 += HOLD; sc.shake = 1.6 }
+    const held = this.hit && now < this.holdEnd
+    if (held) t = tl.hit
+    else if (this.hit) t = now - this.t0
+    if (this.hit && !this.broke && !held) { this.broke = true; this.breakVictim(); this.ringAt = now; sc.shake = 1.4 }
+    this.poseBig(t, now)
+    if (!held) this.stepChunks(this.broke && now - this.impactAt - HOLD < 450 ? dt * 0.4 : dt) // the first beat of the break hangs in slow motion
+    r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
+    r.setClearColor(INK, 1); r.clear()
+    if (t < tl.tF) {
+      this.compScene.children.forEach((c) => { c.visible = false })
+      r.render(this.backScene, this.ortho)
+      this.panels.forEach((p, i) => {
+        const at = tl.at[i] ?? 0
+        if (t < at) return
+        const [bx, by, bx2, by2] = p.bbox, bw = bx2 - bx, bh = by2 - by
+        const shot = this.bigShot(i, (t - at) / 1000, bw / bh)
+        this.cam.rotateZ(this.roll)
+        this.show(this.lookAt, i === 0 ? 1.6 : 2.2); if (this.vic && !this.broke) this.vic.mesh.visible = i !== 0; this.clearSightline()
+        const rw = Math.round(bw * sc.px), rh = Math.round(bh * sc.px)
+        this.rt!.viewport.set(0, 0, rw, rh); this.rt!.scissor.set(0, 0, rw, rh); this.rt!.scissorTest = true // set before binding: three copies them when the target is bound
+        r.setRenderTarget(this.rt)
+        r.setClearColor(0x000000, 0); r.clear()
+        r.render(sc.scene, this.cam)
+        r.setRenderTarget(null); r.setViewport(0, 0, w, h)
+        const side = i === 2 ? 1 : -1, start = i === 0 ? 0.4 : 1.08 // the first panel is already arriving when the cut begins
+        const off = side * (1 - ease((t - at) / (i === 0 ? 120 : 170))) * w * start
+        const u = p.mat.uniforms
+        u.uBg.value.copy(shot.ink ? INK : PAPER); u.uLn.value.copy(shot.ink ? PAPER : INK)
+        u.uCen.value.set(shot.cen[0] * bw, (1 - shot.cen[1]) * bh); u.uSeed.value = Math.floor(now / 70) % 97
+        this.compScene.children.forEach((c) => { c.visible = c === p.border || c === p.face })
+        p.border.position.x = off; p.face.position.x = off
+        r.render(this.compScene, this.ortho)
+        void by
+      })
+    } else { // the page: anticipation, the blow held, the break, then quiet
+      this.bigFinCam(t, now, w / h)
+      this.cam.rotateZ(this.roll)
+      const post = this.hit ? Math.max(0, now - this.impactAt - HOLD) : 0, a = ease((post - 700) / 800)
+      if (!this.finMat) {
+        this.finMat = new THREE.ShaderMaterial({ vertexShader: COMP_V, fragmentShader: FIN_F, depthTest: false, depthWrite: false, uniforms: { uBg: { value: new THREE.Color() }, uLn: { value: new THREE.Color() }, uCen: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2(w, h) }, uSeed: { value: 0 }, uK: { value: 1 } } })
+        const fm = new THREE.Mesh(this.backMesh!.geometry, this.finMat); fm.frustumCulled = false
+        this.finScene.add(fm)
+      }
+      const fm = this.finScene.children[0] as THREE.Mesh
+      fm.scale.set(w, h, 1); fm.position.set(w / 2, h / 2, 0)
+      const C = this.T.clone().addScaledVector(this.dir, -0.37).setY(0.7).project(this.cam)
+      const u = this.finMat.uniforms
+      u.uSize.value.set(w, h); u.uCen.value.set((C.x * 0.5 + 0.5) * w, (C.y * 0.5 + 0.5) * h)
+      u.uBg.value.copy(INK).lerp(PAPER, a); u.uLn.value.copy(PAPER).lerp(INK, a); u.uK.value = this.hit ? 1 - a : 0.75 + 0.25 * ease((t - tl.tF) / 400)
+      u.uSeed.value = this.hit && post < 700 ? Math.floor(now / 55) % 97 : 3
+      r.render(this.finScene, this.ortho); r.clearDepth()
+      this.show(this.F, 3.8); if (this.vic && !this.broke) this.vic.mesh.visible = true; this.clearSightline()
+      r.render(sc.scene, this.cam)
+      this.tickRing(now)
+      this.drawWord(now, w / h)
+    }
+    sc.shake *= 0.9
+  }
+
+  /** the word is part of the blow: a jagged burst in the scene that pops out of the contact point */
+  private drawWord(now: number, aspect: number) {
+    const sc = this.sc, spec = this.spec!, word = (spec.word ?? '').toUpperCase()
+    if (!this.hit || !word) { if (this.wordSpr) this.wordSpr.visible = false; return }
+    if (!this.wordSpr) {
+      const c = document.createElement('canvas'); c.width = c.height = 512
+      this.wordTex = new THREE.CanvasTexture(c)
+      this.wordSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wordTex, transparent: true, depthTest: false, depthWrite: false }))
+      this.wordSpr.renderOrder = 50
+    }
+    if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
+    if (this.wordKey !== word) {
+      this.wordKey = word
+      const c = this.wordTex!.image as HTMLCanvasElement, g = c.getContext('2d')!
+      g.clearRect(0, 0, 512, 512)
+      const rnd = (n: number) => { const x = Math.sin(n * 127.1 + spec.id * 311.7) * 43758.5; return x - Math.floor(x) }
+      const star = (R: number, ox: number, oy: number) => { g.beginPath(); const N = 20; for (let i = 0; i < N * 2; i++) { const a = (i / (N * 2)) * Math.PI * 2, rr = R * (i % 2 ? 0.66 : 0.88 + 0.12 * rnd(i)); g.lineTo(256 + ox + Math.cos(a) * rr, 256 + oy + Math.sin(a) * rr) } g.closePath() }
+      g.lineJoin = 'miter'
+      star(246, 8, 8); g.fillStyle = '#111'; g.fill()
+      star(240, 0, 0); g.fillStyle = '#f4f1ea'; g.fill(); g.lineWidth = 12; g.strokeStyle = '#111'; g.stroke()
+      const fam = getComputedStyle(document.documentElement).getPropertyValue('--display').trim() || 'Impact, sans-serif'
+      let size = 210; g.font = `${size}px ${fam}`
+      const wd = g.measureText(word).width; if (wd > 340) { size *= 340 / wd; g.font = `${size}px ${fam}` }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'
+      g.save(); g.translate(256, 262); g.rotate(-0.1)
+      g.lineWidth = size * 0.2; g.strokeStyle = '#111'; g.strokeText(word, 0, 0)
+      g.fillStyle = '#d92323'; g.fillText(word, 0, 0)
+      g.restore()
+      this.wordTex!.needsUpdate = true
+    }
+    const age = now - this.impactAt
+    const pop = age < 150 ? 0.15 + 1.25 * ease(age / 150) : 1 + 0.4 * Math.max(0, 1 - (age - 150) / 170)
+    const fade = 1 - ease((age - 1350) / 300)
+    const C = this.T.clone().addScaledVector(this.dir, -0.37)
+    const toCam = this.cam.position.clone().sub(C).setY(0).normalize()
+    const spr = this.wordSpr, pos = C.clone().add(new THREE.Vector3(0, 1.5, 0)).addScaledVector(toCam, 0.5)
+    spr.position.copy(pos)
+    const dist = this.cam.position.distanceTo(pos), visH = 2 * dist * Math.tan((this.cam.fov * Math.PI) / 360)
+    const size = Math.min(0.42 * visH, 0.8 * visH * aspect) * pop * (0.85 + 0.15 * fade)
+    spr.scale.set(size, size, 1)
+    const nd = pos.clone().project(this.cam), half = size / visH, ex = nd.y + half - 0.94 // keep the burst whole on screen
+    if (ex > 0) spr.position.y -= ex * visH * 0.5
+    ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = -0.12
+    spr.visible = fade > 0.01
+  }
+
+  /** the queen cracks along her own shape: the body is cut into slabs by slightly tilted planes, each slab is a clone of the piece clipped in its own space */
+  private breakVictim() {
+    const sc = this.sc, vic = this.vic
+    if (!vic) return
+    let body: THREE.Mesh | null = null
+    vic.mesh.traverse((o) => { if (!body && (o as THREE.Mesh).isMesh && o.userData.pick) body = o as THREE.Mesh })
+    const bm = body as THREE.Mesh | null
+    if (!bm) { sc.root.remove(vic.mesh); return }
+    const geo = bm.geometry; if (!geo.boundingBox) geo.computeBoundingBox()
+    const y0 = geo.boundingBox!.min.y, H = geo.boundingBox!.max.y - y0
+    const grp = vic.mesh.children[0], s = grp.scale.x
+    const q = vic.mesh.quaternion.clone(), vp = vic.mesh.position.clone()
+    const levels = [0.2, 0.45, 0.68, 0.85].map((f) => y0 + H * (f + (Math.random() - 0.5) * 0.06))
+    const tilt = () => new THREE.Vector3((Math.random() - 0.5) * 0.9, 1, (Math.random() - 0.5) * 0.9)
+    const cuts = levels.map((y) => { const n = tilt(); return { n, y } })
+    const above = (i: number) => new THREE.Vector4(-cuts[i].n.x, -cuts[i].n.y, -cuts[i].n.z, cuts[i].y) // keeps what lies above cut i
+    const below = (i: number) => new THREE.Vector4(cuts[i].n.x, cuts[i].n.y, cuts[i].n.z, -cuts[i].y)
+    const none = new THREE.Vector4(0, 0, 0, -1e3)
+    const defs: { pl: THREE.Vector4[]; f0: number; f1: number; side: number }[] = [
+      { pl: [below(0), new THREE.Vector4(1, 0, 0.25, 0), none], f0: 0, f1: 0.2, side: -1 },
+      { pl: [below(0), new THREE.Vector4(-1, 0, -0.25, 0), none], f0: 0, f1: 0.2, side: 1 },
+      { pl: [above(0), below(1), none], f0: 0.2, f1: 0.45, side: 0 },
+      { pl: [above(1), below(2), none], f0: 0.45, f1: 0.68, side: 0 },
+      { pl: [above(2), below(3), none], f0: 0.68, f1: 0.85, side: 0 },
+      { pl: [above(3), none, none], f0: 0.85, f1: 1, side: 0 },
+    ]
+    const ax = this.bigAxis()
+    for (const d of defs) {
+      const cy = (y0 + H * (d.f0 + d.f1) / 2) * s
+      const off = new THREE.Vector3(0, cy, 0).applyQuaternion(q)
+      const c = vic.mesh.clone(true)
+      const mats: THREE.ShaderMaterial[] = []
+      c.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (!m.isMesh) return
+        const mt = m.material as THREE.Material
+        if ((mt as THREE.ShaderMaterial).uniforms?.uCl) {
+          const cm = (mt as THREE.ShaderMaterial).clone()
+          cm.uniforms.uCl = { value: d.pl.map((v) => v.clone()) }
+          if (cm.uniforms.uBlack) cm.side = THREE.DoubleSide
+          mats.push(cm); m.material = cm
+        } else m.visible = false // detail lines and the shadow stay with the board
+      })
+      c.position.copy(off).negate(); c.quaternion.copy(q); c.scale.set(1, 1, 1)
+      const pivot = new THREE.Group(); pivot.position.copy(vp).add(off); pivot.add(c)
+      sc.root.add(pivot)
+      const f = (d.f0 + d.f1) / 2
+      const v = this.dir.clone().multiplyScalar(0.9 + 2.4 * f * f).add(new THREE.Vector3(0, 1.3 + 2.4 * f, 0)).addScaledVector(this.perp, d.side * 1.3 + (Math.random() - 0.5) * 0.8)
+      const w = ax.clone().multiplyScalar(-(1.5 + 5.5 * f)).add(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3))
+      this.chunks.push({ p: pivot, v, w, mats })
+    }
+    sc.root.remove(vic.mesh)
+  }
+
+  private stepChunks(dt: number) {
+    for (const c of this.chunks) {
+      c.v.y -= 11 * dt
+      c.p.position.addScaledVector(c.v, dt)
+      const ang = c.w.length() * dt
+      if (ang > 1e-5) c.p.rotateOnWorldAxis(c.w.clone().normalize(), ang)
+      if (c.p.position.y < 0.24) { c.p.position.y = 0.24; c.v.y *= -0.28; c.v.x *= 0.62; c.v.z *= 0.62; c.w.multiplyScalar(0.55) }
+    }
+  }
+  private dropChunks() {
+    for (const c of this.chunks) { this.sc.root.remove(c.p); c.mats.forEach((m) => m.dispose()) }
+    this.chunks = []
   }
 
   // ------------------------------------------------------------------ helpers
@@ -267,7 +566,8 @@ export class CutDirector {
     const sc = this.sc, r = sc.renderer, spec = this.spec, tl = this.tl
     const [w, h] = this.wh()
     if (!w || !h) return
-    this.build(spec.kind === 'promo' ? 1 : spec.panels)
+    this.build(this.pn())
+    if (this.big) { this.renderBig(now, w, h); return }
     let t = now - this.t0
     this.place(t)
     if (!this.hit && t >= tl.hit) { // the strike lands: hit-stop, shake, the victim bursts
@@ -295,8 +595,8 @@ export class CutDirector {
         const shot = this.shot(spec.kind === 'solo' || spec.kind === 'check' ? 'dash' : i === 0 ? 'hero' : i === 1 ? 'victim' : 'dash', (t - at) / 1000, bw / bh)
         this.show(shot.near, 2.7); this.clearSightline()
         const rw = Math.round(bw * sc.px), rh = Math.round(bh * sc.px)
+        this.rt!.viewport.set(0, 0, rw, rh); this.rt!.scissor.set(0, 0, rw, rh); this.rt!.scissorTest = true // set before binding: three copies them when the target is bound
         r.setRenderTarget(this.rt)
-        this.rt!.viewport.set(0, 0, rw, rh); this.rt!.scissor.set(0, 0, rw, rh); this.rt!.scissorTest = true
         r.setClearColor(0x000000, 0); r.clear()
         r.render(sc.scene, this.cam)
         r.setRenderTarget(null); r.setViewport(0, 0, w, h)

@@ -574,7 +574,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const topCut = cuts[0]
   const scope = G.over || intro ? [] : scopeTargets(chess)
   const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
-  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square } : null), [stageOn, topCut])
+  const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.sfx } : null), [stageOn, topCut])
   const botSide = G.botColor
   const plySans = chess.history()
   const oppRem = remaining(botSide)

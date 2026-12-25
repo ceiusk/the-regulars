@@ -3,7 +3,7 @@ import type { Cut } from '../game/types'
 import { Silhouette, INK, PAPER } from './Piece'
 import { DialogueBubble } from './DialogueBubble'
 import { cutMs } from '../game/panelDirector'
-import { cutTimeline } from './cutDirector'
+import { cutTimeline, isBig } from './cutDirector'
 
 const RED = '#d92323'
 
@@ -219,17 +219,18 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
   const tl = cutTimeline({ kind: cut.kind!, panels: cut.panels ?? 2 })
   const word = useMemo(() => ({ rot: (rng(cut.id)() * 6 - 9).toFixed(1) }), [cut.id])
   const d = (ms: number) => ({ animationDelay: `${ms}ms` })
-  const hitAt = tl.hit
+  const big = isBig({ kind: cut.kind!, panels: cut.panels ?? 2 }) // the big cut draws its own flash-free impact and word inside the 3D scene
+  const hitAt = big ? tl.hit + 300 + 1100 : tl.hit // its bot line waits for the quiet after the break
   return (
     <div className={`cut c3d k-${cut.kind}`} key={cut.id} onPointerDown={done}>
-      {tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
-      <i className="c3flash hit" style={d(hitAt)} />
-      <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>
-      <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>
+      {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
+      {!big && <i className="c3flash hit" style={d(hitAt)} />}
+      {!big && <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>}
+      {!big && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
       <div className="sq-tag">{cut.square}</div>
       {cut.sub && cut.kind === 'mate' && <div className="sub3 c3sub" style={d(hitAt + 420)}>{cut.sub}</div>}
       {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 760)}><small>CHAPTER</small>{cut.title}</div>}
-      {cut.line && <div className="cut-line c3line" style={d(hitAt + 260)}><DialogueBubble line={{ ...cut.line }} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
+      {cut.line && <div className="cut-line c3line" style={d(hitAt + (big ? 0 : 260))}><DialogueBubble line={{ ...cut.line }} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
     </div>
   )
 }

@@ -515,3 +515,8 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .c3d.k-mate .c3flash.hit { background: #fff; }
 .hitword { position: absolute; z-index: 8; transform: translate(-50%, -110%) rotate(-7deg); font-family: var(--display); font-size: 26px; letter-spacing: -.02em; color: var(--red); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; pointer-events: none; animation: hitword .7s ease-out both; text-transform: uppercase; }
 @keyframes hitword { 0% { opacity: 0; transform: translate(-50%, -80%) rotate(-7deg) scale(2); } 20% { opacity: 1; transform: translate(-50%, -110%) rotate(-7deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -150%) rotate(-7deg); } }
+
+/* 3D cuts: the opponent's line is big enough to read on a phone, sitting above the bottom edge */
+.c3d .c3line { height: auto; bottom: calc(var(--sab) + 44px); display: flex; justify-content: center; }
+.c3d .c3line .bubble { position: relative; left: auto; right: auto; top: auto; bottom: auto; max-width: 88%; font-size: 19px; line-height: 1.25; padding: 10px 16px; border-width: 4px; box-shadow: 4px 4px 0 var(--ink); text-transform: none; }
+.c3d .c3line .bubble.thought { border-radius: 22px; }

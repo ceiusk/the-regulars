@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { PIECE_MESH } from './pieceMesh'
-import { CutDirector, type CutSpec } from './cutDirector'
+import { CutDirector, noClip, type CutSpec } from './cutDirector'
 
 // Original Panelmate 3D board: ink-and-paper toon shading, halftone dots, diagonal hatching, inverted-hull outlines.
 const INK = new THREE.Color('#111111')
@@ -36,9 +36,11 @@ function meshBody(t: PieceKind): THREE.BufferGeometry {
 const KN_TURN = 1.15
 
 // ---------- materials ----------
-const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; void main(){ vY = position.y; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
-const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
+const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vP; void main(){ vP = position; vY = position.y; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
+const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vP; uniform vec4 uCl[3]; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
 void main(){
+  for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } // local-space clip planes: only a broken piece's chunks set them
+  if(!gl_FrontFacing){ gl_FragColor = vec4(uBlack < 0.5 ? uInk : uPaper, 1.0); return; } // the inside of a break
   float d = dot(normalize(vN), normalize(uL))*0.5+0.5;
   vec2 p = gl_FragCoord.xy/uPx;
   vec3 col;
@@ -57,8 +59,8 @@ void main(){
   gl_FragColor = vec4(col,1.0);
 }`
 const TILT = -0.62
-const OUT_V = `uniform float uW; attribute vec3 hn; void main(){ float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
-const OUT_F = `uniform vec3 uC; void main(){ gl_FragColor = vec4(uC,1.0); }`
+const OUT_V = `uniform float uW; attribute vec3 hn; varying vec3 vP; void main(){ vP = position; float k = 1.55 - 0.75*clamp(position.y/1.5, 0.0, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position + normalize(hn)*uW*k, 1.0); }`
+const OUT_F = `uniform vec3 uC; uniform vec4 uCl[3]; varying vec3 vP; void main(){ for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } gl_FragColor = vec4(uC,1.0); }`
 const BG_F = `precision highp float; varying vec3 vW; varying vec2 vU; uniform vec3 uInk; uniform vec3 uPaper; uniform vec2 uRes;
 void main(){
   vec2 uv = gl_FragCoord.xy/uRes;
@@ -223,12 +225,12 @@ export class Scene3D {
   private toonMat(black: boolean, t?: PieceKind) {
     const crown = t === 'k' ? '#ffc21a' : t === 'q' ? '#ea4f86' : null
     const k = (black ? 'tb' : 'tw') + (crown ? t : '')
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? 1.5 : 99 } } })
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? 1.5 : 99 }, uCl: { value: noClip() } } })
     return this.mats[k] as THREE.ShaderMaterial
   }
   private outlineMat(w = 0.03, paper = false) {
     const k = `o${w}${paper}`
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: OUT_V, fragmentShader: OUT_F, uniforms: { uW: { value: w }, uC: { value: new THREE.Color(paper ? PAPER : INK) } }, side: THREE.BackSide })
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: OUT_V, fragmentShader: OUT_F, uniforms: { uW: { value: w }, uC: { value: new THREE.Color(paper ? PAPER : INK) }, uCl: { value: noClip() } }, side: THREE.BackSide })
     return this.mats[k] as THREE.ShaderMaterial
   }
   makePiece(t: PieceKind, color: 'w' | 'b'): THREE.Group {
