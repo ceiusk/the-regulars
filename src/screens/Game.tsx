@@ -394,7 +394,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (facts.capture) t.push(byPlayer ? 'captureByPlayer' : 'captureByBot')
     if (facts.endgameNow) t.push('endgame')
     const sans = chess.history()
-    const op = ply <= 10 ? openingName(sans) : 'unnamed opening'
+    const op = ply <= 10 ? openingName(sans) : viLine('unnamed opening', 'opening')
     let gate: number | undefined
     let openingName2: string | undefined
     if (op !== 'unnamed opening' && op !== G.openingShown) {

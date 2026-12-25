@@ -488,3 +488,6 @@ body.reduced .botface img { animation: none !important; }
 .t-lang { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 3; }
 .t-lang button { min-height: 36px; padding: 4px 10px; font-size: 14px; background: var(--paper); }
 .t-lang button.on { background: var(--ink); color: var(--paper); }
+
+/* Vietnamese reads better in normal sentence case; the english UI keeps its lowercase look */
+html[lang='vi'] .bubble, html[lang='vi'] .titles b, html[lang='vi'] .mp .sub, html[lang='vi'] .page h2, html[lang='vi'] .setrow { text-transform: none; }

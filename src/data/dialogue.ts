@@ -6,7 +6,7 @@ export const BOT_CATS: BotCat[] = ['intro', 'rematch', 'capture', 'captured', 'g
 
 type L = Record<BotCat, string[]>
 
-export const BOT_LINES: Record<BotId, L> = Object.fromEntries(Object.entries(LINES).map(([id, l]) => [id, Object.fromEntries(Object.entries(l).map(([c, ps]) => [c, ps.map((p) => p[0])]))])) as Record<BotId, L>
+export const BOT_LINES: Record<BotId, L> = LINES
 
 export const BOT_DECLINE: Record<BotId, string[]> = {
   intern: ['i can still win this. maybe.', 'no draw. my break is later.'],
