@@ -322,6 +322,7 @@ export class CutDirector {
     r.setClearColor(PAPER, 1)
     if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null }
     if (this.spec?.kind === 'promo') { sc.whiteTone(false); this.dropFlat() }
+    if (this.crackSpr) { sc.scene.remove(this.crackSpr); (this.crackSpr.material as THREE.SpriteMaterial).map?.dispose(); this.crackSpr.material.dispose(); this.crackSpr = null }
     if (this.beam) { sc.scene.remove(this.beam); this.beam.geometry.dispose(); (this.beam.material as THREE.Material).dispose(); this.beam = null }
     if (this.big) {
       this.dropChunks(); this.removeEyes(); this.dropCracks(); this.ghosts.forEach((g) => g.parent?.remove(g)); this.ghosts = []; sc.whiteTone(false)
@@ -1131,11 +1132,23 @@ export class CutDirector {
     const spec = this.spec!, { F, dir, perp } = this
     const jit = this.sc.shake * 0.22
     if (spec.kind === 'promo') {
-      const ms0 = lt * 1000
-      if (this.pawn && !this.hit) { const u = ease(ms0 / 760); this.pawn.mesh.position.set(F.x + (Math.random() - 0.5) * 0.03 * u, 0.35 * u, F.z + (Math.random() - 0.5) * 0.03 * u); this.pawn.mesh.scale.set(1 + 0.08 * u, 1 + 0.3 * u, 1 + 0.08 * u) } // it stands up straight, shaking
+      const ms0 = lt * 1000, now0 = performance.now()
+      if (this.pawn && !this.hit) { // the pawn shakes and warps; cracks run over it with light coming through (or only the warp, for the comparison cut)
+        const u = ease(ms0 / 760), warp = (globalThis as { __promoStyle?: string }).__promoStyle === 'warp', pm = this.pawn.mesh, wob = Math.sin(ms0 / 34) * u
+        pm.position.set(F.x + (Math.random() - 0.5) * 0.04 * u, 0.1 * u, F.z + (Math.random() - 0.5) * 0.04 * u)
+        pm.scale.set(1 + (warp ? 0.5 : 0.1) * wob + 0.06 * u, 1 + (warp ? 0.9 : 0.3) * u + 0.1 * Math.sin(ms0 / 47 + 1) * u, 1 - (warp ? 0.4 : 0.1) * wob + 0.06 * u)
+        pm.rotation.z = (warp ? 0.25 : 0.08) * wob
+        if (!warp) {
+          if (!this.crackSpr) this.crackSpr = this.makeCrackSprite(F)
+          const k2 = ease((ms0 - 120) / 640), cs = this.crackSpr
+          cs.visible = k2 > 0.01; cs.scale.set(0.8 * (0.5 + 0.5 * k2), 1.1 * (0.5 + 0.5 * k2), 1); cs.position.set(F.x, 0.55 + 0.15 * k2, F.z).addScaledVector(this.perp, 0.5)
+          ;(cs.material as THREE.SpriteMaterial).opacity = Math.min(1, k2 * 1.6)
+        }
+      }
       const k = ease((lt * 1000) / 760)
-      const pos = F.clone().addScaledVector(perp, 6.6 - 1.0 * k); pos.y = 3.0 - 0.7 * k // far enough that the whole new piece, crown and all, stays in frame
-      this.focus(pos, F.clone().setY(0.8 + 0.2 * k), 42, aspect, this.hit ? jit : 0)
+      const back = this.hit ? ease((now0 - this.impactAt - HOLD) / 350) : 0 // close on the pawn while it cracks, then out far enough that the whole new piece, crown and all, is in frame
+      const pos = F.clone().addScaledVector(perp, 3.7 + 0.5 * k + 2.4 * back); pos.y = 1.9 + 0.5 * k + 1.0 * back
+      this.focus(pos, F.clone().setY(0.6 + 0.2 * back), 42, aspect, this.hit ? jit : 0)
       const ms = lt * 1000, m = this.ring!.material as THREE.MeshBasicMaterial
       if (ms < 780) { this.ring!.visible = true; this.ring!.scale.setScalar(1.35 - 0.4 * ((ms % 260) / 260)); this.ring!.position.set(F.x, 0.03, F.z); m.color.copy(Math.floor(ms / 260) % 2 ? RED : INK); m.opacity = 1 }
       return
@@ -1148,6 +1161,23 @@ export class CutDirector {
   }
 
   private beam: THREE.Mesh | null = null
+  private crackSpr: THREE.Sprite | null = null
+  /** a billboard of jagged cracks with white light in them, laid over the pawn */
+  private makeCrackSprite(F: THREE.Vector3) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 360; const g = c.getContext('2d')!
+    const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647 })()
+    const lines: [number, number][][] = []
+    for (let i = 0; i < 9; i++) {
+      let x = 128 + (rnd() - 0.5) * 30, y = 190 + (rnd() - 0.5) * 120, a = (i / 9) * 6.283 + rnd(); const pts: [number, number][] = [[x, y]]
+      for (let j = 0; j < 7; j++) { a += (rnd() - 0.5) * 1.1; const l = 8 + rnd() * 14; x += Math.cos(a) * l * 0.7; y += Math.sin(a) * l * 1.3; pts.push([x, y]) }
+      lines.push(pts)
+    }
+    g.lineJoin = 'miter'; g.lineCap = 'butt'
+    for (const [w, col] of [[17, '#ffffff'], [10, '#111111'], [4, '#ffffff']] as const) { g.strokeStyle = col; g.lineWidth = w; for (const pts of lines) { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke() } }
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false }))
+    spr.renderOrder = 30; this.sc.scene.add(spr); void F
+    return spr
+  }
   /** the halftone page behind a promotion, lit from behind the piece */
   private promoPage(now: number, w: number, h: number) {
     const r = this.sc.renderer
@@ -1176,10 +1206,12 @@ export class CutDirector {
   }
   private promoteBurst() {
     const sc = this.sc
-    if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null; this.spawnFlat(); this.ringAt = performance.now() } // the pawn bursts into the same small ink shards as a capture
+    if (this.crackSpr) this.crackSpr.visible = false
+    const warp = (globalThis as { __promoStyle?: string }).__promoStyle === 'warp'
+    if (this.pawn) { sc.root.remove(this.pawn.mesh); this.pawn = null; if (!warp) this.spawnFlat(); this.ringAt = performance.now() } // the pawn bursts into the same small ink shards as a capture
     if (this.atk) { // the new piece rises out of the light, a little too tall for a moment, then settles
-      const m = this.atk.mesh, s1 = m.scale.clone(); m.position.set(this.T.x, -1.5, this.T.z); m.scale.multiplyScalar(0.4); const s0 = m.scale.clone()
-      sc.tween(700, (k) => { const e = 1 - Math.pow(1 - k, 3); m.scale.lerpVectors(s0, s1, e); m.scale.y *= 1 + 0.12 * Math.sin(k * Math.PI); m.position.y = -1.5 * (1 - e) })
+      const m = this.atk.mesh, s1 = m.scale.clone(); m.position.set(this.T.x, 0, this.T.z); m.scale.multiplyScalar(warp ? 0.5 : 0.85); const s0 = m.scale.clone()
+      sc.tween(420, (k) => { const e = 1 - Math.pow(1 - k, 3); m.scale.lerpVectors(s0, s1, e); m.scale.multiplyScalar(1 + 0.08 * Math.sin(k * Math.PI)); m.position.y = 0 }) // it was inside the pawn: it is at its place at once, just settling
     }
   }
 

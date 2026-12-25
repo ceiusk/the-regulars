@@ -171,6 +171,8 @@ small { font-family: var(--sans); font-weight: 600; font-size: 10px; letter-spac
 .promo div { display: flex; gap: 6px; }
 .promo button { width: 66px; height: 66px; padding: 4px; }
 .promo button svg { width: 100%; height: 100%; }
+.promo button { height: 92px; }
+.promo button img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 /* ---------- panel cuts ---------- */
 .cut { position: fixed; inset: 0; z-index: 60; }

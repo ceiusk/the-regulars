@@ -743,7 +743,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
               <b>{tr(['PROMOTE', 'PHONG CẤP'])}</b>
               <div>
                 {(['q', 'r', 'b', 'n'] as const).map((t) => (
-                  <button key={t} onClick={() => { const p = promo; setPromo(null); playerMove(p.from, p.to, t) }}><Piece t={t} white={G.playerColor === 'w'} /></button>
+                  <button key={t} onClick={() => { const p = promo; setPromo(null); playerMove(p.from, p.to, t) }}><img src={`${import.meta.env.BASE_URL}spr/${G.playerColor === 'w' ? 'w' : 'b'}${t}.png`} alt={t} /></button>
                 ))}
               </div>
             </div>
