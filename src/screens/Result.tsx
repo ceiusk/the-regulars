@@ -29,7 +29,6 @@ export function Climax({ e }: { e: ScoreEntry }) {
           </div>
         ))}
       </div>
-      <b className="sfx s3" style={{ transform: 'rotate(-4deg)' }}>{e.sfx}</b>
       <div className="sub3">{e.mateName ?? (e.flag ? 'FLAG FALL' : e.reason.toUpperCase())}</div>
     </div>
   )
