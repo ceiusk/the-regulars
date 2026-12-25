@@ -685,4 +685,4 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
   .stage-opp .bubble.seatb { max-width: 80%; }
 }
 
-.c3d.k-mate .c3line { bottom: auto; top: 12%; } /* the mate's name and chapter card own the bottom */
+.c3d.k-mate .c3line { bottom: auto; top: 3%; } /* the mate's name and chapter card own the bottom */
