@@ -160,7 +160,7 @@ export class SpeechDirector {
   }
 
   private pieceLine(ev: SpeechEvent): Spoken | null {
-    if (ev.ply - this.lastPieceLine < 4) return null
+    if (ev.ply - this.lastPieceLine < 14) return null
     const f = ev.facts
     const cand: { piece: PK; trig: PieceTrig; sq?: string; duo?: 'fork' | 'pin' | 'pair' | 'qface' | 'qtrade' | 'qsac' }[] = []
     const sq = ev.toSquare
