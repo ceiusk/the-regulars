@@ -45,7 +45,7 @@ const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; varying vec3
 const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; varying vec3 vP; uniform vec4 uCl[3]; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
 void main(){
   for(int i=0;i<3;i++){ if(dot(uCl[i].xyz, vP)+uCl[i].w > 0.0) discard; } // local-space clip planes: only a broken piece's chunks set them
-  if(!gl_FrontFacing){ gl_FragColor = vec4(uBlack < 0.5 ? uInk : uPaper, 1.0); return; } // the inside of a break
+  if(!gl_FrontFacing){ vec2 pb = gl_FragCoord.xy/uPx; gl_FragColor = vec4(uBlack < 0.5 ? uInk : mix(uPaper, uInk, step(0.58, fract((pb.x - pb.y)/4.2))), 1.0); return; } // the inside of a break: white, hatched on black pieces
   float d = dot(normalize(vN), normalize(uL))*0.5+0.5;
   vec2 p = gl_FragCoord.xy/uPx;
   vec3 col;

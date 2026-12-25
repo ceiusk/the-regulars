@@ -120,7 +120,7 @@ export class CutDirector {
   private inv = false
   private flat: { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; rest: boolean; solid?: boolean }[] = []
   private chunkInk = new THREE.Color('#111111')
-  private chunkPaper = new THREE.Color('#f4f1ea')
+  private chunkPaper = new THREE.Color('#ffffff')
   private chunkCrown = new THREE.Color('#ea4f86')
   private wordTex: THREE.CanvasTexture | null = null
   private wordKey = ''
@@ -401,7 +401,7 @@ export class CutDirector {
       this.inv = held; invertInk(held)
       if (!held) { sc.shake = 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now }
     }
-    this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set(held ? '#ffffff' : '#f4f1ea'); this.chunkCrown.set(held ? '#ffffff' : '#ea4f86')
+    this.chunkInk.set(held ? '#2be8e0' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(held ? '#ffffff' : '#ea4f86')
     this.poseBig(t, now)
     this.stepChunks(held ? dt * 0.5 : dt); this.stepFlat(held ? dt * 0.5 : dt)
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
@@ -574,17 +574,10 @@ export class CutDirector {
     const mats = this.flatMat ??= [new THREE.MeshBasicMaterial({ color: '#e11d2e', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.DoubleSide }), new THREE.MeshBasicMaterial({ color: '#2be8e0', side: THREE.DoubleSide })]
     const R = (a: number, b: number) => a + Math.random() * (b - a)
     const edgeMats = this.flatEdge ??= [new THREE.LineBasicMaterial({ color: '#111111' }), new THREE.LineBasicMaterial({ color: '#ffffff' })]
-    if (!cyan) { // ink splashes that skid across the board
-      for (let i = 0; i < 6; i++) {
-        const m = new THREE.Mesh(geos[5], mats[i % 3 === 0 ? 0 : 1]), sz = R(0.18, 0.5)
-        m.scale.set(sz * R(1, 1.8), 1, sz); m.position.copy(F).setY(0.05 + i * 0.002); m.rotation.y = R(0, 6); m.renderOrder = 6
-        const a = R(0, Math.PI * 2), sp = R(2.5, 7)
-        sc.scene.add(m); this.flat.push({ m, v: new THREE.Vector3(Math.cos(a) * sp + this.perp.x * 2, 0.4, Math.sin(a) * sp + this.perp.z * 2), w: new THREE.Vector3(), rest: false })
-      }
-    }
-    for (let i = 0; i < (cyan ? 130 : 130); i++) {
+    for (let i = 0; i < (cyan ? 220 : 130); i++) {
       const kind = cyan ? (i % 3 === 0 ? 2 : i % 2) : i < 12 ? 3 : i < 44 ? 2 : i % 2, big = Math.random() < 0.16
-      const sz = kind === 3 ? R(0.3, 0.7) : kind === 2 ? (i % 9 === 0 ? R(0.35, 0.6) : R(0.05, 0.17)) : big ? R(0.3, 0.55) : R(0.08, 0.26)
+      const fine = cyan ? 0.55 : 1 // the inverted frame is a cloud of small pieces
+      const sz = fine * (kind === 3 ? R(0.3, 0.7) : kind === 2 ? (i % 9 === 0 ? R(0.35, 0.6) : R(0.05, 0.17)) : big ? R(0.3, 0.55) : R(0.08, 0.26))
       const m = new THREE.Mesh(geos[kind], cyan ? mats[2] : kind === 3 ? mats[0] : kind === 2 ? mats[1] : mats[Math.random() < 0.62 ? 0 : 1])
       m.scale.set(sz, kind === 3 ? 1 : sz, 1); m.renderOrder = 20
       const a = R(0, Math.PI * 2), sp = R(1.4, 6.2) * (big ? 0.7 : 1)
