@@ -39,7 +39,7 @@ type Kind = 'win' | 'loss' | 'draw' | 'hearts'
 const NM_HEARTS = 5
 
 const REASON: Record<string, [string, string]> = {
-  checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HOÀ CỜ BÍ'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
+  checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HẾT NƯỚC ĐI'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
   resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
 const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
@@ -178,8 +178,8 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
           </div>
           <dl>
             <div><dt>{tr(['CAPTURES', 'ĂN QUÂN'])}</dt><dd>{e.stats.captures}</dd></div>
-            <div><dt>{tr(['SACRIFICES', 'HY SINH'])}</dt><dd>{e.stats.sacrifices}</dd></div>
-            <div><dt>{tr(['LONGEST THINK', 'NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
+            <div><dt>{tr(['SACRIFICES', 'THÍ QUÂN'])}</dt><dd>{e.stats.sacrifices}</dd></div>
+            <div><dt>{tr(['LONGEST THINK', 'NƯỚC NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
           </dl>
           <p className="r-open"><small>{tr(['OPENING', 'KHAI CUỘC'])}</small>{e.openingName}</p>
         </div>
