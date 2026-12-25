@@ -4,8 +4,7 @@ import { storyOf } from '../data/story'
 import { getLang, tr } from '../i18n'
 import { viTitle, viStyle, viMate } from '../data/resultVi'
 import { INK, PAPER } from '../components/Piece'
-import { HERO, heroSrc } from './heroArt'
-import { posY } from '../components/BotFace'
+import { HERO, heroSrc, heroPos } from './heroArt'
 
 const W = 1080
 const H = 1920
@@ -29,7 +28,7 @@ function art(ctx: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: 
   const k = Math.max(w / im.width, h / im.height), dw = im.width * k, dh = im.height * k
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip()
   ctx.filter = `grayscale(1) contrast(1.25) brightness(${darken})`
-  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * (posY(eye, im.height / im.width, w / h) / 100), dw, dh)
+  ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) * (heroPos(eye, im.height / im.width, w / h) / 100), dw, dh)
   ctx.filter = 'none'
   dots(ctx, x, y, w, h, 7, 1.5, 'rgba(0,0,0,0.28)')
   ctx.restore()
