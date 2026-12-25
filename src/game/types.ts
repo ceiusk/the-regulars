@@ -28,6 +28,9 @@ export interface Cut {
   comp?: PieceComp[]
   flag?: boolean
   quiet?: boolean
+  kind?: 'capture' | 'solo' | 'check' | 'promo' | 'mate' // how the 3D stage stages it
+  panels?: 1 | 2 | 3
+  from?: string
 }
 
 export interface GameStats {
