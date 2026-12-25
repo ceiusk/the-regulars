@@ -31,12 +31,7 @@
 .regulars-shell .room-mirror:hover,
 .regulars-shell .room-mirror:active { transform: none; }
 .regulars-shell .room-ui:active,
-.regulars-shell .cap-sit:active,
 .regulars-shell .verdict-actions button:active { transform: none; }
-
-/* ---------- backdrop fill for the fitted whole-room view ---------- */
-.room-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.room-backdrop img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.14); filter: blur(26px) brightness(.5) saturate(.82); }
 
 /* ---------- camera planes ---------- */
 .room-plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; pointer-events: none; }
@@ -55,10 +50,9 @@
 .room-fg { z-index: 0; }
 .room-bg-img { position: absolute; left: 0; top: 0; width: 2240px; height: 1120px; max-width: none; display: block; pointer-events: none; filter: brightness(.88) saturate(.98) contrast(1.02); transition: filter 420ms ease; }
 .room-floor-ext { position: absolute; left: 0; top: 1118px; width: 2240px; height: 420px; max-width: none; display: block; pointer-events: none; filter: brightness(.72) saturate(.95); transition: opacity 260ms ease; opacity: 1; }
-.room-shell.is-overview .room-floor-ext { opacity: 0; }
 .room-shell.has-focus .room-floor-ext { filter: brightness(.56) saturate(.9) blur(.8px); }
 .room-shell.has-focus .room-bg-img { filter: brightness(.64) saturate(.9) contrast(1.03) blur(1.15px); }
-.room-shell.is-overview .room-bg-img { filter: brightness(.92) saturate(1) contrast(1.02); }
+.room-shell.is-wide .room-bg-img { filter: brightness(.92) saturate(1) contrast(1.02); }
 .room-fg img { position: absolute; left: 0; top: 0; width: 2240px; height: 1120px; max-width: none; display: block; pointer-events: none; filter: brightness(.76) saturate(.95) blur(.7px) drop-shadow(0 12px 18px rgba(0, 0, 0, .35)); }
 .room-shell.has-focus .room-fg img { filter: brightness(.64) saturate(.9) blur(1.1px) drop-shadow(0 12px 18px rgba(0, 0, 0, .35)); }
 
@@ -82,18 +76,40 @@
 }
 .room-shell.is-swiping .room-person { filter: blur(1.5px) brightness(.76) saturate(.9); }
 .person-lift { display: block; height: 100%; transform-origin: 50% 100%; transition: transform 420ms cubic-bezier(.22, 1, .36, 1), filter 420ms ease; will-change: transform; }
-.person-breathe { position: relative; display: block; height: 100%; transform-origin: 50% 100%; animation: room-breathe 6.4s ease-in-out infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+/* breathing: a uniform transform of the whole sprite, anchored at the seat (50% x, 92% y).
+   Inhale: scaleY 1.005, scaleX 1.002, up 2px. Exhale: back. Sine ease. The period is set per person inline. */
+.person-breathe {
+  position: relative;
+  display: block;
+  height: 100%;
+  transform-origin: 50% 92%;
+  animation: room-breathe 4s cubic-bezier(.37, 0, .63, 1) infinite;
+  will-change: transform;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.room-shell.is-swiping .person-breathe { animation-play-state: paused; }
+.person-breathe > .person-img { position: relative; z-index: 1; }
 .person-img { display: block; height: 100%; width: auto; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 
-.room-person.is-picked .person-lift { transform: translateY(-1.2%) rotate(-.9deg) scale(1.035); filter: brightness(1.045) saturate(1.03) drop-shadow(0 0 14px rgba(255, 214, 158, .22)); }
+@keyframes room-breathe {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-2px) scale(1.002, 1.005); }
+}
+
+/* picked: idle and breathing stop, the chosen person stays sharp and warms up about 8%,
+   the others drop about 25% in brightness and saturation. No screen shake, no glow, no bounce. */
+.room-person.is-picked {
+  z-index: 6;
+  filter: drop-shadow(0 16px 22px rgba(0, 0, 0, .58)) brightness(1.1) saturate(1.02);
+}
+.room-person.is-picked .person-lift { transform: scale(1.02); }
 .room-person.is-picked .person-breathe { animation-play-state: paused; }
 .room-person.is-picked .hand-loop { animation-play-state: paused; }
+.room-shell.is-picking .room-person:not(.is-picked) { filter: blur(2.2px) brightness(.45) saturate(.64); }
+.room-shell.is-picking .room-mirror:not(.is-picked) { filter: blur(1.9px) brightness(.5) saturate(.66); }
+.room-shell.is-picking .room-bg-img { filter: brightness(.58) saturate(.86) contrast(1.03) blur(1.15px); }
 .room-person.is-shaking .person-lift { animation: room-shake 260ms ease-in-out; }
-
-@keyframes room-breathe {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-.13%) scale(1.0018); }
-}
 @keyframes room-shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-2px); }
@@ -104,7 +120,7 @@
 
 /* idle patches: a soft-masked area of the SAME cutout around one hand or prop. The mask feathers to zero
    before any edge, so small moves blend into the rest pixels instead of showing a clipped rectangle. */
-.hand-loop { position: absolute; inset: 0; display: block; pointer-events: none; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.hand-loop { position: absolute; inset: 0; display: block; pointer-events: none; z-index: 2; animation-timing-function: ease-in-out; animation-iteration-count: infinite; will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 .hand-loop .person-img { position: absolute; left: 0; top: 0; }
 @keyframes loop-write {
   0%, 100% { transform: rotate(0deg) translate(0, 0); }
@@ -163,6 +179,71 @@
 .device-glow { position: absolute; left: 61%; top: 41%; width: 15%; height: 7.5%; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at 50% 50%, rgba(140, 230, 255, .28), rgba(140, 230, 255, 0) 70%); mix-blend-mode: screen; filter: blur(1px); animation: device-flicker 3.6s linear infinite; }
 @keyframes device-flicker { 0%, 100% { opacity: .22; } 16% { opacity: .46; } 24% { opacity: .28; } 43% { opacity: .5; } 51% { opacity: .22; } 69% { opacity: .42; } 79% { opacity: .26; } }
 
+/* ---------- picked overlay: faint screentone, thin ink frame, one small prop beat per person ---------- */
+.pick-tone {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 2%;
+  height: 46%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-image: radial-gradient(rgba(18, 16, 14, .95) 1px, transparent 1.3px);
+  background-size: 5px 5px;
+  -webkit-mask-image: radial-gradient(ellipse 62% 62% at 52% 42%, #000 0%, rgba(0, 0, 0, .72) 52%, transparent 82%);
+  mask-image: radial-gradient(ellipse 62% 62% at 52% 42%, #000 0%, rgba(0, 0, 0, .72) 52%, transparent 82%);
+  animation: tone-in 200ms linear both;
+}
+@keyframes tone-in { from { opacity: 0; } to { opacity: .15; } }
+
+.pick-frame { position: absolute; inset: -2.5% -4.5%; z-index: 4; pointer-events: none; }
+.pick-frame i { position: absolute; width: 24%; height: 13%; border: 0 solid rgba(246, 241, 230, .94); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .65)); animation: pick-corner 180ms cubic-bezier(.2, .8, .2, 1) both; }
+.pick-frame i:nth-child(1) { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; transform-origin: 0 0; }
+.pick-frame i:nth-child(2) { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; transform-origin: 100% 0; }
+.pick-frame i:nth-child(3) { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; transform-origin: 100% 100%; }
+.pick-frame i:nth-child(4) { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; transform-origin: 0 100%; }
+@keyframes pick-corner { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+
+.pick-fx, .pick-steam { position: absolute; display: block; pointer-events: none; z-index: 3; }
+/* Intern: pen taps */
+.fx-tap { left: 24%; top: 36%; width: 16%; height: 14%; }
+.fx-tap i { position: absolute; width: 2px; height: 46%; border-radius: 999px; background: rgba(246, 241, 230, .95); transform-origin: 50% 100%; animation: fx-tap 860ms steps(1, end) both; }
+.fx-tap i:nth-child(1) { left: 18%; top: 20%; transform: rotate(-24deg); }
+.fx-tap i:nth-child(2) { left: 50%; top: 6%; height: 56%; transform: rotate(4deg); animation-delay: 140ms; }
+.fx-tap i:nth-child(3) { left: 80%; top: 22%; transform: rotate(28deg); animation-delay: 280ms; }
+@keyframes fx-tap { 0% { opacity: 0; } 12% { opacity: 1; } 26% { opacity: .1; } 40% { opacity: 1; } 54% { opacity: .1; } 68% { opacity: .95; } 82% { opacity: .1; } 100% { opacity: 0; } }
+/* Gremlin: game screen flicker */
+.fx-screen { left: 61%; top: 41%; width: 15%; height: 7.5%; background: radial-gradient(ellipse at 50% 50%, rgba(170, 238, 255, .7), rgba(170, 238, 255, 0) 72%); mix-blend-mode: screen; filter: blur(1px); animation: fx-flicker 860ms steps(2, end) both; }
+@keyframes fx-flicker { 0% { opacity: .2; } 18% { opacity: .95; } 34% { opacity: .3; } 50% { opacity: 1; } 66% { opacity: .25; } 82% { opacity: .85; } 100% { opacity: .2; } }
+/* Accountant: glasses glint */
+.fx-glint { left: 42%; top: 9%; width: 16%; height: 9%; background: radial-gradient(circle at 50% 50%, rgba(255, 252, 240, .95) 0%, rgba(255, 252, 240, 0) 62%); animation: fx-glint 700ms ease-out both; }
+.fx-glint::before, .fx-glint::after { content: ''; position: absolute; left: 50%; top: 50%; background: linear-gradient(90deg, transparent, rgba(255, 252, 240, .95), transparent); }
+.fx-glint::before { width: 100%; height: 2px; transform: translate(-50%, -50%); }
+.fx-glint::after { width: 2px; height: 100%; transform: translate(-50%, -50%); background: linear-gradient(180deg, transparent, rgba(255, 252, 240, .95), transparent); }
+@keyframes fx-glint { 0% { opacity: 0; transform: scale(.5) rotate(0deg); } 35% { opacity: 1; transform: scale(1.05) rotate(8deg); } 100% { opacity: 0; transform: scale(.7) rotate(14deg); } }
+/* Sumo: chopstick clack + bento steam */
+.fx-clack { left: 38%; top: 17%; width: 20%; height: 13%; }
+.fx-clack i { position: absolute; top: 30%; width: 44%; height: 2px; background: rgba(247, 242, 231, .96); border-radius: 2px; animation: fx-clack 860ms ease-out both; }
+.fx-clack i:nth-child(1) { left: 0; transform: rotate(-32deg); }
+.fx-clack i:nth-child(2) { right: 0; transform: rotate(32deg); animation-delay: 90ms; }
+@keyframes fx-clack { 0% { opacity: 0; } 14%, 30% { opacity: 1; } 44% { opacity: 0; } 58%, 74% { opacity: .9; } 100% { opacity: 0; } }
+.pick-steam.bento { left: 54%; top: 31%; width: 24%; height: 18%; }
+.pick-steam i { position: absolute; bottom: 0; width: 2px; height: 48%; border-radius: 999px; background: linear-gradient(to top, rgba(246, 240, 228, 0), rgba(246, 240, 228, .58) 45%, rgba(246, 240, 228, 0)); filter: blur(1.8px); opacity: 0; animation: steam-rise 2.4s ease-out infinite; }
+.pick-steam i:nth-child(1) { left: 20%; animation-delay: -0.2s; }
+.pick-steam i:nth-child(2) { left: 48%; height: 64%; animation-delay: -0.9s; }
+.pick-steam i:nth-child(3) { left: 76%; animation-delay: -1.6s; }
+/* Queen: page corner lifts */
+.fx-page { left: 80.5%; top: 45.5%; width: 6.5%; height: 5.5%; background: linear-gradient(135deg, #f4eddc 0 48%, #bdb4a0 48% 100%); clip-path: polygon(0 100%, 100% 100%, 100% 0); transform-origin: 0 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); animation: fx-page 860ms cubic-bezier(.3, .9, .3, 1) both; }
+@keyframes fx-page { 0%, 100% { opacity: 0; transform: rotate(0deg) translateY(1px); } 18%, 72% { opacity: 1; transform: rotate(-9deg) translateY(-1px); } }
+/* Monk: the tea steam stops while picked */
+.room-person.is-picked.is-monk .brew-steam i { animation-play-state: paused; opacity: .42; }
+
+.room-shell.is-leaving .pick-frame,
+.room-shell.is-leaving .pick-tone,
+.room-shell.is-leaving .pick-fx,
+.room-shell.is-leaving .pick-steam { opacity: 0; transition: opacity 240ms ease; animation: none; }
+
 /* ---------- Mirror: no cutout; screen states are perspective patches that live on the interior plane ---------- */
 .room-mirror-plane { z-index: 1; }
 .room-mirror {
@@ -185,41 +266,28 @@
 .mirror-screen { position: absolute; display: block; pointer-events: none; }
 .mirror-screen img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none; opacity: 0; transition: opacity 140ms linear; pointer-events: none; -webkit-user-drag: none; }
 .mirror-screen img.on { opacity: 1; }
+/* CRT static noise while the screen is in focus; the glass alpha of the mood patch masks it to the CRT shape */
+.mirror-static { position: absolute; inset: 0; display: block; pointer-events: none; opacity: 0; background-image: repeating-linear-gradient(0deg, rgba(232, 240, 246, .34) 0 1px, rgba(0, 0, 0, 0) 1px 3px), repeating-linear-gradient(90deg, rgba(232, 240, 246, .16) 0 1px, rgba(0, 0, 0, 0) 1px 4px); background-size: 100% 3px, 4px 100%; mix-blend-mode: screen; -webkit-mask-image: url('/assets/room/mirror/focused.webp'); mask-image: url('/assets/room/mirror/focused.webp'); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; mask-mode: alpha; }
+.room-mirror.is-focus .mirror-static { opacity: .42; animation: static-flicker .8s steps(3) infinite; }
+@keyframes static-flicker { 0% { opacity: .26; background-position: 0 0, 0 0; } 33% { opacity: .46; background-position: 0 2px, 2px 0; } 66% { opacity: .32; background-position: 0 1px, 1px 0; } 100% { opacity: .4; background-position: 0 3px, 3px 0; } }
 
-/* ---------- shadow scrim behind the in-scene caption (no card, no slab) ---------- */
-.room-shade { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: .72; transition: opacity 420ms ease; background: linear-gradient(180deg, rgba(8, 7, 6, .42) 0%, transparent 19%, transparent 58%, rgba(8, 7, 6, .84) 100%); }
-.room-shade.on { opacity: .94; }
+/* ---------- shadow scrim (no card, no slab) ---------- */
+.room-shade { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: .55; transition: opacity 420ms ease; background: linear-gradient(180deg, rgba(8, 7, 6, .42) 0%, transparent 19%, transparent 58%, rgba(8, 7, 6, .84) 100%); }
+.room-shade.on { opacity: .82; }
 .room-shade.result { opacity: 1; background: linear-gradient(180deg, rgba(8, 7, 6, .3) 0%, transparent 20%, transparent 48%, rgba(8, 7, 6, .9) 100%); }
 
-/* ---------- in-scene caption ---------- */
-.room-caption {
-  position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 22px);
-  right: calc(env(safe-area-inset-right, 0px) + 22px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
-  z-index: 10;
-  max-width: min(500px, 78vw);
-  color: #f4f1ea;
-  pointer-events: none;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 2px 14px rgba(0, 0, 0, .72);
-  animation: cap-in 380ms cubic-bezier(.22, 1, .36, 1) both;
-}
-@keyframes cap-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
-.cap-eyebrow { margin: 0 0 5px; font-family: var(--mono); font-size: 10px; font-weight: 700; line-height: 1.25; letter-spacing: .15em; text-transform: uppercase; color: rgba(244, 241, 234, .78); }
-.cap-name { margin: 0 0 4px; font-family: var(--display); font-weight: 400; font-size: clamp(1.7rem, 6.6vw, 2.3rem); line-height: .95; letter-spacing: .055em; color: #f7f1e5; }
-.cap-line { margin: 0; font-size: clamp(.74rem, 2.9vw, .86rem); line-height: 1.38; color: rgba(244, 241, 234, .88); max-width: 38ch; }
-.cap-quote { margin: 0 0 8px; font-size: clamp(.92rem, 3.7vw, 1.06rem); font-weight: 500; line-height: 1.35; color: #faf5e9; max-width: 28ch; }
-.room-caption.is-overview { max-width: min(560px, 86vw); }
-.room-caption.is-overview .cap-name { font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: clamp(1.08rem, 4.4vw, 1.5rem); font-weight: 600; line-height: 1.25; letter-spacing: 0; margin-bottom: 5px; }
-.cap-sit { pointer-events: auto; display: inline-block; margin-top: 4px; padding: 3px 0 4px; border-bottom: 1.5px solid rgba(248, 242, 228, .92); color: #fbf6ea; font-family: inherit; font-size: clamp(.94rem, 3.8vw, 1.06rem); font-weight: 700; line-height: 1.2; letter-spacing: .01em; cursor: pointer; text-shadow: inherit; }
-.cap-sit:focus-visible, .room-ui:focus-visible, .verdict-actions button:focus-visible { outline: 1.5px solid #f4f1ea; outline-offset: 4px; }
+/* ---------- entry title + hint: fade in, hold about 2s, fade out for good ---------- */
+.room-intro { position: absolute; left: 0; right: 0; top: clamp(60px, 12dvh, 130px); z-index: 10; padding: 0 24px; text-align: center; pointer-events: none; color: #f4f1ea; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 2px 16px rgba(0, 0, 0, .8); animation: intro-life 3.2s ease both; }
+.intro-eyebrow { margin: 0 0 8px; font-family: var(--display); font-weight: 400; font-size: clamp(1.9rem, 8vw, 2.6rem); line-height: .95; letter-spacing: .08em; color: #f7f1e5; }
+.intro-line { margin: 0 auto; max-width: 34ch; font-size: clamp(.72rem, 2.8vw, .84rem); line-height: 1.4; color: rgba(244, 241, 234, .86); }
+@keyframes intro-life { 0% { opacity: 0; } 12% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 
-/* ---------- small top controls ---------- */
+/* ---------- small top control: only a small faint BACK ---------- */
 .room-ui { pointer-events: auto; position: absolute; z-index: 20; display: flex; align-items: center; min-height: 44px; padding: 8px 1px; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: #f4f1ea; border-bottom: 1px solid rgba(244, 241, 234, .55); cursor: pointer; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 2px 12px rgba(0, 0, 0, .7); }
-.room-back { left: calc(env(safe-area-inset-left, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 12px); }
-.room-overview-btn { right: calc(env(safe-area-inset-right, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.room-back { left: calc(env(safe-area-inset-left, 0px) + 18px); top: calc(env(safe-area-inset-top, 0px) + 12px); opacity: .58; font-size: 9.5px; border-bottom-color: rgba(244, 241, 234, .38); transition: opacity 200ms ease; }
+.room-back:active, .room-back:focus-visible { opacity: 1; }
+.room-back:focus-visible, .verdict-actions button:focus-visible { outline: 1.5px solid #f4f1ea; outline-offset: 4px; }
 .room-ui:disabled { opacity: .4; cursor: default; }
-.regulars-shell.is-leaving .room-caption,
 .regulars-shell.is-leaving .room-ui { opacity: 0; transition: opacity 220ms ease; }
 
 /* ---------- end of match: stays in the room, two ways out ---------- */
@@ -258,24 +326,23 @@ body.reduced .person-breathe,
 body.reduced .brew-steam i,
 body.reduced .device-glow { animation: none; }
 body.reduced .hand-loop, body.reduced .brew-steam, body.reduced .device-glow { display: none; }
+body.reduced .pick-frame i, body.reduced .pick-tone, body.reduced .pick-steam i, body.reduced .mirror-static { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .hand-loop, .person-breathe, .brew-steam i, .device-glow { animation: none; }
   .hand-loop, .brew-steam, .device-glow { display: none; }
+  .pick-frame i, .pick-tone, .pick-steam i, .mirror-static { animation: none; }
   .room-person, .room-mirror, .room-bg-img, .mirror-screen img { transition: none; }
 }
 
-/* ---------- larger screens: keep the room full-bleed, scale the caption a little ---------- */
+/* ---------- larger screens: keep the room full-bleed ---------- */
 @media (min-width: 760px) {
-  .room-caption { left: 40px; bottom: 34px; max-width: 520px; }
-  .room-caption.is-overview { left: 50%; transform: translateX(-50%); text-align: center; max-width: 620px; }
+  .room-intro { top: 16dvh; }
   .room-back { left: 34px; top: 26px; }
-  .room-overview-btn { right: 34px; top: 26px; }
   .verdict-word { font-size: clamp(5rem, 12vw, 8.2rem); }
 }
 @media (max-height: 560px) {
-  .room-caption { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
-  .cap-name { font-size: 1.35rem; }
-  .cap-line { display: none; }
+  .room-intro { top: 54px; }
+  .intro-line { display: none; }
   .room-verdict { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
   .verdict-word { font-size: 4.2rem; }
   .verdict-sub { margin-bottom: 8px; }

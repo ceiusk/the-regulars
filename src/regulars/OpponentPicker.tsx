@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { RegularOpponent } from './data';
 import { tr } from '../i18n';
-import { readIndex, writeIndex } from './storage';
+import { writeIndex } from './storage';
 import roomLayoutJson from '../data/roomLayout.json';
 import type { ScoreEntry } from '../game/types';
 
@@ -39,10 +39,14 @@ const BASE = import.meta.env.BASE_URL;
 const WORLD_W = 2240;
 const WORLD_H = 1120;
 
-// Whole-room fit camera, then each focused person is framed by layout.json.
-const FOCUS_FIGURE = 0.66; // focused cutout height as a share of the viewport height
-const FOCUS_BOTTOM = 0.86; // focused cutout bottom edge; leaves the lower strip for the caption
-const PICK_ZOOM = 1.035; // small lean-in when the person looks up at you
+// A wide cover shot opens the room, then each focused person is framed by layout.json.
+const FOCUS_FIGURE = 0.5; // focused cutout height as a share of the viewport height
+const FOCUS_BOTTOM = 0.9; // focused cutout bottom edge
+const PICK_ZOOM = 1.03; // small lean-in when the person looks up at you
+const ESTABLISH_MS = 900; // wide establishing shot before the camera pushes into the first person
+const PICK_HOLD_MS = 860; // picked pose + ink frame hold before the camera pushes into the match
+const PICK_PUSH_MS = 420; // camera push into the match
+const INTRO_MS = 3200; // title + hint fade in, hold about 2s, fade out
 const MIRROR_SCREEN = { left: 2060, top: 460, width: 140, height: 140 }; // world patch holding the CRT glass from room/interior.webp
 const MIRROR_SCREEN_CENTER = { x: 2130, y: 533.5 };
 const MIRROR_W = 280;
@@ -73,7 +77,10 @@ const LOOPS: Partial<Record<RegularId, LoopSpec>> = {
   queen: { cx: 67, cy: 46, rx: 14, ry: 10, origin: '71% 50%', name: 'loop-write', dur: '5.1s', delay: '-3.1s' },
 };
 const BREATHE_DELAY: Record<RegularId, string> = {
-  intern: '-0.6s', gremlin: '-2.9s', accountant: '-1.8s', monk: '-4.1s', sumo: '-0.2s', queen: '-3.4s', mirror: '0s',
+  intern: '-0.6s', gremlin: '-1.1s', accountant: '-2.4s', monk: '-1.7s', sumo: '-0.3s', queen: '-2.9s', mirror: '0s',
+};
+const BREATHE_DUR: Record<RegularId, string> = {
+  gremlin: '2.8s', intern: '3.6s', accountant: '4.0s', queen: '4.5s', sumo: '5.0s', monk: '6.0s', mirror: '0s',
 };
 
 // trimmed cutout width / height from scripts/room-assets.mjs, used to keep the focused figure inside the viewport
@@ -108,12 +115,14 @@ function betweenCam(a: Camera, b: Camera, t: number, dip: number): Camera {
   return c;
 }
 
-function overviewCam(vw: number, vh: number): Camera {
-  return { x: WORLD_W / 2, y: WORLD_H / 2, s: vw / WORLD_W, pb: 1, pc: 1, pf: 1 };
-}
-
 function coverS(vw: number, vh: number): number {
   return Math.max(vw / (WORLD_W * 0.94), vh / (WORLD_H * 0.94));
+}
+
+// Wide shot that fills the whole viewport height: the room overflows the width and is never letterboxed.
+function wideCam(vw: number, vh: number, worldX: number): Camera {
+  const s = coverS(vw, vh);
+  return { x: keepInteriorX(worldX, s, vw), y: WORLD_H / 2, s, pb: 0.94, pc: 1, pf: 1.16 };
 }
 
 function keepInteriorX(x: number, s: number, vw: number): number {
@@ -125,7 +134,7 @@ function keepInteriorX(x: number, s: number, vw: number): number {
 
 function focusCam(layout: LayoutChar, vw: number, vh: number, picked: boolean): Camera {
   if (layout.id === 'mirror') {
-    const s = coverS(vw, vh) * (picked ? 1.82 : 1.72);
+    const s = coverS(vw, vh) * (picked ? 2.35 : 2.25);
     // keep the interior plate's left and right edges outside the viewport; the CRT stays toward the right
     const x = keepInteriorX(layout.camera_center_x * WORLD_W, s, vw);
     const y = MIRROR_SCREEN_CENTER.y + (0.5 - 0.44) * (vh / s);
@@ -133,7 +142,7 @@ function focusCam(layout: LayoutChar, vw: number, vh: number, picked: boolean): 
   }
   const hr = layout.height_ratio ?? 0.54;
   const figurePx = FOCUS_FIGURE * vh * (picked ? PICK_ZOOM : 1);
-  const s = Math.max(figurePx / (hr * WORLD_H), coverS(vw, vh) * 1.02);
+  const s = Math.max(figurePx / (hr * WORLD_H), coverS(vw, vh));
   const anchorX = layout.anchor_x * WORLD_W;
   let x = layout.camera_center_x * WORLD_W;
   // if camera_center_x would push a wide cutout past an edge, nudge the camera just enough to keep the whole figure in view
@@ -153,11 +162,9 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   const lastIndex = opponents.length - 1;
   const resultIndex = result ? opponents.findIndex((o) => o.id === result.botId) : -1;
 
-  const [activeIndex, setActiveIndex] = useState<number>(() => {
-    if (resultIndex >= 0) return resultIndex;
-    return readIndex('last-opponent-index', opponents.length, 0);
-  });
-  const [overview, setOverview] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number>(() => (resultIndex >= 0 ? resultIndex : 0));
+  const [wide, setWide] = useState(true);
+  const [introOn, setIntroOn] = useState(() => !result);
   const [pickedId, setPickedId] = useState<RegularId | null>(() => (result ? result.botId : null));
   const [leaving, setLeaving] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -174,12 +181,12 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   );
 
   const activeOpponent = opponents[activeIndex];
-  const isPicked = pickedId === activeOpponent.id && !overview;
+  const isPicked = pickedId === activeOpponent.id;
 
   // ----- camera
-  const initialOverview = overviewCam(vp.w, vp.h);
-  const camRef = useRef<Camera>(initialOverview);
-  const [cam, setCam] = useState<Camera>(initialOverview);
+  const initialWide = wideCam(vp.w, vp.h, layoutById[opponents[activeIndex].id].camera_center_x * WORLD_W);
+  const camRef = useRef<Camera>(initialWide);
+  const [cam, setCam] = useState<Camera>(initialWide);
   const animRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
@@ -242,37 +249,56 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     writeIndex('last-opponent-index', activeIndex);
   }, [activeIndex]);
 
-  // first load: open on the whole room, then glide into the last focused person (or the game's opponent after a match)
+  // first load: a wide establishing shot (max 1.2s), then the camera pushes into Intern (or the bot from the match just played)
   useEffect(() => {
-    if (mountedRef.current) return;
     mountedRef.current = true;
-    const ov = overviewCam(vp.w, vp.h);
-    setCameraNow(ov);
     const idx = resultRef.current ? Math.max(0, opponents.findIndex((o) => o.id === resultRef.current!.botId)) : activeIndex;
+    const target = opponents[idx] ?? opponents[0];
+    setCameraNow(wideCam(vp.w, vp.h, layoutById[target.id].camera_center_x * WORLD_W));
+    setWide(true);
     const timer = window.setTimeout(() => {
-      setOverview(false);
-      animateTo(focusCam(layoutById[opponents[idx].id], vp.w, vp.h, !!resultRef.current), 1050, 0);
-    }, 720);
-    return () => window.clearTimeout(timer);
+      setWide(false);
+      animateTo(focusCam(layoutById[target.id], vp.w, vp.h, !!resultRef.current), 900, 0);
+    }, ESTABLISH_MS);
+    return () => {
+      mountedRef.current = false;
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // the entry title and hint fade in, hold about two seconds, then fade out for good
+  useEffect(() => {
+    if (!introOn) return;
+    const timer = window.setTimeout(() => setIntroOn(false), INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, [introOn]);
 
   // viewport changes: keep the current subject framed
   useEffect(() => {
     if (!mountedRef.current) return;
-    const to = overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked);
+    const to = wide
+      ? wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W)
+      : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked);
     setCameraNow(to);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vp.w, vp.h]);
 
-  // after a match, "Đứng dậy" stands the player up into the whole-room view
+  // after a match, "Đứng dậy" goes back to a wide establishing shot, then glides into the person you just played
   useEffect(() => {
+    let timer: number | undefined;
     if (resultRef.current && !result) {
       setPickedId(null);
-      setOverview(true);
-      animateTo(overviewCam(vp.w, vp.h), 720, 0);
+      setLeaving(false);
+      setWide(true);
+      setCameraNow(wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W));
+      timer = window.setTimeout(() => {
+        setWide(false);
+        animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 900, 0);
+      }, ESTABLISH_MS);
     }
     resultRef.current = result;
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
@@ -306,29 +332,40 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     });
   }, []);
 
+  const cancelHold = useCallback(() => {
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  }, []);
+
   const focusIndex = useCallback((index: number, ms = 760, dip = 0.2) => {
     const clamped = clamp(index, 0, lastIndex);
     const from = camRef.current;
+    cancelHold();
     setActiveIndex(clamped);
     setPickedId(null);
-    setOverview(false);
+    setLeaving(false);
+    setWide(false);
     setDragging(false);
+    setIntroOn(false);
     animateTo(focusCam(layoutById[opponents[clamped].id], vp.w, vp.h, false), ms, dip, from);
-  }, [animateTo, layoutById, lastIndex, opponents, vp.h, vp.w]);
+  }, [animateTo, cancelHold, layoutById, lastIndex, opponents, vp.h, vp.w]);
 
-  const goOverview = useCallback((ms = 720) => {
-    const from = camRef.current;
-    setPickedId(null);
-    setOverview(true);
-    setDragging(false);
-    animateTo(overviewCam(vp.w, vp.h), ms, 0, from);
-  }, [animateTo, vp.h, vp.w]);
+  const pushIntoMatch = useCallback((id: RegularId) => {
+    const opponent = opponents.find((o) => o.id === id);
+    if (!opponent) return;
+    setLeaving(true);
+    const to = focusCam(layoutById[id], vp.w, vp.h, true);
+    animateTo({ ...to, s: to.s * 1.06 }, PICK_PUSH_MS, 0);
+    leaveTimerRef.current = window.setTimeout(() => onSitDown(opponent), PICK_PUSH_MS + 30);
+  }, [animateTo, layoutById, onSitDown, opponents, vp.h, vp.w]);
 
   const pickPerson = useCallback((id: RegularId) => {
     if (leaving || result) return;
     const index = opponents.findIndex((o) => o.id === id);
     if (index < 0) return;
-    if (overview || index !== activeIndex) {
+    if (wide || index !== activeIndex) {
       focusIndex(index, 780, 0);
       return;
     }
@@ -337,43 +374,14 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       triggerShake(id);
       return;
     }
-    if (pickedId === id) {
-      // second tap on the person who is already looking up: sit down
-      if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
-      setLeaving(true);
-      const to = focusCam(layoutById[id], vp.w, vp.h, true);
-      animateTo({ ...to, s: to.s * 1.07 }, 420, 0);
-      leaveTimerRef.current = window.setTimeout(() => onSitDown(opponent), 450);
-      return;
-    }
+    if (pickedId === id) return; // already holding the picked pose
+    cancelHold();
+    setIntroOn(false);
     setPickedId(id);
-    animateTo(focusCam(layoutById[id], vp.w, vp.h, true), 420, 0);
-  }, [activeIndex, animateTo, focusIndex, lastIndex, layoutById, leaving, onSitDown, opponents, overview, pickedId, result, triggerShake, vp.h, vp.w]);
-
-  const sitDown = useCallback(() => {
-    if (leaving || result) return;
-    const opponent = opponents[activeIndex];
-    if (opponent.locked) {
-      triggerShake(opponent.id);
-      return;
-    }
-    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
-    setLeaving(true);
-    const to = focusCam(layoutById[opponent.id], vp.w, vp.h, true);
-    animateTo({ ...to, s: to.s * 1.07 }, 420, 0);
-    leaveTimerRef.current = window.setTimeout(() => onSitDown(opponent), 450);
-  }, [activeIndex, animateTo, layoutById, leaving, onSitDown, opponents, result, triggerShake, vp.h, vp.w]);
-
-  const toggleOverview = useCallback(() => {
-    if (leaving || result) return;
-    if (overview) {
-      setOverview(false);
-      setPickedId(null);
-      animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 760, 0.16);
-    } else {
-      goOverview(720);
-    }
-  }, [activeOpponent.id, animateTo, goOverview, layoutById, leaving, overview, result, vp.h, vp.w]);
+    animateTo(focusCam(layoutById[id], vp.w, vp.h, true), 380, 0);
+    // hold the picked pose and ink frame, then the camera pushes into the match
+    leaveTimerRef.current = window.setTimeout(() => pushIntoMatch(id), PICK_HOLD_MS);
+  }, [activeIndex, animateTo, cancelHold, focusIndex, layoutById, leaving, opponents, pickedId, pushIntoMatch, result, triggerShake, vp.h, vp.w, wide]);
 
   // ----- keyboard (desktop)
   useEffect(() => {
@@ -381,24 +389,23 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       if (leaving || result) return;
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        const next = overview ? activeIndex + 1 : activeIndex + 1;
+        const next = activeIndex + 1;
         if (next <= lastIndex) focusIndex(next);
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        const prev = overview ? activeIndex - 1 : activeIndex - 1;
+        const prev = activeIndex - 1;
         if (prev >= 0) focusIndex(prev);
       } else if (event.key === 'Escape') {
         if (pickedId) {
+          cancelHold();
           setPickedId(null);
           animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 420, 0);
-        } else if (!overview) {
-          goOverview(600);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeIndex, activeOpponent.id, animateTo, focusIndex, goOverview, lastIndex, layoutById, leaving, overview, pickedId, result, vp.h, vp.w]);
+  }, [activeIndex, activeOpponent.id, animateTo, cancelHold, focusIndex, lastIndex, layoutById, leaving, pickedId, result, vp.h, vp.w]);
 
   // ----- swipe / tap on the room
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
@@ -420,13 +427,17 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
     if (!dragging) {
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
       down.moved = true;
+      cancelHold();
       setDragging(true);
       setPickedId(null);
+      setIntroOn(false);
     }
     const dir = dx < 0 ? 1 : -1;
     const neighborIndex = activeIndex + dir;
     const neighbor = neighborIndex >= 0 && neighborIndex <= lastIndex ? neighborIndex : null;
-    const base = overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false);
+    const base = wide
+      ? wideCam(vp.w, vp.h, layoutById[activeOpponent.id].camera_center_x * WORLD_W)
+      : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false);
     const progress = neighbor === null ? 0 : clamp(Math.abs(dx) / (vp.w * 0.62), 0, 1);
     dragRef.current = { neighbor, progress, base };
     if (neighbor === null) { setCameraNow(base); return; }
@@ -445,7 +456,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
         const base = dragRef.current.base;
         setDragging(false);
         dragRef.current = { neighbor: null, progress: 0, base: null };
-        animateTo(base ?? (overview ? overviewCam(vp.w, vp.h) : focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked)), 320, 0);
+        animateTo(base ?? focusCam(layoutById[activeOpponent.id], vp.w, vp.h, isPicked), 320, 0);
       }
       return;
     }
@@ -461,10 +472,11 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
         const from = camRef.current;
         setActiveIndex(neighbor);
         setPickedId(null);
-        setOverview(false);
+        setWide(false);
+        setIntroOn(false);
         animateTo(focusCam(layoutById[opponents[neighbor].id], vp.w, vp.h, false), 780, 0.1, from);
       } else {
-        animateTo(base ?? overviewCam(vp.w, vp.h), 340, 0);
+        animateTo(base ?? focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 340, 0);
       }
       return;
     }
@@ -477,13 +489,10 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       return;
     }
 
-    if (!overview) {
-      if (pickedId) {
-        setPickedId(null);
-        animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 420, 0);
-      } else {
-        goOverview(680);
-      }
+    if (pickedId) {
+      cancelHold();
+      setPickedId(null);
+      animateTo(focusCam(layoutById[activeOpponent.id], vp.w, vp.h, false), 420, 0);
     }
   };
 
@@ -497,11 +506,10 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
   const stopPointer = (event: ReactPointerEvent<HTMLElement>) => event.stopPropagation();
 
   // ----- derived visual state
-  const resultOn = Boolean(result) && !overview && !leaving;
-  const hasFocus = !overview && !dragging;
+  const resultOn = Boolean(result) && !leaving;
+  const hasFocus = !wide && !dragging;
   const focusId: RegularId | null = hasFocus ? activeOpponent.id : null;
-  const captionVisible = !leaving && !dragging && !resultOn;
-  const mirrorMood = shakeId === 'mirror' ? 'grudge_anger' : pickedId === 'mirror' && !overview ? 'smug' : mirrorFlash ?? 'focused';
+  const mirrorMood = shakeId === 'mirror' ? 'grudge_anger' : pickedId === 'mirror' ? 'smug' : mirrorFlash ?? 'focused';
   const mirrorL = layoutById.mirror;
   const mirrorBox = {
     left: mirrorL.anchor_x * WORLD_W - MIRROR_W / 2,
@@ -522,18 +530,13 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
 
   return (
     <main
-      className={`regulars-shell room-shell${overview ? ' is-overview' : ''}${hasFocus ? ' has-focus' : ''}${dragging ? ' is-swiping' : ''}${leaving ? ' is-leaving' : ''}${resultOn ? ' is-result' : ''}`}
+      className={`regulars-shell room-shell${wide ? ' is-wide' : ''}${hasFocus ? ' has-focus' : ''}${dragging ? ' is-swiping' : ''}${leaving ? ' is-leaving' : ''}${resultOn ? ' is-result' : ''}${isPicked ? ' is-picking' : ''}`}
       aria-label={tr(['Choose an opponent in the room', 'Chọn đối thủ trong phòng'])}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => finishPointer(e, false)}
       onPointerCancel={(e) => finishPointer(e, true)}
     >
-      {/* blurred full-bleed plate so the room never sits on a flat slab, even when the whole room is fitted in a portrait viewport */}
-      <div className="room-backdrop" aria-hidden="true">
-        <img src={`${BASE}assets/room/room/interior.webp`} alt="" draggable={false} />
-      </div>
-
       {/* farthest plane: interior */}
       <div className="room-plane room-bg" style={plane(cam.pb)} aria-hidden="true">
         <img className="room-floor-ext" src={`${BASE}assets/room/room/floor-extension.webp`} alt="" draggable={false} />
@@ -548,12 +551,12 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
             'room-person',
             'room-mirror',
             focusId === 'mirror' ? 'is-focus' : '',
-            pickedId === 'mirror' && !overview ? 'is-picked' : '',
+            pickedId === 'mirror' ? 'is-picked' : '',
             shakeId === 'mirror' ? 'is-shaking' : '',
             byId.mirror.locked ? 'is-locked' : '',
           ].filter(Boolean).join(' ')}
           data-person-id="mirror"
-          data-state={pickedId === 'mirror' && !overview ? 'picked' : 'idle'}
+          data-state={pickedId === 'mirror' ? 'picked' : 'idle'}
           aria-label={byId.mirror.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : `${byId.mirror.displayName}, ${byId.mirror.displayRating}`}
           style={{ left: mirrorBox.left, top: mirrorBox.top, width: mirrorBox.width, height: mirrorBox.height }}
           onKeyDown={(e) => onPersonKey(e, 'mirror')}
@@ -578,6 +581,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
                   draggable={false}
                 />
               ))}
+              <span className="mirror-static" aria-hidden="true" />
             </span>
           </span>
         </button>
@@ -589,7 +593,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
           const id = lc.id as RegularId;
           const opp = byId[id];
           const loop = LOOPS[id];
-          const picked = pickedId === id && !overview;
+          const picked = pickedId === id;
           const isFocus = focusId === id;
           const classes = [
             'room-person',
@@ -616,7 +620,8 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
               onKeyDown={(e) => onPersonKey(e, id)}
             >
               <span className="person-lift">
-                <span className="person-breathe" style={{ animationDelay: BREATHE_DELAY[id] }}>
+                <span className="person-breathe" style={{ animationDelay: BREATHE_DELAY[id], animationDuration: BREATHE_DUR[id] }}>
+                  {picked && <span className="pick-tone" aria-hidden="true" />}
                   <img className="person-img" src={src} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} draggable={false} />
                   {loop && (
                     <span
@@ -641,6 +646,19 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
                     <span className="brew-steam cup-monk" aria-hidden="true"><i /><i /><i /></span>
                   )}
                   {id === 'gremlin' && <span className="device-glow" aria-hidden="true" />}
+                  {picked && id === 'intern' && <span className="pick-fx fx-tap" aria-hidden="true"><i /><i /><i /></span>}
+                  {picked && id === 'gremlin' && <span className="pick-fx fx-screen" aria-hidden="true" />}
+                  {picked && id === 'accountant' && <span className="pick-fx fx-glint" aria-hidden="true" />}
+                  {picked && id === 'sumo' && (
+                    <>
+                      <span className="pick-fx fx-clack" aria-hidden="true"><i /><i /></span>
+                      <span className="pick-steam bento" aria-hidden="true"><i /><i /><i /></span>
+                    </>
+                  )}
+                  {picked && id === 'queen' && <span className="pick-fx fx-page" aria-hidden="true" />}
+                  {picked && (
+                    <span className="pick-frame" aria-hidden="true"><i /><i /><i /><i /></span>
+                  )}
                 </span>
               </span>
             </button>
@@ -671,56 +689,11 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
         </button>
       )}
 
-      {!result && (
-        <button
-          type="button"
-          className="room-ui room-overview-btn"
-          data-ui="true"
-          onPointerDown={stopPointer}
-          onPointerUp={stopPointer}
-          onClick={toggleOverview}
-          disabled={leaving}
-        >
-          {overview ? tr(['STEP INTO THE ROOM', 'VÀO LẠI PHÒNG']) : tr(['WHOLE ROOM', 'TOÀN CẢNH'])}
-        </button>
-      )}
-
-      {captionVisible && (
-        <section className={`room-caption${overview ? ' is-overview' : ''}${isPicked ? ' is-picked' : ''}`} aria-live="polite">
-          {overview ? (
-            <>
-              <p className="cap-eyebrow">THE REGULARS · THE ROOM</p>
-              <h1 className="cap-name">{tr(['Everyone is here tonight.', 'Tối nay ai cũng ở đây.'])}</h1>
-              <p className="cap-line">{tr(['Seven regulars, one room. Swipe to walk the camera over, or tap someone.', 'Bảy người khách quen, một căn phòng. Quẹt để lia camera tới, hoặc chạm vào một người.'])}</p>
-            </>
-          ) : isPicked ? (
-            <>
-              <p className="cap-eyebrow">{tr(['PICKED', 'ĐÃ CHỌN'])} · {mood.ch} · {activeOpponent.displayRating}</p>
-              <h1 className="cap-name">{activeOpponent.displayName}</h1>
-              <p className="cap-quote">&ldquo;{activeOpponent.quote}&rdquo;</p>
-              <button
-                type="button"
-                className="room-ui cap-sit"
-                data-ui="true"
-                onPointerDown={stopPointer}
-                onPointerUp={stopPointer}
-                onClick={sitDown}
-              >
-                {tr(['Sit down', 'Ngồi xuống'])}
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="cap-eyebrow">{mood.ch} · {activeOpponent.displayRating}{mood.epi[0] ? ` · ${tr(mood.epi)}` : ''}</p>
-              <h1 className="cap-name">{activeOpponent.displayName}</h1>
-              <p className="cap-line">
-                {activeOpponent.locked
-                  ? tr(['The screen only stares back. Beat Queen first.', 'Màn hình chỉ nhìn lại. Hãy thắng Queen trước.'])
-                  : tr(['Tap them to look up. Swipe for the next regular.', 'Chạm để họ ngẩng lên. Quẹt để tới người kế tiếp.'])}
-              </p>
-            </>
-          )}
-        </section>
+      {introOn && !result && !pickedId && !leaving && (
+        <div className="room-intro" aria-hidden="true">
+          <p className="intro-eyebrow">THE REGULARS</p>
+          <p className="intro-line">{tr(['Swipe to move along the room. Tap the one in focus to sit down.', 'Quẹt để lia qua phòng. Chạm người đang ở gần để ngồi xuống.'])}</p>
+        </div>
       )}
 
       {resultOn && result && (
