@@ -161,9 +161,9 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   border(ctx, M, ys[3], pw, hs[3])
   const vi = getLang() === 'vi'
   const word = heart ? (vi ? 'HẾT TIM' : 'NO HEARTS') : e.result === 'win' ? (vi ? 'THẮNG!' : 'WIN!') : e.result === 'loss' ? (vi ? 'THUA' : 'LOSS') : (vi ? 'HOÀ' : 'DRAW')
-  text(ctx, word, M + 40, ys[3] + hs[3] - 120, 200, e.result === 'win' || e.result === 'draw' ? PAPER : RED, SANS, 'left', -0.05, true)
+  text(ctx, word, M + 36, ys[3] + hs[3] - 118, 124, e.result === 'win' || e.result === 'draw' ? PAPER : RED, SANS, 'left', -0.05, true)
   ctx.fillStyle = INK; ctx.fillRect(M + 28, ys[3] + hs[3] - 92, 640, 64)
-  text(ctx, (e.mateName ? viMate(e.mateName) : e.reason).toUpperCase(), M + 44, ys[3] + hs[3] - 44, 44, PAPER, SANS)
+  text(ctx, (e.mateName ? viMate(e.mateName) : e.reason === 'out of hearts' ? tr(['out of hearts', 'cạn sạch tim']) : e.reason).toUpperCase(), M + 44, ys[3] + hs[3] - 44, 44, PAPER, SANS)
 
   // 5: result
   frame(ctx, M, ys[4], pw, hs[4])
