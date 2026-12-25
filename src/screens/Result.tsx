@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ScoreEntry } from '../game/types'
-import { tr } from '../i18n'
+import { tr, getLang } from '../i18n'
 import { viLine } from '../data/vi'
 import { storyOf, MIRROR_ENDING } from '../data/story'
 import { BOT_LINES } from '../data/dialogue'
@@ -39,7 +39,7 @@ const NM_HEARTS = 5
 
 const REASON: Record<string, [string, string]> = {
   checkmate: ['CHECKMATE', 'CHIẾU BÍ'], stalemate: ['STALEMATE', 'HẾT NƯỚC ĐI'], flag: ['OUT OF TIME', 'HẾT GIỜ'],
-  resign: ['RESIGNED', 'ĐẦU HÀNG'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
+  resign: ['RESIGNED', 'XIN THUA'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
 const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
 const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE 5+0', 'NIGHTMARE 5+0'] } as const
@@ -99,7 +99,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
   }, [e.mirrorEnding])
   const kind: Kind = e.reason === 'out of hearts' ? 'hearts' : e.result
   const closing =
-    e.result === 'win' ? viLine(story.playerWinLine) : e.result === 'loss' ? viLine(story.playerLoseLine) : viLine(BOT_LINES[e.botId].draw[0])
+    e.result === 'win' ? viLine(story.playerWinLine, e.botId) : e.result === 'loss' ? viLine(story.playerLoseLine, e.botId) : viLine(BOT_LINES[e.botId].draw[0], e.botId)
   const voice = e.botId === 'mirror' ? 'system' : 'opponent'
   const reasonLabel = tr(REASON[e.reason] ?? [e.reason.toUpperCase()])
   const moveNo = Math.max(1, Math.ceil(e.moves.length / 2))
@@ -150,15 +150,15 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
             <div className="ep e1">
               <SpeedLines seed={7} color={PAPER} cx={50} cy={60} inner={20} />
               <svg className="prt" viewBox="0 0 120 80" aria-hidden="true"><rect x="8" y="30" width="104" height="44" fill={INK} stroke={PAPER} strokeWidth="2" /><rect x="22" y="36" width="76" height="6" fill={PAPER} /><circle cx="98" cy="58" r="3.4" fill="#d92323" />{step >= 1 && <g className="sheet-out"><rect x="26" y="4" width="68" height="40" fill={PAPER} stroke={INK} strokeWidth="3" /><path d="M34 14H86M34 22H78M34 30H68" stroke={INK} strokeWidth="2.4" /></g>}</svg>
-              <div className="ecap sys"><DialogueBubble line={{ voice: 'system', text: MIRROR_ENDING.system }} side="right" /></div>
+              <div className="ecap sys"><DialogueBubble line={{ voice: 'system', text: viLine(MIRROR_ENDING.system, 'story') }} side="right" /></div>
             </div>
             {step >= 1 && (
               <div className="ep e2">
                 <svg className="wb" viewBox="0 0 120 80" aria-hidden="true"><rect x="6" y="6" width="108" height="64" fill={PAPER} stroke={INK} strokeWidth="4" /><path d="M16 20H64M16 32H78M16 44H56M16 56H70" stroke={INK} strokeWidth="3" opacity=".55" /><text x="74" y="64" fontFamily="Bebas Neue, Impact, sans-serif" fontSize="30" fill="#d92323" stroke={INK} strokeWidth=".8" transform="rotate(-8 90 56)">{MIRROR_ENDING.rankingName}</text></svg>
-                <p className="ecap">the old printer prints the score sheet. intern pins it to the whiteboard and writes <b>{MIRROR_ENDING.rankingName}</b> on the ranking.</p>
+                <p className="ecap">{getLang() === 'vi' ? <>Cái máy in cũ in phiếu điểm. Intern ghim lên bảng trắng và ghi <b>{MIRROR_ENDING.rankingName}</b> lên bảng xếp hạng.</> : <>the old printer prints the score sheet. intern pins it to the whiteboard and writes <b>{MIRROR_ENDING.rankingName}</b> on the ranking.</>}</p>
               </div>
             )}
-            {step >= 2 && <div className="ep e3"><DialogueBubble line={{ voice: 'player', text: MIRROR_ENDING.inner }} side="left" /></div>}
+            {step >= 2 && <div className="ep e3"><DialogueBubble line={{ voice: 'player', text: viLine(MIRROR_ENDING.inner, 'story') }} side="left" /></div>}
           </div>
         </div>
       )}
