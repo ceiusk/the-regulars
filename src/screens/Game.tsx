@@ -26,6 +26,7 @@ import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
 import { planCut, nextCutId, mateWord } from '../game/panelDirector'
+import { viTitle, viMate } from '../data/resultVi'
 import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
 import { detectMate } from '../game/mates'
@@ -298,7 +299,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       G.afterCut = () => onResult(entryId)
       pushCut({
         id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
-        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title, sub: mate ? mate.name : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
       })
     } else {
       const trig: Trigger = result === 'draw' ? 'draw' : 'resign'

@@ -3,6 +3,7 @@ import type { Cut } from '../game/types'
 import { Silhouette, INK, PAPER } from './Piece'
 import { DialogueBubble } from './DialogueBubble'
 import { cutMs } from '../game/panelDirector'
+import { tr } from '../i18n'
 import { cutTimeline, isBig } from './cutDirector'
 
 const RED = '#d92323'
@@ -178,7 +179,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
           </svg>
           <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
           {cut.sub && <div className="sub3">{cut.sub}</div>}
-          {cut.title && <div className="title3"><small>CHAPTER</small>{cut.title}</div>}
+          {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
           {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
         </div>
       </div>
@@ -207,7 +208,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
         )}
         <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
         {cut.sub && <div className="sub3">{cut.sub}</div>}
-        {cut.title && <div className="title3"><small>CHAPTER</small>{cut.title}</div>}
+        {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
         {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
       </div>
     </div>
@@ -224,12 +225,12 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
   return (
     <div className={`cut c3d k-${cut.kind}`} key={cut.id} onPointerDown={done}>
       {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
-      {!big && <i className="c3flash hit" style={d(hitAt)} />}
-      {!big && <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>}
+      {!big && cut.kind !== 'promo' && <i className="c3flash hit" style={d(hitAt)} />}
+      {!big && <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' || (cut.kind === 'promo' && cut.mover === 'w') ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>}
       {!big && cut.kind !== 'promo' && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
       <div className="sq-tag">{cut.square}</div>
       {cut.sub && cut.kind === 'mate' && <div className="sub3 c3sub" style={d(hitAt + 420)}>{cut.sub}</div>}
-      {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 760)}><small>CHAPTER</small>{cut.title}</div>}
+      {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 760)}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
       {cut.line && <div className="cut-line c3line" style={d(hitAt + (big ? 0 : 260))}><DialogueBubble line={{ ...cut.line }} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
     </div>
   )

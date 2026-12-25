@@ -32,7 +32,7 @@ const lastVar: Record<string, number> = {} // which of a piece's two attacks it 
 const HOLD = 240 // ms the inverted frame is held on the blow
 
 const FILES = 'abcdefgh'
-const INK = new THREE.Color('#111111'), PAPER = new THREE.Color('#f4f1ea'), RED = new THREE.Color('#d92323')
+const WHITE = new THREE.Color('#ffffff'), INK = new THREE.Color('#111111'), PAPER = new THREE.Color('#f4f1ea'), RED = new THREE.Color('#d92323')
 const sqPos = (sq: string) => new THREE.Vector3(FILES.indexOf(sq[0]) - 3.5, 0, 3.5 - (Number(sq[1]) - 1))
 const ease = (k: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3)
 // standing height of each piece on the stage board
@@ -1052,7 +1052,7 @@ export class CutDirector {
     let t = now - this.t0
     this.place(t)
     if (!this.hit && t >= tl.hit) { // the strike lands: hit-stop, shake, the victim bursts
-      this.hit = true
+      this.hit = true; this.impactAt = now
       const add = spec.kind === 'mate' ? 220 : 130
       if (spec.kind === 'promo') this.promoteBurst()
       else if ((spec.kind === 'capture' || spec.kind === 'mate') && this.vic) { sc.root.remove(this.vic.mesh); sc.shatter(this.vic, true); if (spec.kind === 'capture') sc.dying = null }
@@ -1063,7 +1063,7 @@ export class CutDirector {
       this.ringAt = now
     }
     r.setRenderTarget(null); r.setScissorTest(false); r.setViewport(0, 0, w, h)
-    r.setClearColor(spec.kind === 'mate' && t >= tl.tF ? INK : PAPER, 1)
+    r.setClearColor(spec.kind === 'mate' && t >= tl.tF ? INK : spec.kind === 'promo' ? (spec.mover === 'w' ? INK : WHITE) : PAPER, 1) // a promotion is ink on white (black on black for white's pieces), like the rest
     r.clear()
 
     if (spec.kind !== 'promo' && t < tl.tF) {
@@ -1129,7 +1129,7 @@ export class CutDirector {
     if (spec.kind === 'promo') {
       const ms0 = lt * 1000
       if (!this.beam) { // a column of light comes down on the pawn
-        this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 8, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }))
+        this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 8, 24, 1, true), new THREE.MeshBasicMaterial({ color: this.spec!.mover === 'w' ? '#ffffff' : '#111111', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }))
         this.beam.position.set(F.x, 4, F.z); this.beam.renderOrder = 8; this.sc.scene.add(this.beam)
       }
       const bm = this.beam.material as THREE.MeshBasicMaterial, post0 = Math.max(0, ms0 - 820 - HOLD)
@@ -1153,7 +1153,7 @@ export class CutDirector {
   private beam: THREE.Mesh | null = null
   private promoteBurst() {
     const sc = this.sc
-    if (this.pawn) { sc.root.remove(this.pawn.mesh); sc.darkShards = false; sc.shatter(this.pawn, true); this.pawn = null }
+    if (this.pawn) { sc.root.remove(this.pawn.mesh); sc.darkShards = this.spec!.mover === 'w'; sc.shatter(this.pawn, true); this.pawn = null }
     if (this.atk) { // the new piece rises out of the light, a little too tall for a moment, then settles
       const m = this.atk.mesh, s1 = m.scale.clone(); m.position.set(this.T.x, -1.5, this.T.z); m.scale.multiplyScalar(0.4); const s0 = m.scale.clone()
       sc.tween(700, (k) => { const e = 1 - Math.pow(1 - k, 3); m.scale.lerpVectors(s0, s1, e); m.scale.y *= 1 + 0.12 * Math.sin(k * Math.PI); m.position.y = -1.5 * (1 - e) })
