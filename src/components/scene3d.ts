@@ -35,8 +35,8 @@ function meshBody(t: PieceKind): THREE.BufferGeometry {
 const KN_TURN = 1.15
 
 // ---------- materials ----------
-const TOON_V = `varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
-const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
+const TOON_V = `varying vec3 vN; varying vec3 vW; varying float vY; void main(){ vY = position.y; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`
+const TOON_F = `precision highp float; varying vec3 vN; varying vec3 vW; varying float vY; uniform vec3 uCr; uniform float uCy; uniform float uBlack; uniform float uPx; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uL; uniform vec2 uH;
 void main(){
   float d = dot(normalize(vN), normalize(uL))*0.5+0.5;
   vec2 p = gl_FragCoord.xy/uPx;
@@ -52,6 +52,7 @@ void main(){
     if(db > 0.86) col = uPaper; // thin paper highlight only on the most upward-facing planes: black stays black
     else if(db > 0.8) col = mix(uInk, uPaper, step(0.7, fract((p.x-p.y)/5.0)));
   }
+  if(vY > uCy){ col = uCr * (d < uH.y ? 0.5 : d < uH.x ? 0.78 : 1.0); } // coloured crown: king gold, queen rose
   gl_FragColor = vec4(col,1.0);
 }`
 const TILT = -0.62
@@ -152,9 +153,9 @@ export class Scene3D {
     cam.position.set(0, 0.85 + 14 * Math.tan(0.24), 14); cam.lookAt(0, 0.98, 0)
     const r = this.renderer
     r.setPixelRatio(1); r.setSize(w, h, false); r.setClearColor(0x000000, 0)
-    const tw = this.mats.tw?.uniforms.uH.value as THREE.Vector2 | undefined; tw?.set(0.4, 0.2) // lighter shading: white pieces stay white at phone size
+    const tws = Object.keys(this.mats).filter((k) => /^tw/.test(k)).map((k) => this.mats[k].uniforms.uH.value as THREE.Vector2); tws.forEach((v) => v.set(0.4, 0.2)) // lighter shading: white pieces stay white at phone size
     r.render(sc, cam)
-    tw?.set(0.72, 0.42)
+    tws.forEach((v) => v.set(0.72, 0.42))
     const url = this.canvas.toDataURL('image/png')
     r.setClearColor(PAPER, 1); r.setPixelRatio(this.px); this.resize()
     return url
@@ -199,6 +200,12 @@ export class Scene3D {
     this.tex.check = mk((g) => { g.fillStyle = 'rgba(217,35,35,.25)'; g.fillRect(0, 0, 128, 128); dots(g, RED, 6, 13) })
     this.tex.sel = mk((g) => { g.strokeStyle = '#111'; g.lineWidth = 12; g.strokeRect(8, 8, 112, 112) })
     this.tex.tgt = mk((g) => { g.fillStyle = 'rgba(244,241,234,.55)'; g.fillRect(0, 0, 128, 128); g.strokeStyle = RED; g.lineWidth = 13; for (let i = -128; i < 256; i += 22) { g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke() } g.lineWidth = 12; g.strokeRect(6, 6, 116, 116) })
+    this.tex.scope = mk((g) => { // scope reticle: ring and four ticks, red inside an ink outline so it reads on black and paper pieces alike
+      const c = 64
+      const draw = (col: string, w: number) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'butt'; g.beginPath(); g.arc(c, c, 34, 0, 7); g.stroke(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; g.beginPath(); g.moveTo(c + Math.cos(a) * 20, c + Math.sin(a) * 20); g.lineTo(c + Math.cos(a) * 58, c + Math.sin(a) * 58); g.stroke() } }
+      draw('#111', 17); draw('#f4f1ea', 11); draw(RED, 6)
+      g.fillStyle = '#111'; g.beginPath(); g.arc(c, c, 6.5, 0, 7); g.fill(); g.fillStyle = RED; g.beginPath(); g.arc(c, c, 3.6, 0, 7); g.fill()
+    })
     this.tex.br = mk((g) => { g.strokeStyle = '#111'; g.lineWidth = 12; for (const [x, y, dx, dy] of [[10, 10, 1, 1], [118, 10, -1, 1], [10, 118, 1, -1], [118, 118, -1, -1]]) { g.beginPath(); g.moveTo(x + dx * 34, y); g.lineTo(x, y); g.lineTo(x, y + dy * 34); g.stroke() } })
   }
 
@@ -213,9 +220,10 @@ export class Scene3D {
     }
     return g
   }
-  private toonMat(black: boolean) {
-    const k = black ? 'tb' : 'tw'
-    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) } } })
+  private toonMat(black: boolean, t?: PieceKind) {
+    const crown = t === 'k' ? '#ffc21a' : t === 'q' ? '#ea4f86' : null
+    const k = (black ? 'tb' : 'tw') + (crown ? t : '')
+    if (!this.mats[k]) this.mats[k] = new THREE.ShaderMaterial({ vertexShader: TOON_V, fragmentShader: TOON_F, uniforms: { uBlack: { value: black ? 1 : 0 }, uPx: { value: this.px }, uInk: { value: INK }, uPaper: { value: PAPER }, uL: { value: new THREE.Vector3(-0.6, 1, 0.9) }, uH: { value: new THREE.Vector2(0.72, 0.42) }, uCr: { value: new THREE.Color(crown ?? '#000') }, uCy: { value: crown ? 1.5 : 99 } } })
     return this.mats[k] as THREE.ShaderMaterial
   }
   private outlineMat(w = 0.03, paper = false) {
@@ -226,12 +234,12 @@ export class Scene3D {
   private makePiece(t: PieceKind, color: 'w' | 'b'): THREE.Group {
     const g = this.geometries(t)
     const grp = new THREE.Group()
-    grp.add(new THREE.Mesh(g.body, this.toonMat(color === 'b')))
+    const bodyMesh = new THREE.Mesh(g.body, this.toonMat(color === 'b', t)); bodyMesh.userData.pick = true; grp.add(bodyMesh)
     if (color === 'b') { grp.add(new THREE.Mesh(g.hull, this.outlineMat(0.095))); grp.add(new THREE.Mesh(g.hull, this.outlineMat(0.05, true))) } // paper rim keeps ink pieces readable on dark tiles
     else grp.add(new THREE.Mesh(g.hull, this.outlineMat(0.05)))
     const dm = (this.mats['d' + color] ??= new THREE.MeshBasicMaterial({ color: color === 'w' ? INK : PAPER })) as THREE.MeshBasicMaterial
     grp.add(new THREE.Mesh(g.det, dm))
-    const s = t === 'p' ? 0.84 : t === 'k' || t === 'q' ? 0.92 : 0.8
+    const s = t === 'p' ? 0.72 : t === 'k' ? 0.84 : t === 'q' ? 0.82 : 0.7
     grp.scale.setScalar(s)
     const inner = new THREE.Group(); inner.add(...grp.children); grp.add(inner)
     grp.rotation.y = color === 'w' ? Math.PI : 0
@@ -239,7 +247,7 @@ export class Scene3D {
     const holder = new THREE.Group()
     holder.add(grp)
     const sh = new THREE.Mesh((this.mats.shadowGeo ??= new THREE.PlaneGeometry(1.5, 1.0)) as THREE.BufferGeometry, this.shadowMat())
-    sh.rotation.x = -Math.PI / 2; sh.position.set(0.34, 0.03, -0.2)
+    sh.rotation.x = -Math.PI / 2; sh.position.set(0.26, 0.03, -0.16); sh.scale.setScalar(0.8)
     holder.add(sh)
     return holder
   }
@@ -248,7 +256,7 @@ export class Scene3D {
       const c = document.createElement('canvas'); c.width = 128; c.height = 64
       const g = c.getContext('2d')!; g.fillStyle = '#111'; g.beginPath(); g.ellipse(64, 32, 60, 26, 0, 0, 7); g.fill()
       g.strokeStyle = '#f4f1ea'; g.lineWidth = 3; for (let x = -64; x < 192; x += 12) { g.beginPath(); g.moveTo(x, 64); g.lineTo(x + 40, 0); g.stroke() }
-      this.mats.shadow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.9, depthWrite: false })
+      this.mats.shadow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.6, depthWrite: false })
     }
     return this.mats.shadow as THREE.MeshBasicMaterial
   }
@@ -259,7 +267,7 @@ export class Scene3D {
 
   private basePose(): [THREE.Vector3, THREE.Vector3] {
     const s = this.flipped ? -1 : 1
-    return [new THREE.Vector3(0, 12, 10.6 * s), new THREE.Vector3(0, 0, 0.4 * s)]
+    return [new THREE.Vector3(0, 13.4, 8.6 * s), new THREE.Vector3(0, 0, 0.55 * s)]
   }
   setCamera(animate: boolean, instant = false, sq: string | null = null) {
     let [p, l] = this.basePose()
@@ -455,7 +463,7 @@ export class Scene3D {
   /** highlights: selection, legal targets, last move, check */
   private ov: THREE.Object3D[] = []
   private targetSq = new Set<string>()
-  setHighlights(o: { selected?: string | null; targets: { sq: string; capture: boolean }[]; last?: { from: string; to: string } | null; checkSq?: string | null }) {
+  setHighlights(o: { selected?: string | null; targets: { sq: string; capture: boolean }[]; last?: { from: string; to: string } | null; checkSq?: string | null; scope?: string[] }) {
     const sig = JSON.stringify(o)
     if (sig === this.lastSig) return
     this.lastSig = sig
@@ -483,6 +491,13 @@ export class Scene3D {
         this.overlays.add(m); this.ov.push(m)
       }
     }
+    for (const sq of o.scope ?? []) {
+      const sp = new THREE.Sprite((this.mats.scopeMat ??= new THREE.SpriteMaterial({ map: this.tex.scope, transparent: true, depthTest: false, depthWrite: false })) as THREE.SpriteMaterial)
+      sp.position.copy(sqPos(sq)); sp.position.y = ({ p: 0.5, r: 0.62, n: 0.66, b: 0.78, q: 0.88, k: 0.95 } as Record<string, number>)[this.items.get(sq)?.type ?? 'p']; sp.renderOrder = 20
+      this.overlays.add(sp); this.ov.push(sp)
+      sp.scale.setScalar(0.001)
+      this.tween(560, (k) => { const q = Math.max(0, (k * 560 - 240) / 320), e = 1 - Math.pow(1 - q, 3); sp.scale.setScalar(q <= 0 ? 0.001 : 0.95 * (2.2 - 1.2 * e)) }, () => sp.scale.setScalar(0.95))
+    }
     this.dirty = true
   }
 
@@ -500,7 +515,7 @@ export class Scene3D {
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1))
     this.raycaster.setFromCamera(ndc, this.camera)
     const meshes: THREE.Object3D[] = []
-    for (const it of this.items.values()) it.mesh.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === this.mats[it.color === 'b' ? 'tb' : 'tw']) { o.userData.sq = it.sq; meshes.push(o) } })
+    for (const it of this.items.values()) it.mesh.traverse((o) => { if (o.userData.pick) { o.userData.sq = it.sq; meshes.push(o) } })
     // every piece the ray touches; the one whose body centre is nearest the tap wins, so tall pieces don't hide the ones behind them
     const hits = this.raycaster.intersectObjects(meshes, false)
     let hsq: string | null = null, best = 1e9
@@ -531,7 +546,7 @@ export class Scene3D {
     this.renderer.setSize(w, h, false)
     this.res.value.set(w * this.px, h * this.px)
     this.camera.aspect = w / h
-    this.camera.fov = (2 * Math.atan(Math.tan((34 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
+    this.camera.fov = (2 * Math.atan(Math.tan((39 * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI // keep the board's width in frame
     this.camera.updateProjectionMatrix()
     this.dirty = true
   }

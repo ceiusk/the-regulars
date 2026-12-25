@@ -9,6 +9,7 @@ export interface Board3DProps {
   targets: { sq: string; capture: boolean }[]
   last?: { from: string; to: string; key: number } | null
   checkSq?: string | null
+  scope?: string[] // squares the latest move is aimed at
   hit?: { sq: string; key: number } | null
   zoomSq?: string | null
   reduced: boolean
@@ -20,7 +21,7 @@ export interface Board3DProps {
   stage?: boolean // hidden full-screen copy used only for big cuts when another board style is shown
 }
 
-export function Board3D({ board, flipped, selected, targets, last, checkSq, hit, zoomSq, reduced, projRef, onSquare, onFail, disabled, stage, mate }: Board3DProps) {
+export function Board3D({ board, flipped, selected, targets, last, checkSq, hit, zoomSq, reduced, projRef, onSquare, onFail, disabled, stage, mate, scope }: Board3DProps) {
   const ref = useRef<HTMLCanvasElement>(null)
   const sc = useRef<Scene3D | null>(null)
   const pick = useRef(onSquare)
@@ -34,7 +35,7 @@ export function Board3D({ board, flipped, selected, targets, last, checkSq, hit,
   useEffect(() => { sc.current?.setReduced(reduced) }, [reduced])
   useEffect(() => { sc.current?.setFlipped(flipped) }, [flipped])
   useEffect(() => { sc.current?.sync(board as never, last ?? null) }, [board, last])
-  useEffect(() => { sc.current?.setHighlights({ selected, targets, last, checkSq }) }, [selected, targets, last, checkSq])
+  useEffect(() => { sc.current?.setHighlights({ selected, targets, last, checkSq, scope }) }, [selected, targets, last, checkSq, scope])
   useEffect(() => { sc.current?.zoom(zoomSq ?? null) }, [zoomSq])
   useEffect(() => { sc.current?.mate(mate ?? null) }, [mate])
   useEffect(() => {
