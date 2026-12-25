@@ -131,45 +131,9 @@ export const CTX_LINES: Record<BotId, Record<Ctx, string[]>> = {
 
 // Running jokes. Stage 0 comes first, then 1, then 2; the last stage can repeat. {n} counts how many times this player has lost to
 // this bot (or 1 on a first game), so the gag moves on between rematches.
-export const BITS: Record<BotId, string[][]> = {
-  intern: [
-    ['i said one more game. that was a lie.', 'the counter is probably on fire. fine.'],
-    ['my break was an hour ago. it left without me.', 'the bell is ringing. i choose to believe it is not.'],
-    ['i have been here since morning. i live here now.', 'if i get fired it is your fault. politely.'],
-  ],
-  gremlin: [
-    ['pudding tab: {n}. i am writing it on the wall!', 'winner gets pudding! loser gets sad!'],
-    ['pudding tab: {n} and a half! interest!', 'the accountant is going to hear about this tab!'],
-    ['pudding tab: too big to count! i am rich!', 'pay me in pudding or in respect! either!'],
-  ],
-  accountant: [
-    ['the snack fund is three puddings short. i mention it only once.', 'this game has been logged under miscellaneous.'],
-    ['the snack fund is still three puddings short. i am mentioning it again.', 'i have opened a second page for this game.'],
-    ['the ledger is now a book. the gremlin is a liability.', 'if the fund stays short i will invoice the cafe.'],
-  ],
-  monk: [
-    ['the table wobbles. i do not mind.', '...'],
-    ['the table wobbles more. the pieces lean.', 'steady. steady.'],
-    ['the table is fixed. i fixed it. it is wobbling.', 'hm. a folded napkin. a good one.'],
-  ],
-  sumo: [
-    ['the chair creaks. it is only warming up.', 'the gym is closed. the board is open. thank you.'],
-    ['the chair creaks again. it is telling me something.', 'the chair has seen worse. so have i.'],
-    ['the chair creaked loudly. we both held our breath.', 'if the chair gives way, please finish the game.'],
-  ],
-  queen: [
-    ['the deadline is tomorrow. i am here. you see my priorities.', 'ten more minutes. then the proofs.'],
-    ['the deadline is tomorrow. it has not changed. i have.', 'my editor is writing me emails. i am not reading them.'],
-    ['the deadline is now. i am winning the game. that is the plan.', 'if the chapter is late, it is your fault. thank you.'],
-  ],
-  mirror: [
-    ['fan noise: rising.', 'cooling: adequate. for now.'],
-    ['fan noise: loud. no action taken.', 'thermal log: warm. you are the cause.'],
-    ['fan speed: maximum. performance: unchanged.', 'the fan is a metaphor. it is also a fan.'],
-  ],
-}
+// running gags were cut: they read as jokes the characters told over and over. Kept as an empty table so the director needs no special case.
+export const BITS: Record<BotId, string[][]> = { intern: [[]], gremlin: [[]], accountant: [[]], monk: [[]], sumo: [[]], queen: [[]], mirror: [[]] }
 
-// A line from the player can be answered by the opponent a move or two later; and the other way round.
 export const REPLIES_TO_PLAYER: Partial<Record<BotId, Record<string, string>>> = {
   intern: { 'take her.': 'which her? the queen? sorry.', 'breathe.': 'i am breathing. loudly.', 'that hurt.': 'did i do that? sorry.', 'not yet.': 'not yet what?' },
   gremlin: { 'take her.': 'take who?! me?!', 'breathe.': 'no! i hold my breath for chaos!', 'that hurt.': 'good!', 'mine.': 'it was never yours! it was lent!' },

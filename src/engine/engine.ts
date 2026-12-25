@@ -92,10 +92,13 @@ function negamax(c: Chess, depth: number, alpha: number, beta: number, ply: numb
 interface RootScore { m: Move; score: number; exact: boolean }
 
 function searchRoot(c: Chess, maxDepth: number, timeMs: number, weights: Weights, margin: number): RootScore[] {
-  const ctx: Ctx = { deadline: Date.now() + timeMs, stopped: false, nodes: 0, weights }
+  // depth 1 may overrun the budget (it always finishes, so there is always a real move to play); deeper depths stop at the deadline
+  const t0 = Date.now()
+  const ctx: Ctx = { deadline: Infinity, stopped: false, nodes: 0, weights }
   let moves = ordered(c)
   let last: RootScore[] = moves.map((m) => ({ m, score: 0, exact: false }))
   for (let d = 1; d <= maxDepth; d++) {
+    if (d === 2) { if (Date.now() > t0 + timeMs) break; ctx.deadline = t0 + timeMs }
     const res: RootScore[] = []
     let best = -INF
     for (const m of moves) {
@@ -190,9 +193,10 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   }
 
   const roots = searchRoot(c, cfg.depth, cfg.timeMs, cfg.weights, Math.max(cfg.margin, cfg.sacWindow ?? 0))
-  const topScore = Math.max(...roots.filter((r) => r.exact).map((r) => r.score))
-  const pool = roots.filter((r) => r.exact && (r.score >= topScore - cfg.margin || (cfg.sacWindow && r.score >= topScore - cfg.sacWindow && isSac(c, r.m))))
-  let pick = pool[0]
+  const exactRoots = roots.some((r) => r.exact) ? roots : roots.map((r) => ({ ...r, exact: true }))
+  const topScore = Math.max(...exactRoots.filter((r) => r.exact).map((r) => r.score))
+  const pool = exactRoots.filter((r) => r.exact && (r.score >= topScore - cfg.margin || (cfg.sacWindow && r.score >= topScore - cfg.sacWindow && isSac(c, r.m))))
+  let pick = pool[0] ?? exactRoots[0]
   let bestVal = -INF
   for (const r of pool) {
     const v = r.score + styleBonus(c, r.m, req.botId, mirror) + (Math.random() - 0.5) * 2 * cfg.noise

@@ -141,28 +141,30 @@ export function Board25({ board, flipped, selected, targets, last, checkSq, scop
         {V === 'b' && (
           <g pointerEvents="none">
             <defs>
+              <clipPath id="cfTable"><rect x="-300" y="136" width={W + 600} height={H + 600} /></clipPath>
+              <radialGradient id="cfSun" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffe9b0" stopOpacity="0.5" /><stop offset="0.5" stopColor="#ffe0a0" stopOpacity="0.22" /><stop offset="1" stopColor="#ffe0a0" stopOpacity="0" /></radialGradient>
               <linearGradient id="cfEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0.4" /><stop offset="1" stopColor="#000" stopOpacity="0" /></linearGradient>
               <radialGradient id="cfPool" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#ffd48a" stopOpacity="0.8" /><stop offset="0.65" stopColor="#ff9f4a" stopOpacity="0.2" /><stop offset="1" stopColor="#ff9f4a" stopOpacity="0" /></radialGradient>
               <radialGradient id="cfVig" cx="50%" cy="55%" r="75%"><stop offset="0.55" stopColor="#0a0a1a" stopOpacity="0" /><stop offset="1" stopColor="#0a0a1a" stopOpacity={NIGHT ? 0.85 : 0.42} /></radialGradient>
             </defs>
             {/* tabletop: fills everything around and under the board, ink grain on paper-wood */}
-            <rect x="-120" y="-120" width={W + 240} height={H + 240} fill={NIGHT ? '#2a1d14' : '#b98b52'} />
+            <rect x="-300" y="-300" width={W + 600} height={H + 600} fill={NIGHT ? '#2a1d14' : '#b98b52'} />
             {/* planks: alternating tones so the tabletop reads as real boards, also past the edges of the frame */}
-            {Array.from({ length: 12 }, (_, i) => <rect key={'pl' + i} x="-120" y={120 + i * 46} width={W + 240} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#c99a5d' : '#b58649')} />)}
-            {Array.from({ length: 36 }, (_, i) => <path key={'g' + i} d={`M-10 ${125 + i * 10}C90 ${121 + i * 10} 200 ${130 + i * 10} 400 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#5a3a1c'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
+            {Array.from({ length: 16 }, (_, i) => <rect key={'pl' + i} x="-300" y={120 + i * 46} width={W + 600} height="46" fill={NIGHT ? (i % 2 ? '#33241a' : '#2a1d14') : (i % 2 ? '#c99a5d' : '#b58649')} />)}
+            {Array.from({ length: 50 }, (_, i) => <path key={'g' + i} d={`M-300 ${125 + i * 10}C-100 ${121 + i * 10} 200 ${130 + i * 10} 700 ${124 + i * 10}`} fill="none" stroke={NIGHT ? '#8a6140' : '#5a3a1c'} strokeWidth={i % 5 === 0 ? 1.1 : 0.55} opacity={i % 5 === 0 ? 0.6 : 0.36} />)}
             {Array.from({ length: 5 }, (_, i) => <line key={'p' + i} x1={20 + i * 85} y1="130" x2={-30 + i * 105} y2={H} stroke="#2a1d14" strokeWidth="1.6" opacity={NIGHT ? 0.7 : 0.45} />)}
             {/* the cafe, in a strip above the table: shelves, hanging lamps, regulars */}
-            <svg x="-120" y="-120" width={W + 240} height="250" viewBox="330 0 680 270" preserveAspectRatio="xMidYMid slice">
+            <svg x="-200" y="-120" width={W + 400} height="250" viewBox="270 0 1053 333" preserveAspectRatio="xMidYMid slice">
               <image href={`${import.meta.env.BASE_URL}assets/cafe_panorama.webp`} width="1344" height="506" style={NIGHT ? { filter: 'brightness(0.45) contrast(1.15) saturate(0.8)' } : { filter: 'saturate(1) contrast(1.12)' }} />
             </svg>
-            {NIGHT && <rect x="-120" y="-120" width={W + 240} height="250" fill="#1a2250" opacity="0.5" style={{ mixBlendMode: 'multiply' }} />}
+            {NIGHT && <rect x="-300" y="-300" width={W + 600} height="430" fill="#1a2250" opacity="0.5" style={{ mixBlendMode: 'multiply' }} />}
             {NIGHT && <><ellipse cx="108" cy="46" rx="55" ry="40" fill="url(#cfPool)" /><ellipse cx="262" cy="46" rx="55" ry="40" fill="url(#cfPool)" /></>}
-            <rect x="-120" y="128" width={W + 240} height="8" fill="#2a1d14" /><rect x="-120" y="136" width={W + 240} height="22" fill="url(#cfEdge)" />
-            {NIGHT ? <ellipse cx={W / 2} cy="300" rx="260" ry="250" fill="url(#cfPool)" style={{ mixBlendMode: 'screen' }} /> : <ellipse cx={W / 2} cy="300" rx="230" ry="230" fill="#ffe3a6" opacity="0.38" />}
-            <rect x="-120" y="-120" width={W + 240} height={H + 240} fill="url(#cfVig)" />
+            <rect x="-300" y="128" width={W + 600} height="8" fill="#2a1d14" /><rect x="-300" y="136" width={W + 600} height="26" fill="url(#cfEdge)" />
+            {NIGHT ? <ellipse cx={W / 2} cy="300" rx="260" ry="250" fill="url(#cfPool)" clipPath="url(#cfTable)" style={{ mixBlendMode: 'screen' }} /> : <ellipse cx={W / 2} cy="290" rx="300" ry="260" fill="url(#cfSun)" clipPath="url(#cfTable)" />}
+            <rect x="-300" y="-300" width={W + 600} height={H + 600} fill="url(#cfVig)" />
             {/* one cup and one red book, nothing else */}
-            <g transform={`translate(16 ${H - 12})`}><ellipse cx="26" cy="3" rx="30" ry="6" fill="#000" opacity="0.35" /><ellipse cx="26" cy="0" rx="26" ry="5.5" fill="#f4efe4" stroke="#111" strokeWidth="1.3" /><path d="M10 -22h32l-4 21q-12 5 -24 0z" fill="#f4efe4" stroke="#111" strokeWidth="1.4" /><path d="M11 -14h30" stroke="#b5352c" strokeWidth="4" /><ellipse cx="26" cy="-22" rx="16" ry="3.6" fill="#5a3017" stroke="#111" strokeWidth="1.2" /><path d="M42 -18q13 0 7 11q-3 5 -10 4" fill="none" stroke="#111" strokeWidth="2.4" /><path d="M20 -28q-6 -8 0 -15q5 -7 0 -13" fill="none" stroke={NIGHT ? '#f4efe4' : '#6b5a40'} strokeWidth="1.5" opacity="0.7" strokeLinecap="round" /></g>
-            <g transform={`translate(286 ${H - 8}) rotate(-5)`}><rect x="2" y="3" width="86" height="20" fill="#000" opacity="0.3" /><rect width="86" height="20" fill="#b5352c" stroke="#111" strokeWidth="1.4" /><rect x="3" y="3" width="80" height="14" fill="#f4efe4" stroke="#111" strokeWidth="1" /><path d="M10 8h40M10 12h28" stroke="#6b5a40" strokeWidth="1" /><circle cx="68" cy="10" r="5" fill="#b5352c" /></g>
+            <g transform={`translate(40 ${H - 17})`}><ellipse cx="26" cy="3" rx="30" ry="6" fill="#000" opacity="0.35" /><ellipse cx="26" cy="0" rx="26" ry="5.5" fill="#f4efe4" stroke="#111" strokeWidth="1.3" /><path d="M10 -22h32l-4 21q-12 5 -24 0z" fill="#f4efe4" stroke="#111" strokeWidth="1.4" /><path d="M11 -14h30" stroke="#b5352c" strokeWidth="4" /><ellipse cx="26" cy="-22" rx="16" ry="3.6" fill="#5a3017" stroke="#111" strokeWidth="1.2" /><path d="M42 -18q13 0 7 11q-3 5 -10 4" fill="none" stroke="#111" strokeWidth="2.4" /><path d="M20 -28q-6 -8 0 -15q5 -7 0 -13" fill="none" stroke={NIGHT ? '#f4efe4' : '#6b5a40'} strokeWidth="1.5" opacity="0.7" strokeLinecap="round" /></g>
+            <g transform={`translate(286 ${H - 38}) rotate(-5)`}><rect x="2" y="3" width="86" height="20" fill="#000" opacity="0.3" /><rect width="86" height="20" fill="#b5352c" stroke="#111" strokeWidth="1.4" /><rect x="3" y="3" width="80" height="14" fill="#f4efe4" stroke="#111" strokeWidth="1" /><path d="M10 8h40M10 12h28" stroke="#6b5a40" strokeWidth="1" /><circle cx="68" cy="10" r="5" fill="#b5352c" /></g>
           </g>
         )}
         {/* cast shadow of the slab on the table (light from the upper left), thick left lit face, dark right face, inked front */}
