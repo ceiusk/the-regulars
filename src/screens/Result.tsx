@@ -132,7 +132,6 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
               <path d="M70 0L63 20L72 30L58 52L66 64L52 100M63 20L48 26M58 52L40 58M72 30L92 38M66 64L86 74" fill="none" stroke={PAPER} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
             </svg>
           )}
-          <b className="r-sfx">{e.sfx}</b>
           {hp !== null && <Hearts hp={hp} />}
           <div className="r-bubble"><span>{closing}</span></div>
           <div className="r-word"><b>{tr(WORD[kind])}</b><em>{sub}</em></div>

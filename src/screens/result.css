@@ -22,8 +22,7 @@
 .rk-draw .r-art .a1 { object-position: 30% 22%; }
 .rk-draw .r-art .r-rays { opacity: .25; }
 
-.r-sfx { position: absolute; left: 8px; top: 8px; font-family: var(--display); font-size: 22px; font-weight: 400; background: var(--ink); color: var(--paper); padding: 0 8px; transform: rotate(-4deg); letter-spacing: .04em; }
-.r-hearts { position: absolute; left: 8px; top: 40px; display: flex; gap: 2px; }
+.r-hearts { position: absolute; left: 8px; top: 8px; display: flex; gap: 2px; }
 .r-hearts svg { width: 22px; height: 22px; animation: r-pop .3s ease-out both; filter: drop-shadow(1.5px 1.5px 0 #000); }
 .r-hearts .gone { animation: r-pop .3s ease-out both, r-break .9s .9s ease-in both; }
 
@@ -80,7 +79,7 @@
 body.reduced .r-art, body.reduced .r-art *, body.reduced .r-hearts svg { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .r-art, .r-art * { animation: none !important; } }
 .r-art .r-tone, .r-art .r-rays, .r-art .r-crack, .r-art .r-slash, .r-art::after { z-index: 1; }
-.r-art .r-sfx, .r-art .r-hearts, .r-art .r-bubble, .r-art .r-word { z-index: 2; }
+.r-art .r-hearts, .r-art .r-bubble, .r-art .r-word { z-index: 2; }
 .r-hearts svg { width: 26px; height: 26px; }
 
 .r-bubble span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

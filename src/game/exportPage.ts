@@ -134,7 +134,10 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
   await drawBoard(ctx, e.openingFen, M + 40, ys[1] + 40, 300, e.color === 'b')
   text(ctx, tr(['OPENING', 'KHAI CUỘC']), M + 380, ys[1] + 110, 92)
   text(ctx, e.openingName.toUpperCase(), M + 380, ys[1] + 170, 40, INK, MONO)
-  text(ctx, `${e.moves.slice(0, 6).join(' ')}`, M + 380, ys[1] + 230, 30, INK, MONO)
+  // the board above is the position after 8 plies, so list those 8 moves, numbered, four plies a line
+  const numbered = e.moves.slice(0, 8).map((m, i) => (i % 2 ? m : `${i / 2 + 1}.${m}`))
+  text(ctx, numbered.slice(0, 4).join(' '), M + 380, ys[1] + 226, 30, INK, MONO)
+  text(ctx, numbered.slice(4).join(' '), M + 380, ys[1] + 270, 30, INK, MONO)
   border(ctx, M, ys[1], pw, hs[1])
 
   // 3: turning point
