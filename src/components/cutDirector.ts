@@ -429,6 +429,7 @@ export class CutDirector {
         else if (ty === 'b') { pos.addScaledVector(dir, 0.9 * ease(post / 260)); sy = 1.2 - 0.2 * u }
         else { sx = 1.06 - 0.06 * u; sy = 0.94 + 0.06 * u }
       }
+      if (this.spec?.kind === 'mate' && this.hit) pos.copy(T).addScaledVector(dir, -1.15 * ease(post / 350)) // the winner stands over the fallen king, not on him
       atk.mesh.position.set(pos.x, y, pos.z)
       atk.mesh.quaternion.setFromAxisAngle(ax, th); if (ty === 'n') atk.mesh.quaternion.multiply(this.facing())
       if (lay) atk.mesh.quaternion.setFromAxisAngle(this.dir, 1.5708) // on its side
@@ -439,6 +440,12 @@ export class CutDirector {
         if (tr > 0.01 && !g) { g = atk.mesh.clone(true); this.sc.root.add(g); this.ghosts[i] = g }
         if (g) { g.visible = tr > 0.01; if (g.visible) { g.position.set(pos.x - dir.x * 0.55 * (i + 1) * tr, y, pos.z - dir.z * 0.55 * (i + 1) * tr); g.quaternion.copy(atk.mesh.quaternion); g.scale.copy(atk.mesh.scale) } }
       }
+    }
+    if (vic && this.broke && this.spec?.kind === 'mate') { // the king does not burst: he is knocked flat and lies there with his cross
+      const f = Math.min(1, post / 520), th = 1.5 * ease(f) + (f >= 1 ? 0.07 * Math.exp(-(post - 520) / 160) * Math.sin((post - 520) / 50) : 0)
+      const fall = new THREE.Vector3(0, 1, 0).cross(dir).normalize()
+      vic.mesh.quaternion.setFromAxisAngle(fall, th); vic.mesh.scale.set(1, 1, 1)
+      vic.mesh.position.set(T.x + dir.x * 0.6 * ease(f), 0.36 * Math.sin(th), T.z + dir.z * 0.6 * ease(f))
     }
     if (vic && vic.mesh.parent && !this.broke) {
       let amp = 0, th = 0, sx = 1, sy = 1
@@ -540,13 +547,14 @@ export class CutDirector {
   private bigFinCam(t: number, now: number, aspect: number) {
     const { T, dir, perp, tl } = this
     const lt = t - tl.tF, since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
-    const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = ease((post - 150) / 300)
+    const push = this.hit ? 1 : Math.max(0, lt / (tl.hit - tl.tF)), out = this.spec?.kind === 'mate' ? 0 : ease((post - 150) / 300)
     // the page looks down at the board from a three-quarter height; it creeps in on the blow, shakes on the break, then backs off
     const M = T.clone().addScaledVector(dir, -0.5).lerp(this.atk ? this.atk.mesh.position : T, out) // the pair, then the winner alone dead centre
-    const k = 1.42 - 0.08 * push - 0.4 * out
+    if (this.spec?.kind === 'mate') M.copy(T).addScaledVector(dir, 0.1) // the king ends lying beyond the square: keep him and the winner both in frame
+    const k = 1.42 - 0.08 * push - 0.4 * out + (this.spec?.kind === 'mate' ? 0.3 : 0)
     const pos = M.clone().addScaledVector(perp, 4.0 * k).addScaledVector(dir, -1.9 * k); pos.y = 3.2 * k
     const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
-    if (this.atk?.type === 'r' || this.atk?.type === 'b') { // looking along the path: the whole torn path, the rook whole at its end
+    if ((this.atk?.type === 'r' || this.atk?.type === 'b') && this.spec?.kind !== 'mate') { // looking along the path: the whole torn path, the rook whole at its end
       const L = this.pathLen(), pr = T.clone().addScaledVector(dir, -L * 0.85 - 1.3).addScaledVector(perp, 0.9); pr.y = 2.1 + 0.3 * L
       if (this.hit) pr.addScaledVector(dir, 0.5 * Math.exp(-post / 160))
       this.focus(pr, T.clone().addScaledVector(dir, -L * 0.3 + 0.3 * out * L * 0.3).setY(0.2), 50, aspect, shake)
@@ -568,7 +576,7 @@ export class CutDirector {
     const held = this.hit && now < this.holdEnd
     if (held) t = tl.hit
     else if (this.hit) t = now - this.t0
-    if (this.hit && !this.broke) { this.broke = true; this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
+    if (this.hit && !this.broke) { this.broke = true; if (this.spec?.kind !== 'mate') this.breakVictim(); this.spawnFlat(true); if (this.crackAt < 0) this.spawnCracks(now); this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
     const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
     if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.atk?.type === 'k' ? 5 : 3.2; this.dropFlat(); this.spawnFlat(); this.ringAt = now } // hard cut to the burst
@@ -656,11 +664,12 @@ export class CutDirector {
     const mat = this.wordSpr.material as THREE.SpriteMaterial
     if (mat.map !== art.tex) { mat.map = art.tex; mat.needsUpdate = true }
     if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
-    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, rot: 0.13, sc: 0.9, delay: 0 }
+    const mate = spec.kind === 'mate'
+    const wt = this.atk?.type, P = mate ? { tx: 0, ty: 0.52, rot: -0.1, sc: 1.05, delay: 0 } : wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
     if (age < 0) { this.wordSpr.visible = false; return }
-    const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
-    const fade = 1 - ease((age - 380) / 200)
+    const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : mate ? 1 : 1 - 0.28 * ease((age - 130) / 300)
+    const fade = mate ? 1 : 1 - ease((age - 380) / 200) // a mate's word stays up to the last frame
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
     const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.5
@@ -672,7 +681,7 @@ export class CutDirector {
     const hp = (this.atk ? this.atk.mesh.position : this.T).clone().setY(((this.atk && HEIGHT[this.atk.type]) || 1.2) * 1.08).project(cam)
     const above = hp.y + 0.1 + halfN
     let bx = P.tx, by = above // where the middle of the box goes
-    if (above > 1 - halfN) { // no room over the winner: beside it
+    if (mate) { bx = P.tx; by = P.ty } else if (above > 1 - halfN) { // no room over the winner: beside it
       bx = hp.x > 0 ? hp.x - halfW - 0.15 : hp.x + halfW + 0.15; by = hp.y
     }
     bx = Math.max(-1 + halfW, Math.min(1 - halfW, bx)); by = Math.max(-1 + halfN, Math.min(1 - halfN, by))
@@ -909,6 +918,7 @@ export class CutDirector {
       for (let i = 0; i < 5; i++) branch(O, (i / 5) * 6.283 + R(-0.3, 0.3), R(0.4, 0.9), 0.05, 0.7, 1)
       for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(V(R(0, 6.28)), R(1.3, 1.7)), 0.45)
     }
+    if (this.spec?.kind === 'mate') { hole(0.5); web(O, [1.6, 2.4]); plates(O, 5, 1.0, 0.62); plates(O, 6, 1.9, 0.5) } // the board breaks under the king
     const geos = this.flatGeo, fm = this.flatMat
     if (geos && fm) for (let i = 0; i < 12; i++) { // stones jump off the cracks
       const m = new THREE.Mesh(geos[2], fm[1]), z = R(0.05, 0.12); m.scale.set(z, z, 1); m.renderOrder = 20
