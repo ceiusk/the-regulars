@@ -67,23 +67,25 @@ const MOOD: Record<RegularId, { ch: string; epi: [string, string] }> = {
 };
 
 // Picker v4 activity frames: hard frame swaps on one shared canvas per character, ping-pong per README.
-// 2-frame loops play 1-2; 4-frame loops play 1-2-3-4-3-2. `step` is ms per frame; Monk also rests longer on frame 1.
+// 1 frame holds idle_01; 2-frame loops play 1-2; 4-frame loops play 1-2-3-4-3-2. `step` is ms per frame; Monk also rests longer on frame 1.
+// Intern holds idle_01 only: its idle_02 is a separate drawing (head, hair, hand and table sit in different places),
+// so any hard swap between the two pops regardless of alignment or squeezing. Breathing still keeps the pose alive.
 const FRAMES: Partial<Record<RegularId, { count: number; step: number; holdFirst?: number }>> = {
-  intern: { count: 2, step: 550 },
+  intern: { count: 1, step: 550 },
   gremlin: { count: 2, step: 380 },
   accountant: { count: 4, step: 600 },
   monk: { count: 2, step: 900, holdFirst: 1800 },
   sumo: { count: 4, step: 500 },
   queen: { count: 2, step: 650 },
 };
-const frameSeq = (count: number) => (count <= 2 ? [1, 2] : [1, 2, 3, 4, 3, 2]);
+const frameSeq = (count: number) => (count <= 1 ? [1] : count === 2 ? [1, 2] : [1, 2, 3, 4, 3, 2]);
 
 // The activity frame and the breathing transform are independent layers; picked swaps to picked_01 (hard cut).
 function PersonSprite({ id, alt, picked, cut }: { id: RegularId; alt: string; picked: boolean; cut: boolean }) {
   const spec = FRAMES[id];
   const [pos, setPos] = useState(0);
   useEffect(() => {
-    if (!spec || picked) return;
+    if (!spec || picked || spec.count <= 1) return;
     const seq = frameSeq(spec.count);
     const frameNo = seq[pos % seq.length];
     const delay = frameNo === 1 && spec.holdFirst ? spec.holdFirst : spec.step;
