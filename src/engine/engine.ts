@@ -137,7 +137,7 @@ const isSac = (c: Chess, m: Move): boolean => {
 }
 
 /** Bitter bots favour checks, sacrifices and pawn storms, whatever their own taste. */
-const bitterBias = (b: Bias): Bias => ({ ...b, check: Math.max(b.check, 0) + 50, sac: Math.max(b.sac, 0) + 60, pawnPush: b.pawnPush + 30, capture: b.capture + 10 })
+const bitterBias = (b: Bias): Bias => ({ ...b, check: Math.max(b.check, 0) + 90, sac: Math.max(b.sac, 0) + 120, pawnPush: b.pawnPush + 40, capture: b.capture + 10 })
 
 function styleBonus(c: Chess, m: Move, botId: BotId, mirror?: MirrorStyle, bitter?: boolean): number {
   const b = bitter ? bitterBias(BOTS[botId].bias) : BOTS[botId].bias
@@ -191,8 +191,8 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   // bitter: kingside attack weighs more and sacrifices stay candidates; the margin stays small so it never plays a plain blunder
   if (req.bitter) {
     cfg.weights = { ...cfg.weights, kingAttack: Math.max(cfg.weights.kingAttack * 1.6, 1.4), space: cfg.weights.space * 1.3 }
-    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, 120)
-    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + 25, 70))
+    cfg.sacWindow = Math.max(cfg.sacWindow ?? 0, 180)
+    cfg.margin = Math.max(cfg.margin, Math.min(cfg.margin + 35, 100))
   }
   const c = new Chess(req.fen)
   const legal = c.moves({ verbose: true })

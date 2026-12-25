@@ -627,3 +627,5 @@ body.reduced .b25lock, body.reduced .scopemark { animation: none; }
 .drawoffer span { flex: 1; letter-spacing: .04em; }
 .drawoffer button { min-height: 40px; padding: 2px 14px; }
 .col.game.nm .drawoffer { background: #1a1312; color: #eee1d4; }
+.drawoffer button { background: #fff; color: #111; border: 2px solid #111; font-weight: 800; letter-spacing: .06em; }
+.drawoffer button.danger { background: #c4231f; color: #fff; }
