@@ -12,7 +12,7 @@ export function Title({ onPlay, onScorebook, onSettings }: { onPlay: () => void;
       <CafeScene />
       <div className="t-lang seg" role="group" aria-label="language"><button className={getLang() === 'vi' ? 'on' : ''} onClick={() => setLang('vi')}>VI</button><button className={getLang() === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button></div>
       <div className="t-box">
-        <button className="t-play" onClick={onPlay}>{tr(['STEP INSIDE', 'VÀO QUÁN'])}</button>
+        <button className="t-play" onClick={onPlay}><img src={`${BASE}logo.png`} alt="" width="30" height="30" />{tr(['STEP INSIDE', 'VÀO QUÁN'])}</button>
         <div className="t-row"><button onClick={onScorebook}>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</button><button onClick={onSettings}>{tr(['SETTINGS', 'CÀI ĐẶT'])}</button></div>
       </div>
     </div>
