@@ -44,6 +44,8 @@ interface Props {
 }
 
 const RAPID_MS = 600000
+const NM_MS = 300000 // Nightmare: 5 minutes a side, no increment
+const startMs = (m: Mode) => (m === 'nightmare' ? NM_MS : RAPID_MS)
 const fmt = (ms: number) => {
   const t = Math.max(0, ms)
   if (t < 10000) return `${Math.floor(t / 1000)}.${Math.floor((t % 1000) / 100)}`
@@ -114,7 +116,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const mirror = store.getMirror()
     g.current = {
       chess: new Chess(), playerColor: pc, botColor: pc === 'w' ? 'b' : 'w', started: false, over: false, dead: false, busy: false,
-      eval: 0, turnStart: performance.now(), clock: { w: RAPID_MS, b: RAPID_MS }, recs: [],
+      eval: 0, turnStart: performance.now(), clock: { w: startMs(mode), b: startMs(mode) }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
       speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
       drawBlocked: 0, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
@@ -124,7 +126,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const c = g.current
     try {
       c.chess.loadPgn(resume.pgn); c.playerColor = resume.pc; c.botColor = resume.pc === 'w' ? 'b' : 'w'
-      c.clock = resume.clock; c.recs = resume.recs as Ctx['recs']; c.stats = resume.stats as Ctx['stats']; c.turningIdx = resume.turningIdx
+      c.clock = { w: Math.min(resume.clock.w, startMs(mode)), b: Math.min(resume.clock.b, startMs(mode)) }; // saves from before the Nightmare clock carry 10 min: cap them; c.recs = resume.recs as Ctx['recs']; c.stats = resume.stats as Ctx['stats']; c.turningIdx = resume.turningIdx
       c.endgame = resume.endgame; c.lastCapturePly = resume.lastCapturePly; c.playerThinks = resume.playerThinks; c.hp = (resume as { hp?: number }).hp ?? NM_HEALTH; c.started = true; c.turnStart = performance.now()
     } catch { store.clearGame() }
   }
@@ -192,7 +194,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   }
 
   const remaining = (side: 'w' | 'b') => {
-    if (mode !== 'rapid') return null
+    if (mode === 'normal') return null
     if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
     return G.clock[side] - (performance.now() - G.turnStart)
   }
@@ -206,7 +208,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const plies = chess.history().length
     const sans = chess.history()
     const st = G.stats
-    st.timeLeftMs = mode === 'rapid' ? Math.max(0, G.clock[G.playerColor] - (G.chess.turn() === G.playerColor ? performance.now() - G.turnStart : 0)) : null
+    st.timeLeftMs = mode !== 'normal' ? Math.max(0, G.clock[G.playerColor] - (G.chess.turn() === G.playerColor ? performance.now() - G.turnStart : 0)) : null
     if (reason === 'flag') {
       // flagged side shows zero
       const loser = result === 'loss' ? G.playerColor : G.botColor
@@ -305,7 +307,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const evalBefore = G.eval
     // clock
     const nowTs = performance.now()
-    if (mode === 'rapid') G.clock[m.color] -= nowTs - G.turnStart
+    if (mode !== 'normal') G.clock[m.color] -= nowTs - G.turnStart
     G.turnStart = nowTs
     const ply = chess.history().length
     setSelected(null); setTargets([])
@@ -418,7 +420,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const botTurn = useCallback(async () => {
     if (G.over || G.dead) return
     const chess = G.chess
-    const myMs = mode === 'rapid' ? G.clock[G.botColor] : null
+    const myMs = mode !== 'normal' ? G.clock[G.botColor] : null
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
     const ply = chess.history().length
     const avg = G.playerThinks.length >= 3 ? G.playerThinks.reduce((a, b) => a + b, 0) / G.playerThinks.length : store.mirrorAvgThink(G.mirror)
@@ -434,8 +436,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       case 'accountant': d = rapid ? Math.max(900, Math.min(9000, (myMs ?? 600000) / 32)) : 1200; break
       case 'monk': break
     }
+    if (mode === 'nightmare') d = Math.min(d, (myMs ?? 1e9) / 25) // 5 min: never burn the bot's own clock on show
     d = Math.max(250, d)
-    const panic = rapid && (myMs ?? 1e9) < 60000
+    const panic = mode !== 'normal' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
     const epoch = G.epoch
     const [res] = await Promise.all([engine(req), sleep(d)])
@@ -525,7 +528,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const iv = setInterval(() => {
       if (!G.started || G.over) return
       setNow(Date.now())
-      if (mode !== 'rapid') return
+      if (mode === 'normal') return
       const side = G.chess.turn()
       const rem = G.clock[side] - (performance.now() - G.turnStart)
       const mine = side === G.playerColor
@@ -536,6 +539,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         const key = `${side}${thr}`
         if (rem <= thr && !G.warned[key]) {
           G.warned[key] = true
+          if (rem < thr - 3000) continue // resumed with less than this left: the line would be late
           const l = G.speech.consider({ ply: G.chess.history().length + (mine ? 0 : 0.5), tier: 3, force: 1, byPlayer: mine, triggers: [trig], botTrouble: !mine })
           if (l) showSpoken(l)
         }
@@ -625,7 +629,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>
-            {mode === 'rapid' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
+            {mode !== 'normal' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
           </div>
           <div className="o-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" className="seatb" />}</div>
           <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{-ahead}</b>}</div>
@@ -658,13 +662,13 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             <div className="me-l">
               <div className="seat-head">
                 <b className="nm">{tr(['YOU', 'BẠN'])}</b>
-                <span className="mono">{mode === 'rapid' ? tr(['RAPID 10+0', 'NHANH 10+0']) : mode === 'nightmare' ? 'NIGHTMARE' : tr(['NORMAL', 'THƯỜNG'])}</span>
+                {mode !== 'normal' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
+                {mode === 'normal' && <span className="mono">{tr(['NORMAL', 'THƯỜNG'])}</span>}
               </div>
               <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{ahead}</b>}</div>
             </div>
             <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
             <div className="me-r">
-              {mode === 'rapid' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
               {mode === 'nightmare' && (
                 <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
                   {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
