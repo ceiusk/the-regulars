@@ -199,6 +199,7 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   if (req.bitter && gk > 0) {
     if (gk >= 0.4) { cfg.depth += 1; cfg.timeMs = Math.min(3200, Math.round(cfg.timeMs * 1.25)) }
     cfg.blunder *= 1 - 0.4 * gk
+    cfg.noise = Math.round(cfg.noise * (1 - 0.4 * gk)) // less jitter, so the taste for checks and captures actually decides the pick
   }
   const c = new Chess(req.fen)
   const legal = c.moves({ verbose: true })
@@ -219,7 +220,7 @@ export function chooseMove(req: MoveRequest): EngineResponse {
   let pick = pool[0] ?? exactRoots[0]
   let bestVal = -INF
   for (const r of pool) {
-    const v = r.score + styleBonus(c, r.m, req.botId, mirror, req.bitter, gk) + (Math.random() - 0.5) * 2 * cfg.noise
+    const v = r.score + styleBonus(c, r.m, req.botId, mirror, req.bitter, Math.min(1, gk * 1.6)) + (Math.random() - 0.5) * 2 * cfg.noise
     if (v > bestVal) { bestVal = v; pick = r }
   }
   let source: EngineResponse['source'] = 'search'
