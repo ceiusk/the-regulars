@@ -104,3 +104,15 @@ export function paintLettering(c: HTMLCanvasElement, word: string, style: WordSt
   }
   g.restore()
 }
+
+/** the six big-capture words, English and Vietnamese, and the lettering style each piece uses */
+export const BIG_WORDS: Record<string, [string, string]> = { n: ['CRASH!', 'CHOANG!'], r: ['WHAM!', 'RẦM!'], b: ['SLASH!', 'XOẸT!'], p: ['POW!', 'BỐP!'], q: ['SMASH!', 'XOẢNG!'], k: ['DOOM!', 'ẦM!'] }
+export const WORD_STYLE: Record<string, WordStyle> = { n: 'n', r: 'r', k: 'r', b: 'b', q: 'b' }
+
+/** where the painted marks really are, as fractions of the canvas measured from its centre (x right, y up): [minx, maxx, miny, maxy] */
+export function inkBounds(c: HTMLCanvasElement): [number, number, number, number] {
+  const { width: W, height: H } = c, d = c.getContext('2d')!.getImageData(0, 0, W, H).data
+  let x0 = W, x1 = 0, y0 = H, y1 = 0
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  return x1 < x0 ? [-0.5, 0.5, -0.5, 0.5] : [x0 / W - 0.5, (x1 + 2) / W - 0.5, 0.5 - (y1 + 2) / H, 0.5 - y0 / H]
+}

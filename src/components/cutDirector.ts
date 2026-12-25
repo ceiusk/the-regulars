@@ -1,4 +1,4 @@
-import { paintLettering, type WordStyle } from './lettering'
+import { paintLettering, inkBounds, BIG_WORDS, WORD_STYLE, type WordStyle } from './lettering'
 import * as THREE from 'three'
 import { invertInk, setPaper } from './scene3d'
 import type { Scene3D, Item } from './scene3d'
@@ -14,6 +14,19 @@ export interface CutSpec { id: number; kind: CutKind; panels: 1 | 2 | 3; mover: 
 export const noClip = () => [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, -1e3))
 /** the full treatment: a queen-sized capture is staged as its own sequence (anticipation, the blow, the break, the aftermath) */
 export const isBig = (s: Pick<CutSpec, 'kind' | 'panels'>) => s.kind === 'capture' && s.panels === 3
+/** painted words are kept: each is drawn, measured and uploaded once (ahead of the first cut when the board is idle), and the same texture is reused */
+interface WordArt { tex: THREE.CanvasTexture; box: [number, number, number, number] }
+const wordArts = new Map<string, WordArt>()
+const wordArt = (word: string, style: WordStyle): WordArt => {
+  const key = word + '|' + (style ?? '')
+  let a = wordArts.get(key)
+  if (!a) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512
+    paintLettering(c, word, style, [...word].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 97, 7))
+    a = { tex: new THREE.CanvasTexture(c), box: inkBounds(c) }; wordArts.set(key, a)
+  }
+  return a
+}
 const lastVar: Record<string, number> = {} // which of a piece's two attacks it used last: never the same twice in a row
 const HOLD = 240 // ms the inverted frame is held on the blow
 
@@ -128,6 +141,7 @@ export class CutDirector {
   private inv = false
   private burst = false
   private variant = 0
+  private rehearsing: { timers: number[]; pieces: THREE.Object3D[] } | null = null
   private ghosts: THREE.Object3D[] = []
   private cracks: THREE.Object3D[] = []
   private crackMats: THREE.Material[] = []
@@ -141,8 +155,7 @@ export class CutDirector {
   private chunkPaper = new THREE.Color('#ffffff')
   private chunkCrown = new THREE.Color('#ea4f86')
   private chunkLine = new THREE.Color('#111111')
-  private wordTex: THREE.CanvasTexture | null = null
-  private wordKey = ''
+  private wordBox = [0, 0, 0, 0]
   private roll = 0
   private eyes: THREE.Group | null = null
   private eyeGeo: THREE.SphereGeometry | null = null
@@ -207,8 +220,9 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
+    this.abortRehearsal()
     this.flatGeo?.forEach((g) => g.dispose()); this.flatMat?.forEach((m) => m.dispose()); this.flatEdge?.forEach((m) => m.dispose()); this.flatGeo = this.flatMat = null; this.flatEdge = null; this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
-    this.finMat?.dispose(); this.wordTex?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
+    this.finMat?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
     this.backMat?.dispose(); this.backMesh?.geometry.dispose()
     if (this.ring) { this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose() }
   }
@@ -216,6 +230,7 @@ export class CutDirector {
   // ------------------------------------------------------------------ start / stop
   start(spec: CutSpec) {
     const sc = this.sc
+    if (spec.id >= 0) this.abortRehearsal()
     if (this.active) this.stop()
     this.spec = spec; this.tl = cutTimeline(spec); this.hit = false; this.active = true; this.ringAt = -1
     this.dropCracks(); this.crackAt = -1
@@ -241,7 +256,7 @@ export class CutDirector {
       this.pawn = { mesh: m, type: 'p', color: spec.mover, sq: spec.to }
     }
     const lt0 = this.atk?.type ?? '', ov = (globalThis as { __cutVariant?: number }).__cutVariant
-    this.variant = !this.big ? 0 : ov ?? (lastVar[lt0] = 1 - (lastVar[lt0] ?? 1))
+    this.variant = !this.big || spec.id < 0 ? 0 : ov ?? (lastVar[lt0] = 1 - (lastVar[lt0] ?? 1))
     sc.labels.visible = false; sc.overlays.visible = false
     sc.darkShards = spec.kind === 'mate'
     sc.tileMats.forEach((m) => { m.uniforms.uTone.value = this.big ? 2 : 0 })
@@ -277,6 +292,41 @@ export class CutDirector {
     r.autoClear = was
     this.compScene.children.forEach((c) => { c.visible = false })
     this.size = ''
+  }
+
+  /**
+   * Play one whole big cut unseen while the board is idle (the stage canvas is hidden), a step at a time, and paint and upload every
+   * word: shaders, textures and geometry are all ready before the first real cut, so it does not hitch. A real cut cancels it at once.
+   */
+  rehearse() {
+    const sc = this.sc
+    if (this.rehearsing || this.active || sc.dying || sc.tweens.length) return
+    const timers: number[] = [], pieces: THREE.Object3D[] = [], rh = { timers, pieces }
+    this.rehearsing = rh
+    const jobs: (() => void)[] = []
+    for (const [k, ws] of Object.entries(BIG_WORDS)) for (const w of ws) jobs.push(() => sc.renderer.initTexture(wordArt(w.normalize('NFC').toUpperCase(), WORD_STYLE[k]).tex))
+    let t0 = 0, n1 = 0
+    jobs.push(() => {
+      const [w, h] = this.wh(); if (!w || !h) { this.abortRehearsal(); return }
+      const a = sc.makePiece('n', 'w'), v = sc.makePiece('q', 'b'), from = 'f3', to = 'd4'
+      a.position.copy(sqPos(from)); v.position.copy(sqPos(to)); sc.root.add(a, v); pieces.push(a, v)
+      sc.dying = { atk: { mesh: a, type: 'n', color: 'w', sq: to }, victim: { mesh: v, type: 'q', color: 'b', sq: to }, from: sqPos(from), to: sqPos(to), arc: 0, timer: 0 }
+      this.start({ id: -1, kind: 'capture', panels: 3, mover: 'w', from, to, word: BIG_WORDS.n[0] })
+      this.rehearsing = rh; t0 = this.t0
+    })
+    const at = (ms: () => number) => jobs.push(() => { if (this.active && this.spec?.id === -1) this.render(ms()) })
+    at(() => t0 + 450); at(() => (n1 = t0 + this.tl.hit + 20)); at(() => n1 + 100); at(() => n1 + HOLD + 60); at(() => n1 + HOLD + 400); at(() => n1 + HOLD + 900)
+    jobs.push(() => this.abortRehearsal())
+    jobs.forEach((j, i) => timers.push(window.setTimeout(() => { if (this.rehearsing === rh) j() }, 400 + i * 90)))
+  }
+  private abortRehearsal() {
+    const rh = this.rehearsing; if (!rh) return
+    this.rehearsing = null
+    rh.timers.forEach((t) => clearTimeout(t))
+    if (this.active && this.spec?.id === -1) this.stop()
+    for (const m of rh.pieces) this.sc.root.remove(m)
+    if (this.sc.dying && rh.pieces.includes(this.sc.dying.atk.mesh)) this.sc.dying = null
+    this.sc.dirty = true
   }
 
   /** end the cut (finished or tapped away): leave the board as the move left it */
@@ -343,8 +393,8 @@ export class CutDirector {
     const dd = Math.min(2.4, A.distanceTo(T)), S = T.clone().addScaledVector(dir, -dd), Kp = T.clone().addScaledVector(dir, -1.0)
     const ax = this.bigAxis(), since = this.hit ? now - this.impactAt : 0, post = Math.max(0, since - HOLD)
     if (atk) {
-      const ty = atk.type, pos = A.clone(), far = T.clone().addScaledVector(dir, -(ty === 'r' || ty === 'b' ? this.pathLen() : ty === 'p' ? 1.8 : ty === 'k' ? 3.2 : 2.7))
-      let th = 0, sx = 1, sy = 1, y = 0, tr = 0, spin = 0 // tr: how much of a speed trail to draw
+      const ty = atk.type, pos = A.clone(), far = T.clone().addScaledVector(dir, -(ty === 'r' || ty === 'b' ? this.pathLen() : ty === 'p' ? 1.8 : ty === 'k' ? (this.variant === 1 ? 1.8 : 3.2) : 2.7))
+      let th = 0, sx = 1, sy = 1, y = 0, tr = 0, spin = 0, lay = false // tr: how much of a speed trail to draw
       const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
       if (t < tl.tF) { // wind-up, away from the target
         pos.lerpVectors(A, far, ease((t - 150) / (tl.tF - 150)))
@@ -369,25 +419,39 @@ export class CutDirector {
         } else if (ty === 'k') { // slow, long wind-up, one heavy blow
           pos.lerpVectors(far, T, Math.pow(u, 4)); th = 0.5 * (1 - sm(0, 0.75, u)) - 0.6 * sm(0.85, 1, u); sy = 1 + 0.2 * sm(0.85, 1, u); sx = 1 - 0.08 * sm(0.85, 1, u)
         } else { pos.lerpVectors(far, T, Math.pow(u, 1.8)); th = 0.42 * (1 - sm(0, 0.3, u)) - 0.3 * u; tr = sm(0.5, 0.8, u) }
-        if (this.variant === 1) { // the second attack of each piece
-          const Y = new THREE.Vector3(0, 1, 0)
-          if (ty === 'n') spin = 12.57 * sm(0.3, 0.9, u) // a spinning drop
-          else if (ty === 'r') { pos.lerpVectors(far, T, sm(0.45, 1, u)); y = u < 0.55 ? 1.8 * sm(0, 0.5, u) : 1.8 * (1 - sm(0.55, 1, u)); th = -0.3 * sm(0.5, 1, u); this.rookF = 0; tr = 0 } // a hammer: up, then straight down
-          else if (ty === 'b') { pos.lerpVectors(far, T, sm(0.2, 1, u)); y = 1.3 * Math.sin(Math.PI * sm(0.2, 1, u)); spin = 12.57 * sm(0.3, 0.9, u); th = 0; tr = sm(0.3, 0.7, u); this.rookF = 0 } // a leaping spin
-          else if (ty === 'p') { const jab = Math.sin(Math.PI * sm(0, 0.4, u)); pos.lerpVectors(far, T, Math.max(0.45 * jab, sm(0.55, 1, u))); y = 0.25 * Math.sin(Math.PI * sm(0.55, 1, u)); th = -0.5 * jab } // a jab, then the real one
-          else if (ty === 'q') { const v = dir.clone().applyAxisAngle(Y, 6.283 * sm(0, 0.8, u)).multiplyScalar(-1.6 * (1 - sm(0.8, 1, u))); pos.set(T.x + v.x, 0, T.z + v.z); tr = 1; th = 0.2 } // a full circle round the victim, then in
-          else if (ty === 'k') { y = 2.4 * Math.sin(Math.PI * sm(0.25, 1, u)); pos.lerpVectors(far, T, sm(0.5, 1, u)); th = 0.3 * (1 - sm(0, 0.5, u)) } // a high leap and a stomp
+        if (this.variant === 1) { // the second attack of each piece: a different move, not the first one with another crack
+          if (ty === 'n') { // runs in, turns its back on the victim, and kicks it with both hind legs
+            const stop = T.clone().addScaledVector(dir, -1.5)
+            pos.lerpVectors(far, stop, sm(0, 0.45, u)); pos.lerp(T, sm(0.7, 1, u)); y = 0.45 * Math.sin(Math.PI * sm(0.4, 0.75, u)) + 0.35 * sm(0.7, 1, u) * (1 - sm(0.9, 1, u))
+            spin = Math.PI * sm(0.4, 0.68, u); th = -0.9 * sm(0.68, 0.92, u); tr = sm(0.7, 0.9, u)
+          } else if (ty === 'r') { // lies down and spins like a bar, sliding through the victim along the rank
+            pos.lerpVectors(far, T, sm(0, 1, u)); y = 0.62; spin = 18 * u; lay = true; tr = 1; this.rookF = 0
+          } else if (ty === 'b') { pos.lerpVectors(far, T, sm(0.2, 1, u)); y = 1.3 * Math.sin(Math.PI * sm(0.2, 1, u)); spin = 12.57 * sm(0.3, 0.9, u); th = 0; tr = sm(0.3, 0.7, u); this.rookF = 0 } // a leaping spin
+          else if (ty === 'p') { // a flurry of quick jabs, then the last one lands
+            const jab = u < 0.78 ? Math.abs(Math.sin(u * 22)) : 0
+            pos.lerpVectors(far, T, 0.5 * sm(0, 0.78, u) + 0.28 * jab + 0.5 * sm(0.8, 1, u) * (1 - 0.5 * sm(0, 0.78, u)))
+            y = 0.18 * jab; th = -0.45 * jab - 0.5 * sm(0.85, 1, u); tr = u > 0.1 ? 1 : 0
+          } else if (ty === 'q') { // she rises over the victim, hangs, and drops straight down
+            pos.lerpVectors(far, T, sm(0, 0.4, u)); const d = sm(0.6, 0.97, u); y = 3.8 * sm(0, 0.4, u) * (1 - d * d); th = 0.12 * (1 - sm(0.4, 0.6, u)); tr = sm(0.62, 0.9, u)
+          } else if (ty === 'k') { // walks straight into the victim at an even pace, not slowing
+            pos.lerpVectors(far, T, u); th = 0.07 * Math.sin(u * 26) - 0.08; y = 0.05 * Math.abs(Math.sin(u * 13))
+          }
         }
       } else {
         pos.copy(T); this.rookF = 1
         const u = ease(post / 240)
-        if (ty === 'n') { sx = 1.14 - 0.14 * u; sy = 0.78 + 0.22 * u; th = -0.2 * (1 - u) } // lands squashed on the victim's square
+        if (ty === 'n' && this.variant !== 1) { sx = 1.14 - 0.14 * u; sy = 0.78 + 0.22 * u; th = -0.2 * (1 - u) } // lands squashed on the victim's square
+        else if (ty === 'r' && this.variant === 1) { pos.addScaledVector(dir, 2.2 * ease(post / 700)); y = 0.62; spin = 18 + 5 * ease(post / 700); lay = true; sx = 1 }
+        else if (ty === 'k' && this.variant === 1) { pos.addScaledVector(dir, 3 * ease(post / 1500)); th = 0.07 * Math.sin(post / 40) - 0.08; sx = sy = 1 }
+        else if (ty === 'n' && this.variant === 1) { spin = Math.PI; sx = 1.1 - 0.1 * u; sy = 0.85 + 0.15 * u; th = -0.9 * (1 - u * 0.6) }
+        else if (ty === 'q' && this.variant === 1) { sx = 1.1 - 0.1 * u; sy = 0.8 + 0.2 * u }
         else if (ty === 'r') { pos.addScaledVector(dir, 0.5 * ease(post / 500)); sx = 1.06 - 0.06 * u; sy = 0.94 + 0.06 * u; th = -0.12 * (1 - u) }
         else if (ty === 'b') { pos.addScaledVector(dir, 0.9 * ease(post / 260)); sy = 1.2 - 0.2 * u }
         else { sx = 1.06 - 0.06 * u; sy = 0.94 + 0.06 * u }
       }
       atk.mesh.position.set(pos.x, y, pos.z)
       atk.mesh.quaternion.setFromAxisAngle(ax, th); if (ty === 'n') atk.mesh.quaternion.multiply(this.facing())
+      if (lay) atk.mesh.quaternion.setFromAxisAngle(this.dir, 1.5708) // on its side
       if (spin) atk.mesh.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin))
       atk.mesh.scale.set(sx, sy, sx)
       for (let i = 0; i < 2; i++) { // afterimages: the same piece left behind along the line of the run
@@ -476,6 +540,9 @@ export class CutDirector {
       const C = T.clone().addScaledVector(dir, -0.3)
       pos = C.clone().addScaledVector(perp, 3.5).addScaledVector(dir, -0.6); pos.y = ty === 'n' ? 1.6 : 1.1
       look = C.clone().setY(0.8); fov = 44; roll = 0.12 + (Math.random() - 0.5) * 0.02; shake = 0.012
+    } else if (ty === 'q' && this.variant === 1) { // she drops from above: the camera stays low and looks up at her
+      pos = this.T.clone().addScaledVector(perp, 3.6); pos.y = 0.9
+      look = this.T.clone().setY(0.4 + ap.y * 0.45); fov = 56; roll = 0.1
     } else if (ty === 'n') {
       pos = ap.clone().addScaledVector(perp, 3.0).addScaledVector(dir, -0.3); pos.y = 1.0 + ap.y * 0.7
       look = ap.clone().addScaledVector(dir, 0.6).setY(0.75 + ap.y * 0.5); fov = 46 - 6 * u; roll = 0.1
@@ -601,41 +668,43 @@ export class CutDirector {
   private drawWord(now: number, aspect: number) {
     const sc = this.sc, spec = this.spec!, word = (spec.word ?? '').normalize('NFC').toUpperCase()
     if (!this.hit || !word) { if (this.wordSpr) this.wordSpr.visible = false; return }
+    const art = wordArt(word, WORD_STYLE[this.atk?.type ?? ''])
     if (!this.wordSpr) {
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 512
-      this.wordTex = new THREE.CanvasTexture(c)
-      this.wordSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.wordTex, transparent: true, depthTest: false, depthWrite: false }))
+      this.wordSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.tex, transparent: true, depthTest: false, depthWrite: false }))
       this.wordSpr.renderOrder = 50
     }
+    const mat = this.wordSpr.material as THREE.SpriteMaterial
+    if (mat.map !== art.tex) { mat.map = art.tex; mat.needsUpdate = true }
     if (!this.wordSpr.parent) sc.scene.add(this.wordSpr)
-    if (this.wordKey !== word) {
-      this.wordKey = word
-      const c = this.wordTex!.image as HTMLCanvasElement
-      paintLettering(c, word, ({ n: 'n', r: 'r', k: 'r', b: 'b', q: 'b' } as Record<string, WordStyle>)[this.atk?.type ?? ''], Math.floor(this.impactAt) % 97)
-      this.wordTex!.needsUpdate = true
-    }
-    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, ty2: 0.6, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, ty2: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, ty2: 0.65, rot: 0.13, sc: 0.9, delay: 0 }
+    const wt = this.atk?.type, P = wt === 'r' || wt === 'k' ? { tx: 0, ty: 0.55, rot: -0.09, sc: 0.85, delay: 0 } : wt === 'b' || wt === 'q' ? { tx: -0.05, ty: 0.6, rot: -0.25, sc: wt === 'q' ? 0.55 : 0.8, delay: wt === 'q' ? 0 : 260 } : { tx: 0, ty: 0.25, rot: 0.13, sc: 0.9, delay: 0 }
     const age = now - this.impactAt - HOLD - P.delay // the word is stamped on the burst frame, the bishop's a silent beat later
-    if (age < 0) { if (this.wordSpr) this.wordSpr.visible = false; return }
+    if (age < 0) { this.wordSpr.visible = false; return }
     const pop = age < 100 ? 1.12 - 0.12 * ease(age / 100) : 1 - 0.28 * ease((age - 130) / 300)
     const fade = 1 - ease((age - 380) / 200)
     const cam = this.cam
     const dist = cam.position.distanceTo(this.T), visH = 2 * dist * Math.tan((cam.fov * Math.PI) / 360), visW = visH * aspect
     const W = P.sc * visW * pop * (0.9 + 0.1 * fade), Hh = W * 0.5
+    // the box the marks really fill, after the sprite is scaled and turned: its half size and where its centre sits from the sprite's centre, in frame units (-1..1)
+    const [bx0, bx1, by0, by1] = art.box, cr = Math.cos(P.rot), sr = Math.sin(P.rot)
+    const hw = ((bx1 - bx0) / 2) * W, hh = ((by1 - by0) / 2) * Hh, cx = ((bx0 + bx1) / 2) * W, cy = ((by0 + by1) / 2) * Hh
+    const halfW = (Math.abs(cr) * hw + Math.abs(sr) * hh) / (visW / 2) + 0.02, halfN = (Math.abs(sr) * hw + Math.abs(cr) * hh) / (visH / 2) + 0.02
+    const offX = (cx * cr - cy * sr) / (visW / 2), offY = (cx * sr + cy * cr) / (visH / 2)
     const hp = (this.atk ? this.atk.mesh.position : this.T).clone().setY(((this.atk && HEIGHT[this.atk.type]) || 1.2) * 1.08).project(cam)
-    const halfN = 0.72 * (Hh / visH) + 0.03, halfW = 0.8 * P.sc * pop + 0.03 // the whole box, marks included
     const above = hp.y + 0.1 + halfN
-    let tx = P.tx, ty = above
+    let bx = P.tx, by = above // where the middle of the box goes
     if (above > 1 - halfN) { // no room over the winner: beside it
-      tx = hp.x > 0 ? hp.x - halfW - 0.15 : hp.x + halfW + 0.15; ty = Math.max(-1 + halfN, Math.min(1 - halfN, hp.y))
+      bx = hp.x > 0 ? hp.x - halfW - 0.15 : hp.x + halfW + 0.15; by = hp.y
     }
-    tx = Math.max(-1 + halfW, Math.min(1 - halfW, tx)); ty = Math.max(-1 + halfN, Math.min(1 - halfN, ty))
+    bx = Math.max(-1 + halfW, Math.min(1 - halfW, bx)); by = Math.max(-1 + halfN, Math.min(1 - halfN, by))
+    this.wordBox = [bx - halfW, bx + halfW, by - halfN, by + halfN]
+    const tx = bx - offX, ty = by - offY
     const camRight = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), camUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate()
     const spr = this.wordSpr
     spr.position.copy(cam.position).addScaledVector(fwd, dist).addScaledVector(camRight, tx * visW * 0.5).addScaledVector(camUp, ty * visH * 0.5)
     spr.scale.set(W, Hh, 1)
-    ;(spr.material as THREE.SpriteMaterial).opacity = Math.max(0, fade); (spr.material as THREE.SpriteMaterial).rotation = P.rot
+    mat.opacity = Math.max(0, fade); mat.rotation = P.rot
     spr.visible = fade > 0.01
+    if (spr.visible) (globalThis as { __cutWordBox?: number[] }).__cutWordBox = this.wordBox // read by the layout test
   }
 
   /** the queen cracks along her own shape: the body is cut into slabs by slightly tilted planes, each slab is a clone of the piece clipped in its own space */
@@ -780,7 +849,32 @@ export class CutDirector {
       add(g); return g
     }
     const hole = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), ink); this.crackGeos.push(m.geometry); m.position.copy(O); m.position.y = 0.046; m.renderOrder = 6; add(m) }
-    if (ty === 'n' || ty === 'k' || (ty === 'r' && this.variant === 1)) { // a crater with radial cracks
+    if (this.variant === 1 && ty === 'n') { // two hoof prints and a fan of cracks thrown the way the kick went
+      hole(0.32)
+      for (let i = 0; i < 6; i++) branch(O, da + (i - 2.5) * 0.28 + R(-0.1, 0.1), R(2.2, 3.6), 0.13, 0.35, 0)
+      for (let i = 0; i < 3; i++) slab(O.clone().addScaledVector(V(da + R(-0.7, 0.7)), R(1.2, 2.2)), R(0.5, 0.7), { lift: R(0.12, 0.22) })
+    } else if (this.variant === 1 && ty === 'r') { // skid lines along the rank, through the victim's square and out the other side
+      const L = this.pathLen(), s0 = O.clone().addScaledVector(this.dir, -L * 0.7)
+      for (const o of [-0.22, 0.22]) branch(s0.clone().addScaledVector(this.perp, o), da, L * 0.7 + 3.4, 0.07, 0.02, 1, 'both')
+      for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(this.dir, 0.8 + i * 0.7).addScaledVector(this.perp, (i % 2 ? 1 : -1) * R(0.5, 0.9)), R(0.4, 0.6), { lift: R(0.1, 0.2), yaw: -da + R(-0.5, 0.5) })
+    } else if (this.variant === 1 && ty === 'p') { // a spray of little punch marks
+      for (let i = 0; i < 7; i++) {
+        const c = O.clone().addScaledVector(V(R(0, 6.28)), R(0.2, 1.1)), m = new THREE.Mesh(new THREE.CircleGeometry(R(0.08, 0.15), 8).rotateX(-Math.PI / 2), ink)
+        this.crackGeos.push(m.geometry); m.position.copy(c); m.position.y = 0.046; m.renderOrder = 6; add(m)
+        for (let j = 0; j < 3; j++) branch(c, R(0, 6.28), R(0.35, 0.8), 0.035, 0.5, 1)
+      }
+    } else if (this.variant === 1 && ty === 'q') { // one long straight cut where she dropped, and a small crater
+      hole(0.3)
+      branch(O.clone().addScaledVector(this.perp, -3.4), Math.atan2(this.perp.z, this.perp.x), 6.8, 0.15, 0.01, 1, 'both')
+      for (let i = 0; i < 2; i++) slab(O.clone().addScaledVector(this.perp, (i ? 1 : -1) * R(0.7, 1.1)), R(0.45, 0.6), { lift: R(0.1, 0.2) })
+    } else if (this.variant === 1 && ty === 'k') { // footprints: one small crater under each step, leading away
+      for (let i = 0; i < 3; i++) {
+        const c = O.clone().addScaledVector(this.dir, i * 1.15 - 0.2 + (i ? 0 : 0)), m = new THREE.Mesh(new THREE.CircleGeometry(0.34, 10).rotateX(-Math.PI / 2), ink)
+        this.crackGeos.push(m.geometry); m.position.copy(c); m.position.y = 0.046; m.renderOrder = 6; add(m)
+        for (let j = 0; j < 5; j++) branch(c, (j / 5) * 6.283 + R(-0.3, 0.3), R(0.7, 1.4), 0.09, 0.45, 1)
+        slab(c.clone().addScaledVector(this.perp, (i % 2 ? 1 : -1) * 1.0), 0.5, { lift: R(0.1, 0.2) })
+      }
+    } else if (ty === 'n' || ty === 'k') { // a crater with radial cracks
       hole(0.45)
       for (let i = 0; i < 8; i++) branch(O, (i / 8) * 6.283 + R(-0.25, 0.25), R(2, 3.4), 0.17, 0.45, 0)
       for (let i = 0; i < 4; i++) slab(O.clone().addScaledVector(V((i / 4) * 6.283 + R(-0.4, 0.4)), R(1.6, 2.3)), R(0.5, 0.75), { lift: R(0.1, 0.2) })
@@ -1032,7 +1126,7 @@ export class CutDirector {
     if (this.ringAt < 0) return
     const k = (now - this.ringAt) / (spec.kind === 'promo' ? 520 : this.big ? 600 : 560)
     ring.visible = k < 1
-    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : this.big ? (0.5 + 3.2 * ease(k)) * (this.variant === 1 && this.atk?.type === 'k' ? 1.8 : 1) : 0.4 + 1.9 * ease(k))
+    ring.position.set(this.F.x, 0.03, this.F.z); ring.scale.setScalar(spec.kind === 'promo' ? 1 + 1.6 * ease(k) : this.big ? (0.5 + 3.2 * ease(k)) * (this.variant === 1 && this.atk?.type === 'k' ? 0.5 : 1) : 0.4 + 1.9 * ease(k))
     m.color.copy(spec.kind === 'capture' ? (this.inv ? PAPER : INK) : RED); m.opacity = 1 - k * k
   }
 }

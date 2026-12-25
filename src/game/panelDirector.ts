@@ -3,6 +3,7 @@ import type { Move } from 'chess.js'
 import type { MoveFacts } from './moveFacts'
 import type { Cut, PK, Spoken } from './types'
 import { cutTimeline } from '../components/cutDirector'
+import { BIG_WORDS } from '../components/lettering'
 
 let cutId = 1
 export const nextCutId = () => cutId++
@@ -33,7 +34,7 @@ export function sfxWord(f: MoveFacts): string {
 }
 
 /** a big capture gets a word of its own per attacker */
-const bigWord = (p: string) => ({ n: tr(['CRASH!', 'CHOANG!']), r: tr(['WHAM!', 'RẦM!']), b: tr(['SLASH!', 'XOẸT!']), p: tr(['POW!', 'BỐP!']), q: tr(['SMASH!', 'XOẢNG!']), k: tr(['DOOM!', 'ẦM!']) } as Record<string, string>)[p] ?? null
+const bigWord = (p: string) => (BIG_WORDS[p] ? tr(BIG_WORDS[p]) : null)
 
 export function planCut(f: MoveFacts, m: Move, line?: Spoken): Cut | null {
   const tier = tierOf(f)

@@ -28,7 +28,7 @@ export function Board3D({ board, flipped, selected, targets, last, checkSq, hit,
   pick.current = disabled ? () => undefined : onSquare
 
   useEffect(() => {
-    try { sc.current = new Scene3D(ref.current!, (sq) => pick.current(sq), onFail); if (projRef && !stage) projRef.current = (sq) => sc.current?.project(sq) ?? null; if (stage) { sc.current.upright = true; sc.current.holdMs = 3000; sc.current.cutDir.warm() }; (window as any)[stage ? '__pmStage' : '__pmScene'] = sc.current; if (!stage) (window as any).__pmProj = (sq: string, h?: number) => sc.current?.project(sq, h) ?? null } catch { onFail(); return }
+    try { sc.current = new Scene3D(ref.current!, (sq) => pick.current(sq), onFail); if (projRef && !stage) projRef.current = (sq) => sc.current?.project(sq) ?? null; if (stage) { sc.current.upright = true; sc.current.holdMs = 3000; sc.current.cutDir.warm(); sc.current.cutDir.rehearse() }; (window as any)[stage ? '__pmStage' : '__pmScene'] = sc.current; if (!stage) (window as any).__pmProj = (sq: string, h?: number) => sc.current?.project(sq, h) ?? null } catch { onFail(); return }
     return () => { sc.current?.dispose(); sc.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
