@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import type { ScoreEntry } from './types'
 import { storyOf } from '../data/story'
 import { Piece, Silhouette, INK, PAPER } from '../components/Piece'
-import { EyeCloseup } from '../components/OpponentPortrait'
+import { ART, posY } from '../components/BotFace'
 
 const W = 1080
 const H = 1920
@@ -112,10 +112,11 @@ export async function renderExport(e: ScoreEntry): Promise<Blob> {
 
   // 1: eye close-up and chapter number
   frame(ctx, M, ys[0], pw, hs[0])
-  const eyeImg = await img(render(createElement(EyeCloseup, { id: e.botId })), pw, hs[0])
+  const a = ART[e.botId]
+  const face = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = `${import.meta.env.BASE_URL}assets/panels/${e.botId}-idle.jpg` })
   ctx.save(); ctx.beginPath(); ctx.rect(M, ys[0], pw, hs[0]); ctx.clip()
-  // 200x70 viewBox scaled to cover
-  ctx.drawImage(eyeImg, M, ys[0], pw, hs[0])
+  const sc = Math.max(pw / face.width, hs[0] / face.height), dw = face.width * sc, dh = face.height * sc
+  ctx.drawImage(face, M + (pw - dw) / 2, ys[0] - (posY(a.idle, a.r, pw / hs[0]) / 100) * (dh - hs[0]), dw, dh)
   ctx.restore()
   border(ctx, M, ys[0], pw, hs[0])
   ctx.fillStyle = INK; ctx.fillRect(M, ys[0] + hs[0] - 96, 360, 96)
