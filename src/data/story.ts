@@ -40,10 +40,10 @@ export const STORY: StoryEntry[] = [
     stickyNoteBefore: 'Deadline tomorrow.', stickyNoteAfter: 'Deadline moved. Rematch Friday.',
     introLine: "Chapter's due tomorrow. Sit.", playerWinLine: "Deadline can wait. Mirror's yours.",
     playerLoseLine: 'Back to proofs.', rematchLine: 'Proofs can wait ten minutes.' },
-  { id: 'mirror', name: 'Mirror', chapter: 'CH.7', subtitle: 'data updated', rating: 2400,
-    stickyNoteBefore: 'do not turn on. electricity.', stickyNoteAfter: 'data updated.',
-    introLine: 'MIRROR.EXE / data loaded.', playerWinLine: 'result saved.',
-    playerLoseLine: 'data updated.', rematchLine: 'data loaded.' },
+  { id: 'mirror', name: 'Mirror', chapter: 'CH.7', subtitle: 'Data updated', rating: 2400,
+    stickyNoteBefore: 'Do not turn on. Electricity.', stickyNoteAfter: 'Data updated.',
+    introLine: 'MIRROR.EXE / data loaded.', playerWinLine: 'Result saved.',
+    playerLoseLine: 'Data updated.', rematchLine: 'Data loaded.' },
 ]
 
 export const storyOf = (id: BotId): StoryEntry => STORY.find((s) => s.id === id)!
@@ -75,5 +75,5 @@ export const STAMP_TEXT: Record<BotId, string> = {
   monk: 'Win in an endgame: queens off, 12 pieces or fewer',
   sumo: 'Win without losing your queen',
   queen: 'Checkmate with queen',
-  mirror: 'beat mirror',
+  mirror: 'Win with the mirror',
 }

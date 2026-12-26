@@ -15,7 +15,7 @@ export const BOT_DECLINE: Record<BotId, string[]> = {
   monk: ['No.', '...'],
   sumo: ['No, thank you. I push on.', 'Again. No.'],
   queen: ['No. I have time.', 'Hm, no. A little more?'],
-  mirror: ['draw declined.', 'request denied.'],
+  mirror: ['Draw declined.', 'Request denied.'],
 }
 
 export type Trigger =

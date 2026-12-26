@@ -59,13 +59,13 @@ export const NM_LINES: Record<BotId, NM> = {
     losing: ['Yeah, you\'re ahead. Don\'t get sloppy.', 'Nice. I\'m awake now.'],
   },
   mirror: {
-    intro: ['night mode on. your tolerance: low.', 'profile loaded. weaknesses flagged.'],
-    capture: ['piece removed. as predicted.', 'material delta: you, negative.'],
-    captured: ['loss recorded. adapting.', 'sample added to your style.'],
-    giveCheck: ['check. you play this exact way.', 'check. 91% likely.'],
-    punish: ['error logged. exploited.', 'you repeated yourself.'],
-    winning: ['result expected. data updated.', 'you are now a dataset.'],
-    losing: ['model error.', 'recalculating. recalculating.'],
+    intro: ['You again. Profile kept.', 'Your move. Weak spots loaded.'],
+    capture: ['Took it. That was hanging for a while.', 'Another one. You\'re slipping.'],
+    captured: ['Capture predicted.', 'You always take like that. I remember.'],
+    giveCheck: ['Check. You always go this way.', 'Check. I know where you\'re running.'],
+    punish: ['Took it. Same old mistake.', 'Again. Predictable.'],
+    winning: ['Almost done. You\'re out of surprises.', 'Nearly there. You\'re easy to read.'],
+    losing: ["That wasn't predicted. You changed your game.", 'Recalculating. Don\'t celebrate yet.'],
   },
 }
 
@@ -108,9 +108,9 @@ export const NM_REMARKS: Record<BotId, Record<'inaccuracy' | 'mistake' | 'blunde
     great: ['Good. Do it again.'],
   },
   mirror: {
-    inaccuracy: ['deviation logged.', 'suboptimal. as modelled.'],
-    mistake: ['error confirmed. weakness profile updated.', 'you always do this here.'],
-    blunder: ['critical failure on your side.', 'this is the pattern i predicted.'],
-    great: ['unexpected input. recalculating.'],
+    inaccuracy: ['Slightly off.', 'Off. Same habit.'],
+    mistake: ['Wrong. You always slip here.', 'Here again. Still not fixed.'],
+    blunder: ['That was big. You opened it up yourself.', 'Predicted. This is where you slip.'],
+    great: ["That's new. I'll remember it."],
   },
 }
