@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "crop-panels": "node scripts/crop-panels.mjs",
     "room-assets": "node scripts/room-assets.mjs",
-    "key-regulars": "node scripts/key-regulars.mjs"
+    "key-regulars": "node scripts/key-regulars.mjs",
+    "test": "tsx --test src/tests/**/*.test.ts"
   },
   "dependencies": {
     "@capacitor/core": "^8.0.0",
@@ -29,6 +30,7 @@
     "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "sharp": "^0.33.5",
+    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",

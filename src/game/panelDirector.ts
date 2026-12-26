@@ -10,6 +10,8 @@ export const nextCutId = () => cutId++
 
 export const DURATION = { 1: 600, 2: 1200, 3: 2500 } as const
 export const FLAG_DURATION = 3200
+export const BOT_AFTER_CUT_MIN = 1000
+export const PLAYER_FREEZE_AFTER_BOT_CUT = 600
 export const FLAG_TIMING = {
   appear: 0,
   count2: 240,
@@ -27,6 +29,28 @@ export const mateWord = () => tr(['MATE!', 'HẾT!'])
 export const cutMs = (c: Cut, three: boolean) => (c.flag ? FLAG_DURATION : (three && c.kind ? cutTimeline({ kind: c.kind, panels: c.panels ?? 2 }).total : DURATION[c.tier]))
 /** the dialogue stays inside the cut only for the mate and the flag cut; other cuts show it once as a bubble after closing */
 export const cutShowsLine = (c: Pick<Cut, 'tier' | 'kind' | 'flag'>) => c.tier === 3 && (c.flag === true || c.kind === 'mate')
+
+/** a cut renders through the 3D stage when look is 3d, it has a kind and is not the flag cut; reduced does not change this */
+export const cutUses3DStage = (cut: Pick<Cut, 'kind' | 'flag'>, look: string) => look === '3d' && !!cut.kind && !cut.flag
+
+/** true only when the finish reason is an actual flag (out of time), not 'flag: insufficient material' (draw) */
+export const isFlagReason = (reason: string) => reason === 'flag'
+
+/** which side is flagged given the result */
+export const flagSideFor = (result: string): 'player' | 'bot' => (result === 'loss' ? 'player' : 'bot')
+
+/** frozen clock of the non-flagged side at the moment the cut covers the screen */
+export const otherClockMsFor = (loserColor: 'w' | 'b', clock: Record<'w' | 'b', number>, turn: 'w' | 'b', turnStart: number, now: number): number => {
+  const other: 'w' | 'b' = loserColor === 'w' ? 'b' : 'w'
+  const base = clock[other]
+  return turn === other ? Math.max(0, base - (now - turnStart)) : base
+}
+
+/** minimum extra delay the bot must add after a player tier 2+ cut so the total wait is at least BOT_AFTER_CUT_MIN */
+export const minBotDelayAfterPlayerCut = (closedCut: { mover: 'w' | 'b'; tier: number; closedAt: number } | null | undefined, playerColor: 'w' | 'b', now: number): number => {
+  if (!closedCut || closedCut.mover !== playerColor || closedCut.tier < 2) return 0
+  return BOT_AFTER_CUT_MIN - (now - closedCut.closedAt)
+}
 
 /** Which tier does this move earn? 0 means a quiet move: no cut, just a slide and a thock. */
 export function tierOf(f: MoveFacts): 0 | 1 | 2 | 3 {
