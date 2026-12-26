@@ -10,7 +10,7 @@ export const BOT_LINES: Record<BotId, L> = LINES
 
 export const BOT_DECLINE: Record<BotId, string[]> = {
   intern: ['I can still win this. Maybe.', 'No draw. Not yet.'],
-  gremlin: ['no way!', 'draw?! pudding first!'],
+  gremlin: ['Not yet.', 'Draw? I want the whole pudding.'],
   accountant: ['declined. the books say otherwise.', 'not at this balance.'],
   monk: ['no.', '...'],
   sumo: ['no, thank you. i push on.', 'again. no.'],
