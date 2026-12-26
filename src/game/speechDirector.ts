@@ -8,6 +8,7 @@ import type { Ctx } from '../data/banter'
 import type { BotId } from '../data/story'
 import type { PK, Spoken } from './types'
 import type { MoveFacts } from './moveFacts'
+import { isThirdInWindow } from './countedRepeat'
 
 const TIER_P = [0.05, 0.22, 0.65, 1]
 const TARGET = { player: 0.4, opponent: 0.6 }
@@ -59,6 +60,14 @@ export class SpeechDirector {
   private memUsed = false
   private cd: Partial<Record<Ctx, number>> = {}
   private pending: { ply: number; text: string; by: 'player' | 'opponent' } | null = null
+  // counted-repeat tracking (Queen 64 / Accountant 64 / Mirror 63)
+  private pieceIds = new Map<string, number>()
+  private nextPieceId = 1
+  private pieceTotalMoves = new Map<number, number>()
+  private playerMovePieceIds: string[] = []
+  private firedCounted = new Set<number>()
+  private lastCountedPly = -99
+  private lastCountedCandidate: { id: number; total: number; piece: PK } | null = null
   constructor(private botId: BotId, public enabled: boolean, private midnight: boolean, private memory: BotMemory = { losses: 0 }) { this.bitCount = memory.lastResult ? 1 : 0 }
 
   private observe(ev: SpeechEvent) {
@@ -68,6 +77,21 @@ export class SpeechDirector {
     this.moved.delete(ev.from)
     if (f.capture) this.moved.delete(ev.toSquare)
     this.moved.set(ev.toSquare, n)
+    // counted-repeat identity tracking (player moves only)
+    if (ev.byPlayer && ev.from && ev.toSquare && f.piece) {
+      let id = this.pieceIds.get(ev.from)
+      if (id === undefined) id = this.nextPieceId++
+      this.pieceIds.delete(ev.from)
+      if (f.capture) this.pieceIds.delete(ev.toSquare)
+      this.pieceIds.set(ev.toSquare, id)
+      const total = (this.pieceTotalMoves.get(id) ?? 0) + 1
+      this.pieceTotalMoves.set(id, total)
+      this.playerMovePieceIds.push(String(id))
+      if (this.playerMovePieceIds.length > 10) this.playerMovePieceIds.shift()
+      this.lastCountedCandidate = { id, total, piece: f.piece }
+    } else if (ev.byPlayer) {
+      this.lastCountedCandidate = null
+    }
     const side = ev.byPlayer ? 'w' : 'b'
     this.checkStreak[side] = f.check ? this.checkStreak[side] + 1 : 0
     if (ev.byPlayer) this.quick = (ev.thinkMs ?? 9999) < 1500 ? this.quick + 1 : 0
@@ -110,6 +134,29 @@ export class SpeechDirector {
     if (!this.memUsed && ev.ply >= 3 && ev.ply <= 9 && this.memory.lastResult && r < 0.5) {
       this.memUsed = true
       return this.ctx(this.memory.lastResult === 'win' ? 'memWon' : this.memory.lastResult === 'loss' ? 'memLost' : 'memDraw', ev)
+    }
+    // counted repeat (Queen 64 / Accountant 64 / Mirror 63): same individual piece 3rd time in rolling 10 player moves
+    if (ev.byPlayer && (this.botId === 'queen' || this.botId === 'accountant' || this.botId === 'mirror') && this.lastCountedCandidate) {
+      const cand = this.lastCountedCandidate
+      const idx = this.playerMovePieceIds.length - 1
+      if (isThirdInWindow(this.playerMovePieceIds, idx, 10) && !this.firedCounted.has(cand.id) && ev.ply - this.lastCountedPly >= 8 && this.ok('repeat', ev, 8)) {
+        const pool = CTX_LINES[this.botId].repeat
+        const countedLine = pool?.find((l) => l.includes('{n}')) ?? pool?.[0]
+        if (countedLine) {
+          const piece = cand.piece
+          const name = NAME[piece]
+          let text = viLine(countedLine, this.botId)
+          if (text) {
+            const atStart = countedLine.startsWith('{p}')
+            const pname = atStart ? name.charAt(0).toUpperCase() + name.slice(1) : name
+            text = text.split('{p}').join(pname).split('{n}').join(String(cand.total))
+            this.firedCounted.add(cand.id)
+            this.lastCountedPly = ev.ply
+            this.cd.repeat = ev.ply
+            return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text }
+          }
+        }
+      }
     }
     if (ev.byPlayer && (ev.thinkMs ?? 0) > 20000 && this.ok('longThink', ev, 14) && r < 0.75) return this.ctx('longThink', ev)
     if (ev.byPlayer && this.quick >= 3 && this.ok('quick', ev, 16) && r < 0.6) { this.quick = 0; return this.ctx('quick', ev) }
