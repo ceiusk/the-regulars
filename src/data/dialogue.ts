@@ -13,7 +13,7 @@ export const BOT_DECLINE: Record<BotId, string[]> = {
   gremlin: ['Not yet.', 'Draw? I want the whole pudding.'],
   accountant: ['No. I can still win.', 'Not yet. I\'m ahead.'],
   monk: ['No.', '...'],
-  sumo: ['no, thank you. i push on.', 'again. no.'],
+  sumo: ['No, thank you. I push on.', 'Again. No.'],
   queen: ['no. i have time.', 'decline. play.'],
   mirror: ['draw declined.', 'request denied.'],
 }
