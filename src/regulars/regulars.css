@@ -76,25 +76,49 @@
 }
 .room-shell.is-swiping .room-person { filter: blur(1.5px) brightness(.76) saturate(.9); }
 .person-lift { display: block; height: 100%; transform-origin: 50% 100%; transition: transform 420ms cubic-bezier(.22, 1, .36, 1), filter 420ms ease; will-change: transform; }
-/* breathing: a uniform transform of the whole sprite, anchored at the seat (50% x, 92% y).
-   Inhale: scaleY 1.005, scaleX 1.002, up 2px. Exhale: back. Sine ease. The period is set per person inline. */
+/* breathing: the base image is completely static (table, cup, notebook, chair, legs never move).
+   A masked copy of the sprite breathes on the upper body only: head, shoulders and chest.
+   scaleY 1.000 -> 1.005 around the hip, no translateY, no bob. Period is set per person inline. */
 .person-breathe {
   position: relative;
   display: block;
   height: 100%;
-  transform-origin: 50% 92%;
-  animation: room-breathe 4s cubic-bezier(.37, 0, .63, 1) infinite;
+}
+.person-breathe > .person-img { position: relative; z-index: 1; }
+.person-breathe-top {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+  transform-origin: 50% var(--br-origin, 68%);
+  animation: room-breathe var(--br-dur, 4s) cubic-bezier(.37, 0, .63, 1) var(--br-delay, 0s) infinite;
   will-change: transform;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-image: radial-gradient(ellipse var(--br-rx, 30%) var(--br-ry, 24%) at var(--br-x, 48%) var(--br-y, 22%), #000 58%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 var(--br-f0, 34%), transparent var(--br-f1, 44%));
+  mask-image: radial-gradient(ellipse var(--br-rx, 30%) var(--br-ry, 24%) at var(--br-x, 48%) var(--br-y, 22%), #000 58%, transparent 100%), linear-gradient(to bottom, #000 0%, #000 var(--br-f0, 34%), transparent var(--br-f1, 44%));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
 }
-.room-shell.is-swiping .person-breathe { animation-play-state: paused; }
-.person-breathe > .person-img { position: relative; z-index: 1; }
+/* upper-body window per character, kept clear of tables, cups, notebooks, chairs, stools and props */
+.room-person.is-intern .person-breathe-top { --br-x: 60%; --br-y: 22%; --br-rx: 31%; --br-ry: 23%; --br-f0: 36%; --br-f1: 46%; }
+.room-person.is-gremlin .person-breathe-top { --br-x: 48%; --br-y: 22%; --br-rx: 34%; --br-ry: 26%; --br-f0: 36%; --br-f1: 46%; }
+.room-person.is-accountant .person-breathe-top { --br-x: 36%; --br-y: 22%; --br-rx: 30%; --br-ry: 24%; --br-f0: 37%; --br-f1: 47%; }
+.room-person.is-monk .person-breathe-top { --br-x: 32%; --br-y: 20%; --br-rx: 28%; --br-ry: 24%; --br-f0: 35%; --br-f1: 45%; }
+.room-person.is-sumo .person-breathe-top { --br-x: 46%; --br-y: 20%; --br-rx: 40%; --br-ry: 23%; --br-f0: 32%; --br-f1: 42%; }
+.room-person.is-queen .person-breathe-top { --br-x: 38%; --br-y: 19%; --br-rx: 24%; --br-ry: 21%; --br-f0: 32%; --br-f1: 41%; }
+.person-breathe-top .person-img { position: absolute; left: 0; top: 0; height: 100%; width: auto; max-width: none; }
+.room-shell.is-swiping .person-breathe-top { animation-play-state: paused; }
 .person-img { display: block; height: 100%; width: auto; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 
 @keyframes room-breathe {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  50% { transform: translateY(-2px) scale(1.002, 1.005); }
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.005); }
 }
 
 /* picked: idle and breathing stop, the chosen person stays sharp and warms up about 8%,
@@ -104,7 +128,7 @@
   filter: drop-shadow(0 16px 22px rgba(0, 0, 0, .58)) brightness(1.1) saturate(1.02);
 }
 .room-person.is-picked .person-lift { transform: scale(1.02); }
-.room-person.is-picked .person-breathe { animation-play-state: paused; }
+.room-person.is-picked .person-breathe-top { animation-play-state: paused; }
 .room-shell.is-picking .room-person:not(.is-picked) { filter: blur(2.2px) brightness(.45) saturate(.64); }
 .room-shell.is-picking .room-mirror:not(.is-picked) { filter: blur(1.9px) brightness(.5) saturate(.66); }
 .room-shell.is-picking .room-bg-img { filter: brightness(.58) saturate(.86) contrast(1.03) blur(1.15px); }
@@ -267,10 +291,10 @@
 .verdict-actions .verdict-leave { color: rgba(244, 241, 234, .82); border-bottom-color: rgba(244, 241, 234, .55); }
 
 /* ---------- reduced motion ---------- */
-body.reduced .person-breathe { animation: none; }
+body.reduced .person-breathe-top { animation: none; }
 body.reduced .pick-frame i, body.reduced .pick-tone, body.reduced .pick-steam i, body.reduced .mirror-static { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .person-breathe { animation: none; }
+  .person-breathe-top { animation: none; }
   .pick-frame i, .pick-tone, .pick-steam i, .mirror-static { animation: none; }
   .room-person, .room-mirror, .room-bg-img, .mirror-screen img { transition: none; }
 }
