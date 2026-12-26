@@ -9,9 +9,8 @@ export type Result = 'win' | 'loss' | 'draw'
 export interface PieceComp { t: PK; atk: boolean; x: number; y: number; s: number; r: number }
 
 export interface Spoken {
-  voice: 'player' | 'opponent' | 'piece' | 'system'
+  voice: 'player' | 'opponent' | 'system'
   text: string
-  piece?: { t: PK; square: string }
 }
 
 export interface Cut {
