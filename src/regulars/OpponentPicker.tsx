@@ -80,7 +80,8 @@ const FRAMES: Partial<Record<RegularId, { count: number; step: number; holdFirst
 };
 const frameSeq = (count: number) => (count <= 1 ? [1] : count === 2 ? [1, 2] : [1, 2, 3, 4, 3, 2]);
 
-// The activity frame and the breathing transform are independent layers; picked swaps to picked_01 (hard cut).
+// The activity frame is the static base layer; breathing lives on a masked copy of the upper body only,
+// so tables, cups, notebooks, chairs and legs never move. picked swaps to picked_01 (hard cut).
 function PersonSprite({ id, alt, picked, cut }: { id: RegularId; alt: string; picked: boolean; cut: boolean }) {
   const spec = FRAMES[id];
   const [pos, setPos] = useState(0);
@@ -98,13 +99,23 @@ function PersonSprite({ id, alt, picked, cut }: { id: RegularId; alt: string; pi
   const src = cut
     ? `${base}/picked_01.webp`
     : spec ? `${base}/idle_0${frameNo}.webp` : `${BASE}assets/room/characters/${id}_room.webp`;
-  return <img className="person-img" src={src} alt={alt} draggable={false} />;
+  return (
+    <>
+      <img className="person-img" src={src} alt={alt} draggable={false} />
+      <span className="person-breathe-top" aria-hidden="true">
+        <img className="person-img" src={src} alt="" draggable={false} />
+      </span>
+    </>
+  );
 }
 const BREATHE_DELAY: Record<RegularId, string> = {
   intern: '0s', gremlin: '-1.1s', accountant: '-2.4s', monk: '-1.7s', sumo: '-0.3s', queen: '-2.9s', mirror: '0s',
 };
 const BREATHE_DUR: Record<RegularId, string> = {
-  gremlin: '2.8s', intern: '3.6s', accountant: '4.0s', queen: '4.5s', sumo: '5.0s', monk: '6.0s', mirror: '0s',
+  gremlin: '3.4s', intern: '3.6s', accountant: '4.0s', queen: '3.8s', sumo: '3.9s', monk: '4.0s', mirror: '0s',
+};
+const BREATHE_ORIGIN: Record<RegularId, string> = {
+  intern: '68%', gremlin: '74%', accountant: '64%', monk: '56%', sumo: '64%', queen: '62%', mirror: '92%',
 };
 
 // trimmed cutout width / height from scripts/room-assets.mjs, used to keep the focused figure inside the viewport
@@ -674,7 +685,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
               onKeyDown={(e) => onPersonKey(e, id)}
             >
               <span className="person-lift">
-                <span className="person-breathe" style={{ animationDelay: BREATHE_DELAY[id], animationDuration: BREATHE_DUR[id] }}>
+                <span className="person-breathe" style={{ ['--br-delay' as string]: BREATHE_DELAY[id], ['--br-dur' as string]: BREATHE_DUR[id], ['--br-origin' as string]: BREATHE_ORIGIN[id] } as CSSProperties}>
                   {cut && <span className="pick-tone" aria-hidden="true" />}
                   <PersonSprite id={id} alt={opp.locked ? tr(['Locked opponent', 'Đối thủ chưa mở khóa']) : opp.displayName} picked={picked} cut={cut} />
                   {cut && id === 'intern' && <span className="pick-fx fx-tap" aria-hidden="true"><i /><i /><i /></span>}
