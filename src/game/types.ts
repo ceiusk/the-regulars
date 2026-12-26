@@ -27,6 +27,10 @@ export interface Cut {
   sub?: string // tier 3: mate name / result text
   comp?: PieceComp[]
   flag?: boolean
+  flagSide?: 'player' | 'bot'
+  otherClockMs?: number
+  nightmare?: boolean
+  oppName?: string
   quiet?: boolean
   kind?: 'capture' | 'solo' | 'check' | 'promo' | 'mate' // how the 3D stage stages it
   panels?: 1 | 2 | 3

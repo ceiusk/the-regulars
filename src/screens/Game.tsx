@@ -401,7 +401,16 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       G.afterCut = () => onResult(entryId)
       pushCut({
         id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
-        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag',
+        flagSide: reason === 'flag' ? (result === 'loss' ? 'player' : 'bot') : undefined,
+        otherClockMs: reason === 'flag' ? (() => {
+          const other = (result === 'loss' ? G.playerColor : G.botColor) === 'w' ? 'b' : 'w'
+          const base = G.clock[other]
+          return G.chess.turn() === other ? Math.max(0, base - (performance.now() - G.turnStart)) : base
+        })() : undefined,
+        nightmare: reason === 'flag' ? mode === 'nightmare' : undefined,
+        oppName: reason === 'flag' ? story.name : undefined,
+        line: line ?? undefined,
       })
     } else {
       const trig: Trigger = result === 'draw' ? 'draw' : 'resign'
@@ -743,6 +752,15 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (resume && G.started && !G.over && G.chess.turn() === G.botColor) { G.busy = true; void botTurn().then(() => { G.busy = false; force() }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // ----- preload the digital flag clock asset for this mode
+  useEffect(() => {
+    if (mode === 'normal') return
+    const src = `${import.meta.env.BASE_URL}assets/ui/flag_clock_${mode === 'nightmare' ? 'nightmare' : 'rapid'}.png`
+    const im = new Image()
+    im.src = src
+    void (im.decode ? im.decode().catch(() => undefined) : Promise.resolve())
+  }, [mode])
 
   // ----- clock ticking
   useEffect(() => {
