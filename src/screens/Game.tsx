@@ -10,7 +10,7 @@ import type { CutSpec } from '../components/cutDirector'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
 import { storyOf, stickyNote } from '../data/story'
-import { NM_LINES, NM_REMARKS } from '../data/nightmare'
+import { NM_LINES, NM_REMARKS } from '../data/midnight'
 import { tr, getLang } from '../i18n'
 import { drawLine } from '../data/drawLines'
 import { viLine } from '../data/vi'
@@ -52,8 +52,8 @@ interface Props {
 }
 
 const RAPID_MS = 600000
-const NM_MS = 300000 // Nightmare: 5 minutes a side, no increment
-const startMs = (m: Mode) => (m === 'nightmare' ? NM_MS : RAPID_MS)
+const NM_MS = 300000 // Midnight: 5 minutes a side, no increment
+const startMs = (m: Mode) => (m === 'midnight' ? NM_MS : RAPID_MS)
 const fmt = (ms: number) => {
   const t = Math.max(0, ms)
   if (t < 10000) return `${Math.floor(t / 1000)}.${Math.floor((t % 1000) / 100)}`
@@ -156,7 +156,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       chess: new Chess(), playerColor: pc, botColor: pc === 'w' ? 'b' : 'w', started: false, over: false, dead: false, busy: false,
       eval: 0, turnStart: performance.now(), clock: { w: startMs(mode), b: startMs(mode) }, recs: [],
       stats: { captures: 0, sacrifices: 0, longestThinkMs: 0, totalThinkMs: 0, playerMoves: 0, pawnMoves: 0, queenTradePly: null, endgamePly: null, lostQueen: false, queenSacByPlayer: false, evalLoss: 0, evalLossMoves: 0, timeLeftMs: null, pieceMoves: {}, playerCaptures: 0, playerSacs: 0 },
-      speech: new SpeechDirector(botId, settings.dialogue, mode === 'nightmare', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
+      speech: new SpeechDirector(botId, settings.dialogue, mode === 'midnight', (() => { const h = store.getScorebook().filter((e) => e.botId === botId); const l = h[h.length - 1]; return { lastResult: l ? (l.result === 'win' ? 'win' : l.result === 'loss' ? 'loss' : 'draw') : undefined, losses: h.filter((e) => e.result === 'loss').length } })()), endgame: false, openingShown: '', warned: {}, lastTickSec: -1,
       ver: 0, drawBlocked: 0, drawOffers: 0, lastOfferPly: -99, lowStreak: 0, grudge: 0, bodyLv: 2, sore: 0, evalSm: null, moodBase: 'focused', moodPrev: null, moodStreakSmug: 0, moodStreakPressured: 0, moodOverride: null, moodOverrideUntil: 0, moveSnapshots: [], offering: null, afterCut: null, playerThinks: [], lastCapturePly: -99, turningIdx: -1, hp: NM_HEALTH, mirror, workerId: 1, epoch: 0, pending: new Map(),
     }
   }
@@ -164,7 +164,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const c = g.current
     try {
       c.chess.loadPgn(resume.pgn); c.playerColor = resume.pc; c.botColor = resume.pc === 'w' ? 'b' : 'w'
-      // saves from before the Nightmare clock carry 10 min: cap them
+      // saves from before the Midnight clock carry 10 min: cap them
       c.clock = { w: Math.min(resume.clock.w, startMs(mode)), b: Math.min(resume.clock.b, startMs(mode)) }
        c.recs = resume.recs as Ctx['recs']; c.stats = resume.stats as Ctx['stats']; c.turningIdx = resume.turningIdx
       c.endgame = resume.endgame; c.lastCapturePly = resume.lastCapturePly; c.playerThinks = resume.playerThinks; c.hp = (resume as { hp?: number }).hp ?? NM_HEALTH; c.drawOffers = resume.drawOffers ?? 0; c.lastOfferPly = resume.lastOfferPly ?? -99; c.lowStreak = resume.lowStreak ?? 0; c.grudge = resume.grudge ?? (resume.bitter ? 60 : 0); c.sore = c.grudge; c.started = true; c.turnStart = performance.now()
@@ -348,7 +348,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       moves: sans, finalFen: chess.fen(), openingFen: G.recs[oIdx]?.fen ?? chess.fen(), turningFen: G.recs[tIdx]?.fen ?? chess.fen(),
       turningSq: G.recs[tIdx]?.to ?? 'e4', openingName: opening, mateName: mate?.name, sfx: sfxWord,
       stats: { captures: st.captures, sacrifices: st.sacrifices, longestThinkMs: st.longestThinkMs, accuracy, plies },
-      comp, flag: reason === 'flag', matingPiece: mate?.piece, hp: mode === 'nightmare' ? G.hp : undefined,
+      comp, flag: reason === 'flag', matingPiece: mate?.piece, hp: mode === 'midnight' ? G.hp : undefined,
     }
     // stamps and flags
     const fl = store.getFlags()
@@ -405,7 +405,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag',
         flagSide: reason === 'flag' ? flagSideFor(result) : undefined,
         otherClockMs: reason === 'flag' ? otherClockMsFor(result === 'loss' ? G.playerColor : G.botColor, G.clock, G.chess.turn() as 'w' | 'b', G.turnStart, performance.now()) : undefined,
-        nightmare: reason === 'flag' ? mode === 'nightmare' : undefined,
+        midnight: reason === 'flag' ? mode === 'midnight' : undefined,
         oppName: reason === 'flag' ? story.name : undefined,
         line: line ?? undefined,
       })
@@ -471,7 +471,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       const mv = chess.undo()!
       const fenB = chess.fen()
       chess.move(mv.san)
-      const r = await engine({ type: 'grade', fen: fenB, move: { from: m.from, to: m.to, promotion: m.promotion }, timeMs: mode === 'nightmare' ? 800 : 350 })
+      const r = await engine({ type: 'grade', fen: fenB, move: { from: m.from, to: m.to, promotion: m.promotion }, timeMs: mode === 'midnight' ? 800 : 350 })
       if (G.dead) return
       grade = classify({ loss: r.loss, played: r.played, ply, sacrifice: facts.sacrifice, delta: facts.delta })
     }
@@ -501,9 +501,9 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (m.captured) G.lastCapturePly = ply
     if (facts.check) { sfx.checkDrum(); haptic([30, 40, 30]) }
 
-    // nightmare: hearts. each slip costs health, an opponent remark follows, no health left loses the game
+    // midnight: hearts. each slip costs health, an opponent remark follows, no health left loses the game
     if (grade === 'inaccuracy' || grade === 'mistake' || grade === 'blunder') {
-      if (mode === 'nightmare') {
+      if (mode === 'midnight') {
         G.hp = Math.max(0, G.hp - NM_COST[grade])
         setLostHeart((n) => n + 1); setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
         const pool = NM_REMARKS[botId][grade]
@@ -513,7 +513,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         const pool = NM_REMARKS[botId].blunder
         showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: viLine(pool[Math.floor(Math.random() * pool.length)], botId) })
       }
-    } else if (grade === 'great' && byPlayer && Math.random() < (mode === 'nightmare' ? 0.5 : 0.25)) {
+    } else if (grade === 'great' && byPlayer && Math.random() < (mode === 'midnight' ? 0.5 : 0.25)) {
       const pool = NM_REMARKS[botId].great
       showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: viLine(pool[Math.floor(Math.random() * pool.length)], botId) })
     }
@@ -588,10 +588,10 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       case 'accountant': d = rapid ? Math.max(900, Math.min(9000, (myMs ?? 600000) / 32)) : 1200; break
       case 'monk': break
     }
-    if (mode === 'nightmare') d = Math.min(d, (myMs ?? 1e9) / 25) // 5 min: never burn the bot's own clock on show
+    if (mode === 'midnight') d = Math.min(d, (myMs ?? 1e9) / 25) // 5 min: never burn the bot's own clock on show
     d = Math.max(250, d) * (1 + (G.grudge / 100) * 0.8) // a bot with a grudge thinks longer
     const panic = mode !== 'normal' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
-    const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, nightmare: mode === 'nightmare', bitter: G.grudge > GRUDGE_ON, grudge: GRUDGE_ATTACKS[botId] ? Math.round(G.grudge * GRUDGE_K[botId]) : 0, mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
+    const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, midnight: mode === 'midnight', bitter: G.grudge > GRUDGE_ON, grudge: GRUDGE_ATTACKS[botId] ? Math.round(G.grudge * GRUDGE_K[botId]) : 0, mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
     const epoch = G.epoch
     // pace: the player's move and any cut finish first, then a short varied rest; the bot's own answer never arrives faster than a floor.
     // Quick in the opening and for an immediate recapture. The extra waiting is not charged to anybody's clock.
@@ -642,7 +642,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (G.over || G.dead) return
     G.drawOffers++; G.lastOfferPly = ply
     const t0 = performance.now()
-    showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'offer', mode === 'nightmare') })
+    showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'offer', mode === 'midnight') })
     const yes = await new Promise<boolean>((resolve) => { G.offering = { at: ply, t0, resolve }; force() })
     G.offering = null
     G.turnStart += performance.now() - t0
@@ -653,7 +653,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     setMood((o) => ({ k: 'hurt', n: o.n + 1 }))
     setBodyTick((t) => t + 1)
     flashBody('special', 1200) // the one-off sore frame for 1.2 s, then the plain grudge face
-    if (botId !== 'monk') showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'sour', mode === 'nightmare') })
+    if (botId !== 'monk') showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'sour', mode === 'midnight') })
     force()
   }, [G, botId, mode, finish, showSpoken])
 
@@ -753,7 +753,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   // ----- preload the digital flag clock asset for this mode
   useEffect(() => {
     if (mode === 'normal') return
-    const src = `${import.meta.env.BASE_URL}assets/ui/flag_clock_${mode === 'nightmare' ? 'nightmare' : 'rapid'}.png`
+    const src = `${import.meta.env.BASE_URL}assets/ui/flag_clock_${mode === 'midnight' ? 'midnight' : 'rapid'}.png`
     const im = new Image()
     im.src = src
     void (im.decode ? im.decode().catch(() => undefined) : Promise.resolve())
@@ -801,7 +801,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const ply = G.chess.history().length
     if (ply < G.drawBlocked) { showSpoken(G.speech.declineLine()); return }
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
-    if (acceptsDraw(evalBot, ply, G.grudge)) { showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'take', mode === 'nightmare') }); void finish('draw', 'agreement') }
+    if (acceptsDraw(evalBot, ply, G.grudge)) { showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'take', mode === 'midnight') }); void finish('draw', 'agreement') }
     else { // turning the player's offer down: the same sore pose and grudge as when the bot's own offer is refused
       G.drawBlocked = ply + 10
       G.grudge = Math.min(100, G.grudge + Math.round(75 * GRUDGE_K[botId]))
@@ -861,12 +861,12 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         <div className="ml">{moveRows.map(([a, b], i) => <div key={i}><i>{i + 1}.</i> {a} {b ?? ''}</div>)}</div>
       </aside>
       {!fail3d && (use3d || (topCut && topCut.tier >= 2)) && (
-        <div className={'cutstage' + (mode === 'nightmare' ? ' night' : '') + (cutSpec ? ' on' : '')} aria-hidden="true">
+        <div className={'cutstage' + (mode === 'midnight' ? ' night' : '') + (cutSpec ? ' on' : '')} aria-hidden="true">
           <Board3D stage board={board} flipped={flipped} selected={null} targets={[]} last={last} checkSq={null} hit={slash} cut={cutSpec} reduced={reduced}
             onSquare={() => undefined} onFail={() => setFail3d(true)} disabled />
         </div>
       )}
-      <main className={'col game' + (mode === 'nightmare' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (seated ? ' seated' : '') + (use3d ? ' seated3' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
+      <main className={'col game' + (mode === 'midnight' ? ' nm' : '') + (zoomSq ? ' zooming' : '') + (fail3d ? ' nostage' : '') + (seated ? ' seated' : '') + (use3d ? ' seated3' : '') + (topCut && topCut.tier >= 2 ? ' cinema' : '')}>
         {seated && (
           <div className={'o-seat' + (G.bodyLv === 0 ? ' deep' : '')} data-bot={botId} data-ev={(G.evalSm ?? 0).toFixed(2)} data-grudge={Math.round(G.grudge)} style={{ backgroundPosition: `${(['intern', 'gremlin', 'accountant', 'monk', 'sumo', 'queen', 'mirror'].indexOf(botId) / 6) * 100}% 40%` }}>
             <OpponentBody id={botId} mood={bodyMood} lean={lean} laugh={flash === 'smug'} />
@@ -885,7 +885,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         </section>
         <div className={'board-wrap' + (zoomSq ? ' zoom' : '') + (use3d ? ' b3' : '') + (use25 ? ' b25w' : '')}>
           {use25 ? (
-            <Board25 night={mode === 'nightmare'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} slashSq={slash} reduced={reduced}
+            <Board25 night={mode === 'midnight'} board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} slashSq={slash} reduced={reduced}
               projRef={projRef} onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           ) : use3d ? (
             <Board3D board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} hit={slash}
@@ -911,7 +911,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           )}
         </div>
-        <section className={'seat me' + clockCls(myRem) + (mode === 'nightmare' && G.hp <= 2 ? ' low' : '')}>
+        <section className={'seat me' + clockCls(myRem) + (mode === 'midnight' && G.hp <= 2 ? ' low' : '')}>
           <div className="seat-body me">
             <div className="me-l">
               <div className="seat-head">
@@ -923,7 +923,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
             <div className="seat-say you">{bubbles.player && <DialogueBubble key={bubbles.k + 'y'} line={bubbles.player} side="left" className="seatb" />}</div>
             <div className="me-r">
-              {mode === 'nightmare' && (
+              {mode === 'midnight' && (
                 <div className="hearts" aria-label={`health ${G.hp} of ${NM_HEALTH}`}>
                   {Array.from({ length: NM_HEALTH / 2 }, (_, i) => {
                     const v = Math.max(0, Math.min(2, G.hp - i * 2)) // 2 full, 1 half, 0 empty
@@ -950,7 +950,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         <nav className="dock">
           {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
-          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
+          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['Menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
 
         {panel === 'menu' && (
@@ -985,7 +985,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="overlay intro" onClick={begin}>
             <div className="band introband">
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
-              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
+              <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'midnight' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
               <small className="tap">{bodyReady ? `${story.chapter} · ${story.subtitle} — ${tr(['tap to start', 'Chạm để bắt đầu'])}` : tr(['entering the room...', 'đang vào phòng...'])}</small>
               <div className="sticky-note" aria-hidden="true"><span>{getLang() === 'vi' ? noteVi : noteText}</span></div>
             </div>

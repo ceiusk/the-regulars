@@ -2,7 +2,7 @@ import type { BotId } from './story'
 import { tr } from '../i18n'
 
 // [english, vietnamese]. offer: the bot asks for a draw. take: the bot says yes to the player's offer.
-// sour: the player said no to the bot's offer. nm: harsher Nightmare versions. mirror speaks as a system; monk says little.
+// sour: the player said no to the bot's offer. nm: harsher Midnight versions. mirror speaks as a system; monk says little.
 type L = [string, string]
 interface Set { offer: L[]; take: L[]; sour: L[]; nmOffer: L[]; nmSour: L[] }
 
@@ -59,8 +59,8 @@ export const DRAW_LINES: Record<BotId, Set> = {
 }
 
 const pickOne = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)]
-export function drawLine(bot: BotId, kind: 'offer' | 'take' | 'sour', nightmare: boolean): string {
+export function drawLine(bot: BotId, kind: 'offer' | 'take' | 'sour', midnight: boolean): string {
   const s = DRAW_LINES[bot]
-  const pool = nightmare && kind !== 'take' ? (kind === 'offer' ? s.nmOffer : s.nmSour) : s[kind]
+  const pool = midnight && kind !== 'take' ? (kind === 'offer' ? s.nmOffer : s.nmSour) : s[kind]
   return tr(pickOne(pool))
 }

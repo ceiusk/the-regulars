@@ -25,7 +25,7 @@
 .r-hearts svg { width: 22px; height: 22px; animation: r-pop .3s ease-out both; filter: drop-shadow(1.5px 1.5px 0 #000); }
 .r-hearts .gone { animation: r-pop .3s ease-out both, r-break .9s .9s ease-in both; }
 
-.r-bubble { position: absolute; right: 10px; top: 10px; max-width: 60%; background: var(--paper); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 6px 10px; font-family: var(--sans); font-weight: 600; font-size: 14px; line-height: 1.25; text-transform: lowercase; animation: r-pop .22s .55s ease-out both; }
+.r-bubble { position: absolute; right: 10px; top: 10px; max-width: 60%; background: var(--paper); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 6px 10px; font-family: var(--sans); font-weight: 600; font-size: 14px; line-height: 1.25; text-transform: none; animation: r-pop .22s .55s ease-out both; }
 .r-bubble::after { content: ''; position: absolute; left: 16px; bottom: -11px; width: 14px; height: 14px; background: var(--paper); border: 3px solid var(--ink); border-left: 0; border-top: 0; transform: rotate(45deg); }
 
 .r-word { position: absolute; left: 12px; bottom: 10px; right: 12px; display: flex; flex-direction: column; align-items: flex-start; transform: rotate(-3deg); transform-origin: 0 100%; animation: r-stamp .32s .25s cubic-bezier(.2, 1.6, .5, 1) both; }
@@ -37,8 +37,8 @@
 
 .r-title { margin: 16px 0 0; padding-left: 10px; border-left: 6px solid var(--red); display: flex; flex-direction: column; }
 .r-title small { color: #666; }
-.r-title b { font-family: var(--display); font-size: 36px; font-weight: 400; line-height: 1; text-transform: lowercase; letter-spacing: 0; }
-.r-title span { font-family: var(--sans); font-size: 12px; font-weight: 600; margin-top: 3px; text-transform: lowercase; }
+.r-title b { font-family: var(--display); font-size: 36px; font-weight: 400; line-height: 1; text-transform: none; letter-spacing: 0; }
+.r-title span { font-family: var(--sans); font-size: 12px; font-weight: 600; margin-top: 3px; text-transform: none; }
 
 .r-lower { display: grid; grid-template-columns: 50% 1fr; gap: 12px; margin-top: 16px; align-items: stretch; }
 .r-pos { display: flex; flex-direction: column; gap: 4px; }

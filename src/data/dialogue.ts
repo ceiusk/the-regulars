@@ -9,13 +9,13 @@ type L = Record<BotCat, string[]>
 export const BOT_LINES: Record<BotId, L> = LINES
 
 export const BOT_DECLINE: Record<BotId, string[]> = {
-  intern: ['i can still win this. maybe.', 'no draw. my break is later.'],
-  gremlin: ['no way!', 'draw?! pudding first!'],
-  accountant: ['declined. the books say otherwise.', 'not at this balance.'],
-  monk: ['no.', '...'],
-  sumo: ['no, thank you. i push on.', 'again. no.'],
-  queen: ['no. i have time.', 'decline. play.'],
-  mirror: ['draw declined.', 'request denied.'],
+  intern: ['I can still win this. Maybe.', 'No draw. Not yet.'],
+  gremlin: ['Not yet.', 'Draw? I want the whole pudding.'],
+  accountant: ['No. I can still win.', 'Not yet. I\'m ahead.'],
+  monk: ['No.', '...'],
+  sumo: ['No, thank you. I push on.', 'Again. No.'],
+  queen: ['No. I have time.', 'Hm, no. A little more?'],
+  mirror: ['Draw declined.', 'Request denied.'],
 }
 
 export type Trigger =
