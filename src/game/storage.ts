@@ -22,12 +22,13 @@ function write(k: string, v: unknown) {
 export type BoardStyle = '25' | '3d' | '2d'
 export interface Settings { sound: boolean; haptics: boolean; intensity: 'full' | 'reduced'; dialogue: boolean; board3d: boolean; boardStyle: BoardStyle }
 const prefersReduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-export const DEFAULT_SETTINGS: Settings = { sound: true, haptics: true, intensity: prefersReduced ? 'reduced' : 'full', dialogue: true, board3d: true, boardStyle: '3d' }
+export const DEFAULT_SETTINGS: Settings = { sound: true, haptics: true, intensity: prefersReduced ? 'reduced' : 'full', dialogue: true, board3d: true, boardStyle: '25' }
 
 export const getSettings = (): Settings => {
   const raw = read<Partial<Settings>>('settings', {})
   // saves from before board styles only knew the 3D on/off switch: keep an explicit OFF as the flat board
-  const boardStyle = '3d'
+  const rawStyle = raw.boardStyle
+  const boardStyle = rawStyle === '3d' ? '3d' : '25'
   return { ...DEFAULT_SETTINGS, ...raw, boardStyle }
 }
 export const saveSettings = (s: Settings) => write('settings', s)

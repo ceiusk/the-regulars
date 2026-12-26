@@ -837,7 +837,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
   const scope = useMemo(() => (G.over || intro ? [] : scopeTargets(chess)), [G.ver, G.over, intro]) // eslint-disable-line react-hooks/exhaustive-deps
-  const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
+  const stageOn = !!topCut && !fail3d && !topCut.flag && !!topCut.kind
   const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut(topCut.id) }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
@@ -1012,7 +1012,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           </div>
         )}
-        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
+        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={!fail3d ? '3d' : '25'} />}
       </main>
       <aside className="side right">
         <h4>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</h4>

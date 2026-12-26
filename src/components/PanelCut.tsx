@@ -94,7 +94,7 @@ function FlagClock({ cut, reduced }: { cut: Cut; reduced: boolean }) {
   )
 }
 
-export type Look = '25' | '3d' | '2d'
+export type Look = '25' | '3d'
 interface Props { cut: Cut; reduced: boolean; onDone: (id: number) => void; look?: Look }
 
 // three slanted manga panels, in % of the viewport; the gutters between them are painted paper with ink borders
@@ -159,7 +159,7 @@ function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced
   )
 }
 
-export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
+export function PanelCut({ cut, reduced, onDone, look = '3d' }: Props) {
   const done = useRef(onDone)
   done.current = onDone
   const fired = useRef<number | null>(null)
@@ -172,7 +172,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     let t: ReturnType<typeof setTimeout> | undefined
     const arm = () => {
       if (t !== undefined) clearTimeout(t)
-      t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
+      t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag))
     }
     const onVis = () => {
       if (document.hidden) { if (t !== undefined) { clearTimeout(t); t = undefined } return }
@@ -191,7 +191,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
   const attackerStroke = INK
   const attackerFace = white ? INK : PAPER
 
-  if (look === '3d' && cut.kind && !cut.flag && !reduced) return <Cut3D cut={cut} done={fire} />
+  if (look === '3d' && cut.kind && !cut.flag) return <Cut3D cut={cut} done={fire} />
 
   if (cut.tier === 1) {
     return (
@@ -206,24 +206,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     )
   }
 
-  if (cut.tier === 2 && look !== '2d') return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={fire} />
-
-  if (cut.tier === 2) {
-    return (
-      <div className={cls} key={cut.id} onPointerDown={fire}>
-        <div className="band">
-          <SpeedLines seed={cut.id} color={INK} />
-          <div className="clash">
-            <div className="atk"><Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={150} /></div>
-            {cut.victim && <div className="vic"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={120} /></div>}
-            <svg className="slashline big" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="5" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="2.2" /></svg>
-          </div>
-          <b className="sfx s2" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
-          <div className="sq-tag">{cut.square}</div>
-        </div>
-      </div>
-    )
-  }
+  if (cut.tier === 2) return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={fire} />
 
   // tier 3: the flag cut (the mate cut with a 3D stage goes through Cut3D above)
   const isFlag = !!cut.flag

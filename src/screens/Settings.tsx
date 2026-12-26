@@ -16,6 +16,7 @@ export function Settings({ settings, onChange, onBack, onReset }: { settings: S;
       <div className="setrow"><span>{tr(['language', 'ngôn ngữ'])}</span><div className="seg"><button className={getLang() === 'vi' ? 'on' : ''} onClick={() => setLang('vi')}>VI</button><button className={getLang() === 'en' ? 'on' : ''} onClick={() => setLang('en')}>EN</button></div></div>
       <div className="setrow"><span>{tr(['panel intensity', 'hiệu ứng khung'])}</span><div className="seg"><button className={settings.intensity === 'full' ? 'on' : ''} onClick={() => onChange({ ...settings, intensity: 'full' })}>{tr(['FULL', 'ĐẦY ĐỦ'])}</button><button className={settings.intensity === 'reduced' ? 'on' : ''} onClick={() => onChange({ ...settings, intensity: 'reduced' })}>{tr(['REDUCED', 'GIẢM'])}</button></div></div>
       {t('dialogue', tr(['dialogue', 'thoại nhân vật']))}
+      <div className="setrow"><span>{tr(['board style', 'kiểu bàn cờ'])}</span><div className="seg">{([['25', '2.5D'], ['3d', '3D']] as const).map(([k, l]) => <button key={k} className={settings.boardStyle === k ? 'on' : ''} onClick={() => onChange({ ...settings, boardStyle: k })}>{l}</button>)}</div></div>
       <div className="setrow col">
         {!confirm ? <button className="danger" onClick={() => setConfirm(true)}>{tr(['RESET SAVE DATA', 'XOÁ DỮ LIỆU'])}</button> : (
           <div className="panelbox"><b>{tr(['erase every chapter, stamp and record?', 'Xoá hết chương, dấu và kỷ lục?'])}</b>
