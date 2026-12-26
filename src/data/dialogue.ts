@@ -9,7 +9,7 @@ type L = Record<BotCat, string[]>
 export const BOT_LINES: Record<BotId, L> = LINES
 
 export const BOT_DECLINE: Record<BotId, string[]> = {
-  intern: ['i can still win this. maybe.', 'no draw. my break is later.'],
+  intern: ['I can still win this. Maybe.', 'No draw. Not yet.'],
   gremlin: ['no way!', 'draw?! pudding first!'],
   accountant: ['declined. the books say otherwise.', 'not at this balance.'],
   monk: ['no.', '...'],

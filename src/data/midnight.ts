@@ -5,13 +5,13 @@ import type { BotCat } from './dialogue'
 type NM = Partial<Record<BotCat, string[]>>
 export const NM_LINES: Record<BotId, NM> = {
   intern: {
-    intro: ["we're closed. you stayed anyway.", "i locked the door. nobody is coming."],
-    capture: ['that was yours. now it is mine.', 'sorry. not sorry.'],
-    captured: ['fine. take it. enjoy it.', 'you will want that back.'],
-    giveCheck: ['check. i practised this.', 'check. nobody is on the counter.'],
-    punish: ['you hung that. i saw.', 'free piece. thanks.'],
-    winning: ['break time. you are not on it.', 'i get to go home. you do not.'],
-    losing: ['okay. okay. okay.', 'the lights are off for a reason.'],
+    intro: ["We're closed.", "Door's locked."],
+    capture: ['Counter keeps that one.', 'One less to watch.'],
+    captured: ['Keep it. For now.', 'Mm. Saw that.'],
+    giveCheck: ['Check.', 'Check. Clock\'s yours.'],
+    punish: ['That was hanging.', 'Free one?'],
+    winning: ['Almost break time.', 'Almost home. Not you.'],
+    losing: ['Yeah. Yeah.', 'Hm. Not yet.'],
   },
   gremlin: {
     intro: ['pudding is gone. so are the rules.', 'the bet is bigger tonight!'],
@@ -72,10 +72,10 @@ export const NM_LINES: Record<BotId, NM> = {
 // remarks when the player loses hearts
 export const NM_REMARKS: Record<BotId, Record<'inaccuracy' | 'mistake' | 'blunder' | 'great', string[]>> = {
   intern: {
-    inaccuracy: ['hm. that was a little off.', 'i noticed that. i notice things.'],
-    mistake: ['oh no. oh, that is bad for you.', 'i would not have played that.'],
-    blunder: ['wow. i did not even have to try.', 'that was free. sorry. not sorry.'],
-    great: ['...okay. that was good.'],
+    inaccuracy: ['Hm. Off a bit.', 'Saw that.'],
+    mistake: ['Hm. That helps.', 'Not that one.'],
+    blunder: ['Yeah.', 'Another free one.'],
+    great: ['...Yeah. Good.'],
   },
   gremlin: {
     inaccuracy: ['sloppy!', 'ooh, a little crack!'],

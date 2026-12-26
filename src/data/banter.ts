@@ -9,21 +9,21 @@ export const CTX_KEYS: Ctx[] = ['capBy', 'capOf', 'takeQ', 'loseQ', 'repeat', 'r
 
 export const CTX_LINES: Record<BotId, Record<Ctx, string[]>> = {
   intern: {
-    capBy: ['i took your {p}. sorry. i think.', 'that {p} looked friendly. it was not.', 'your {p} is on my side of the counter now.'],
-    capOf: ['not my {p}. i liked that {p}.', 'you took my {p}. it is fine. it is fine.', 'the {p} was holding the register.'],
-    takeQ: ['i took your queen. who let me take your queen.', 'is the queen supposed to be that easy?'],
-    loseQ: ['my queen. my whole queen.', 'ok. the queen is gone. breathe.'],
-    repeat: ['that {p} again? i am getting dizzy.', 'your {p} has done a lot of laps.'],
-    repeatBot: ['my {p} keeps running. it is nervous.', 'sorry. that {p} cannot sit still.'],
-    checks: ['third check. i am counting on my fingers.', 'another check? the bell would help right now.'],
-    longThink: ['you ok? take your time. i have a break coming.', 'i can wait. the customers cannot.'],
-    quick: ['you move fast. i am reading the board with my lips.', 'slow down? i just got here.'],
-    comeback: ['wait. am i doing ok? i am doing ok.', 'i might actually be fine.'],
-    collapse: ['it was going so well. i should not have said so.', 'oh no. the lead. where did the lead go.'],
-    memWon: ['you beat me last time. i practiced. a little.', 'last time you won. i brought a notebook.'],
-    memLost: ['i won last time. do not tell my manager.', 'i beat you once. i think about it a lot.'],
-    memDraw: ['we drew last time. that was kind of you.', 'last time was a draw. i kept the score sheet.'],
-    lateGame: ['so few pieces. so quiet.', 'the board is empty. i can hear the fridge.'],
+    capBy: ["I took your {p}. Oops.", "I can take the {p}? OK then.", "Your {p} is on my side of the counter now."],
+    capOf: ["Not my {p}. I liked that {p}.", "You took my {p}. It's fine. It's fine.", "The {p} was holding the register."],
+    takeQ: ["I took your queen. Who let me take your queen.", "Is the queen supposed to be that easy?"],
+    loseQ: ["My queen. My whole queen.", "OK. The queen is gone. Breathe."],
+    repeat: ["That {p} again? I'm getting dizzy.", "Your {p} has done a lot of laps."],
+    repeatBot: ["My {p} keeps running. It's nervous.", "That {p} can't sit still."],
+    checks: ["Again? I'm losing count.", "Another check? The bell would help right now."],
+    longThink: ["You OK? Take your time. I have a break coming.", "I can wait. Customers can't."],
+    quick: ["You're fast. I'm still on the last move.", "Slow down? I'm half asleep."],
+    comeback: ["Wait. Am I doing OK? I'm doing OK.", "I might actually be fine."],
+    collapse: ["It was going so well. I should not have said so.", "Oh no. The lead. Where did the lead go."],
+    memWon: ["You beat me last time. I practiced. A little.", "Last time you won. I brought a notebook."],
+    memLost: ["I won last time. Don't tell my manager.", "I beat you once. I think about it a lot."],
+    memDraw: ["We drew last time. That was kind of you.", "Last time was a draw. I kept the score sheet."],
+    lateGame: ["So few pieces. So quiet.", "The board is empty. I can hear the fridge."],
   },
   gremlin: {
     capBy: ['your {p} is pudding now!', 'nom. {p}. delicious!', 'one {p}! add it to the tab!'],
@@ -135,7 +135,7 @@ export const CTX_LINES: Record<BotId, Record<Ctx, string[]>> = {
 export const BITS: Record<BotId, string[][]> = { intern: [[]], gremlin: [[]], accountant: [[]], monk: [[]], sumo: [[]], queen: [[]], mirror: [[]] }
 
 export const REPLIES_TO_PLAYER: Partial<Record<BotId, Record<string, string>>> = {
-  intern: { 'take her.': 'which her? the queen? sorry.', 'breathe.': 'i am breathing. loudly.', 'that hurt.': 'did i do that? sorry.', 'not yet.': 'not yet what?' },
+  intern: { 'take her.': 'Which her? The queen? Sorry.', 'breathe.': "I'm breathing. Loudly.", 'that hurt.': 'Did I do that? Sorry.', 'not yet.': 'Not yet what?' },
   gremlin: { 'take her.': 'take who?! me?!', 'breathe.': 'no! i hold my breath for chaos!', 'that hurt.': 'good!', 'mine.': 'it was never yours! it was lent!' },
   accountant: { 'take her.': 'a cost has been identified.', 'that hurt.': 'that is a cost. it will be recorded.', 'breathe.': 'is that a line item?', 'fine. take it.': 'taken. thank you.' },
   sumo: { 'take her.': 'she is gone. thank you.', 'that hurt.': 'i am sorry. truly.', 'breathe.': 'yes. we breathe together.', 'mine.': 'it is yours. for now.' },
