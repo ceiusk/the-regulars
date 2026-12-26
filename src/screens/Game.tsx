@@ -69,6 +69,8 @@ const OFFER_AFTER_PLY = 16
 const OFFER_FLOOR = 250 // cp under OFFER_AT: a bot that is already lost does not ask, the offer belongs to level or slightly worse positions
 const MAX_OFFERS = 2
 const OFFER_GAP = 16
+const BOT_AFTER_CUT_MIN = 1000 // after the player's tier 2 cut, the bot waits at least this long (delay counts as think time)
+const PLAYER_FREEZE_AFTER_BOT_CUT = 600 // the player clock stays frozen this long after a bot cut closes
 const acceptsDraw = (evalBot: number, ply: number, grudge: number) => ply >= 16 && evalBot <= (grudge > GRUDGE_ON ? -300 : DRAW_EVAL) // a bitter bot only takes a draw when it is lost anyway
 
 interface Ctx {
@@ -172,6 +174,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   // ----- render state
   const [cuts, setCuts] = useState<Cut[]>([])
   const cutsRef = useRef<Cut[]>([])
+  const lastCutRef = useRef<{ mover: 'w' | 'b'; tier: number; closedAt: number } | null>(null)
   cutsRef.current = cuts
   const lastBigCut = useRef(-1e9)
   const [selected, setSelected] = useState<string | null>(null)
@@ -269,6 +272,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const popped = q[0]
     const rest = q.slice(1)
     cutsRef.current = rest
+    lastCutRef.current = { mover: popped.mover, tier: popped.tier, closedAt: performance.now() }
     setCuts(rest)
     if (popped.line && !cutShowsLine(popped)) speechQueue.current.push({ s: popped.line })
     if (!rest.length && G.afterCut) { const f = G.afterCut; G.afterCut = null; setTimeout(f, 0) }
@@ -279,7 +283,11 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (cuts.length > 0) { cutCoverRef.current = true; return }
     if (!cutCoverRef.current) return
     cutCoverRef.current = false
-    if (mode !== 'normal' && G.started && !G.over) G.turnStart = performance.now()
+    if (mode !== 'normal' && G.started && !G.over) {
+      const closed = lastCutRef.current
+      const hold = closed && closed.mover === G.botColor ? PLAYER_FREEZE_AFTER_BOT_CUT : 0 // let the player see the bot's move
+      G.turnStart = Math.max(performance.now(), closed?.closedAt ?? performance.now()) + hold
+    }
     const q = speechQueue.current
     speechQueue.current = []
     resumeBubbles()
@@ -406,6 +414,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   // ----- processing a played move (either side)
   const processMove = useCallback(async (m: Move, byPlayer: boolean, thinkMs: number) => {
     const chess = G.chess
+    if (byPlayer) lastCutRef.current = null // a new player move starts a new cut clock
     const evalBefore = G.eval
     // clock
     const nowTs = performance.now()
@@ -586,11 +595,20 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     while (cutsRef.current.length && performance.now() - w0 < 9000 && !G.dead && epoch === G.epoch) await sleep(100)
     if (G.over || G.dead || epoch !== G.epoch) return
     // the cut froze the clock and turnStart was reset when it closed: bot pacing after that is measured from here
-    const w1 = performance.now()
-    await sleep(quick ? rnd(250, 450) : rnd(500, 850))
-    const floor = quick ? rnd(450, 700) : rnd(850, 1350)
-    const extra = performance.now() - w1 + Math.max(0, floor - d)
-    d = Math.max(d, floor)
+    // after the player's tier 2 cut: the board is visible and the bot's think (delay included) is at least 1000 ms.
+    // the whole wait runs on the bot's clock; a longer think adds no extra delay.
+    const closedCut = lastCutRef.current
+    const afterPlayerCut = !!closedCut && closedCut.mover === G.playerColor && closedCut.tier === 2
+    let extra = 0
+    if (afterPlayerCut) {
+      d = Math.max(d, BOT_AFTER_CUT_MIN - (performance.now() - closedCut!.closedAt))
+    } else {
+      const w1 = performance.now()
+      await sleep(quick ? rnd(250, 450) : rnd(500, 850))
+      const floor = quick ? rnd(450, 700) : rnd(850, 1350)
+      extra = performance.now() - w1 + Math.max(0, floor - d)
+      d = Math.max(d, floor)
+    }
     const tl = setTimeout(() => setThinkLong(true), 2000)
     const [res] = await Promise.all([engine(req), sleep(d)])
     clearTimeout(tl); setThinkLong(false)
@@ -733,6 +751,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       setNow(Date.now())
       if (mode === 'normal') return
       if (cutCoverRef.current || cutsRef.current.length) return // the clock is frozen while a cut covers the screen
+      if (performance.now() < G.turnStart) return // still frozen for the short view hold after a bot cut
       const side = G.chess.turn()
       const rem = G.clock[side] - (performance.now() - G.turnStart)
       const mine = side === G.playerColor
