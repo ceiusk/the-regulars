@@ -1,7 +1,7 @@
 import type { BotId } from '../data/story'
 import type { Color } from 'chess.js'
 
-export type Mode = 'normal' | 'rapid' | 'midnight'
+export type Mode = 'normal' | 'rapid' | 'midnight' | 'beginner'
 export type ColorPref = 'w' | 'b' | 'random'
 export type PK = 'p' | 'n' | 'b' | 'r' | 'q' | 'k'
 export type Result = 'win' | 'loss' | 'draw'

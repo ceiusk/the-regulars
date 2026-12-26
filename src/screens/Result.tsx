@@ -41,7 +41,7 @@ export const REASON: Record<string, [string, string]> = {
   resign: ['RESIGNED', 'XIN THUA'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
 export const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
-export const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], midnight: ['MIDNIGHT 5+0', 'NỬA ĐÊM 5+0'] } as const
+export const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], midnight: ['MIDNIGHT 5+0', 'NỬA ĐÊM 5+0'], beginner: ['LEARN', 'HỌC'] } as const
 const BOX = 6 / 5 // hero panel width / height (css aspect-ratio)
 const base = (p: string) => import.meta.env.BASE_URL + p
 

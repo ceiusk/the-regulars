@@ -185,6 +185,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
   const [panel, setPanel] = useState<null | 'moves' | 'resign' | 'menu'>(null)
   const [intro, setIntro] = useState(!G.started)
+  const [showLesson, setShowLesson] = useState(mode === 'beginner')
   const [now, setNow] = useState(0)
   const [fail3d, setFail3d] = useState(false)
   const use25 = settings.boardStyle === '25'
@@ -253,7 +254,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       cutCoverRef.current = true
       pauseBubbles()
       // freeze the clock of the side to move at the moment the cut covers the screen
-      if (mode !== 'normal' && G.started && !G.over && !G.offering) {
+      if (mode !== 'normal' && mode !== 'beginner' && G.started && !G.over && !G.offering) {
         const side = G.chess.turn()
         const nowTs = performance.now()
         G.clock[side] = Math.max(0, G.clock[side] - Math.max(0, nowTs - G.turnStart))
@@ -282,7 +283,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     if (cuts.length > 0) { cutCoverRef.current = true; return }
     if (!cutCoverRef.current) return
     cutCoverRef.current = false
-    if (mode !== 'normal' && G.started && !G.over) {
+    if (mode !== 'normal' && mode !== 'beginner' && G.started && !G.over) {
       const closed = lastCutRef.current
       const hold = closed && closed.mover === G.botColor ? PLAYER_FREEZE_AFTER_BOT_CUT : 0 // let the player see the bot's move
       G.turnStart = Math.max(performance.now(), closed?.closedAt ?? performance.now()) + hold
@@ -302,7 +303,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   }
 
   const remaining = (side: 'w' | 'b') => {
-    if (mode === 'normal') return null
+    if (mode === 'normal' || mode === 'beginner') return null
     if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
     if (cutCoverRef.current || cutsRef.current.length) return G.clock[side] // frozen while a cut covers the screen
     return G.clock[side] - Math.max(0, (G.offering?.t0 ?? performance.now()) - G.turnStart) // frozen while a draw offer waits; a move's settling time is not charged
@@ -317,7 +318,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const plies = chess.history().length
     const sans = chess.history()
     const st = G.stats
-    st.timeLeftMs = mode !== 'normal' ? Math.max(0, G.clock[G.playerColor] - (G.chess.turn() === G.playerColor ? performance.now() - G.turnStart : 0)) : null
+    st.timeLeftMs = mode !== 'normal' && mode !== 'beginner' ? Math.max(0, G.clock[G.playerColor] - (G.chess.turn() === G.playerColor ? performance.now() - G.turnStart : 0)) : null
     if (reason === 'flag') {
       // flagged side shows zero
       const loser = result === 'loss' ? G.playerColor : G.botColor
@@ -422,7 +423,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const evalBefore = G.eval
     // clock
     const nowTs = performance.now()
-    if (mode !== 'normal') G.clock[m.color] -= nowTs - G.turnStart
+    if (mode !== 'normal' && mode !== 'beginner') G.clock[m.color] -= nowTs - G.turnStart
     G.turnStart = nowTs
     G.ver++
     const ply = chess.history().length
@@ -570,7 +571,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const botTurn = useCallback(async () => {
     if (G.over || G.dead) return
     const chess = G.chess
-    const myMs = mode !== 'normal' ? G.clock[G.botColor] : null
+    const myMs = mode !== 'normal' && mode !== 'beginner' ? G.clock[G.botColor] : null
     const evalBot = G.eval * (G.botColor === 'w' ? 1 : -1)
     const ply = chess.history().length
     const avg = G.playerThinks.length >= 3 ? G.playerThinks.reduce((a, b) => a + b, 0) / G.playerThinks.length : store.mirrorAvgThink(G.mirror)
@@ -588,7 +589,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     }
     if (mode === 'midnight') d = Math.min(d, (myMs ?? 1e9) / 25) // 5 min: never burn the bot's own clock on show
     d = Math.max(250, d) * (1 + (G.grudge / 100) * 0.8) // a bot with a grudge thinks longer
-    const panic = mode !== 'normal' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
+    const panic = mode !== 'normal' && mode !== 'beginner' && (myMs ?? 1e9) < (rapid ? 60000 : 30000)
     const req = { type: 'move' as const, fen: chess.fen(), botId, history: chess.history(), panic, midnight: mode === 'midnight', bitter: G.grudge > GRUDGE_ON, grudge: GRUDGE_ATTACKS[botId] ? Math.round(G.grudge * GRUDGE_K[botId]) : 0, mirror: botId === 'mirror' ? store.mirrorStyle(G.mirror) : undefined }
     const epoch = G.epoch
     // pace: the player's move and any cut finish first, then a short varied rest; the bot's own answer never arrives faster than a floor.
@@ -701,7 +702,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   // while the opponent is still thinking (or stuck) it takes back just the player's move and drops the pending reply
   const takeback = () => {
     const ch = G.chess
-    if (mode !== 'normal' || !G.started || G.over) return
+    if ((mode !== 'normal' && mode !== 'beginner') || !G.started || G.over) return
     const botThinking = ch.turn() === G.botColor
     if (!botThinking && G.busy) return
     const n = botThinking ? 1 : 2
@@ -750,7 +751,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
 
   // ----- preload the digital flag clock asset for this mode
   useEffect(() => {
-    if (mode === 'normal') return
+    if (mode === 'normal' || mode === 'beginner') return
     const src = `${import.meta.env.BASE_URL}assets/ui/flag_clock_${mode === 'midnight' ? 'midnight' : 'rapid'}.png`
     const im = new Image()
     im.src = src
@@ -762,7 +763,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const iv = setInterval(() => {
       if (!G.started || G.over || G.offering) return
       setNow(Date.now())
-      if (mode === 'normal') return
+      if (mode === 'normal' || mode === 'beginner') return
       if (cutCoverRef.current || cutsRef.current.length) return // the clock is frozen while a cut covers the screen
       if (performance.now() < G.turnStart) return // still frozen for the short view hold after a bot cut
       const side = G.chess.turn()
@@ -876,7 +877,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           <div className="o-head">
             <b className="nm">{story.name.toUpperCase()}</b>
             <span className="mono">{story.rating} · {story.chapter}</span>
-            {mode !== 'normal' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
+            {mode !== 'normal' && mode !== 'beginner' && <div className={'clock mono' + clockCls(oppRem)}>{fmt(oppRem ?? 0)}</div>}
           </div>
           <div className="o-say">{bubbles.opp && <DialogueBubble key={bubbles.k + 'o'} line={bubbles.opp} side="right" className="seatb" />}</div>
           <div className="caps">{capByBot.map((c, i) => <Piece key={i} t={c} white={G.playerColor === 'w'} className="cap" />)}{ahead < 0 && <b className="adv">+{aheadTxt(ahead)}</b>}</div>
@@ -914,8 +915,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             <div className="me-l">
               <div className="seat-head">
                 <b className="nm">{tr(['YOU', 'BẠN'])}</b>
-                {mode !== 'normal' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
-                {mode === 'normal' && <span className="mono">{tr(['NORMAL', 'THƯỜNG'])}</span>}
+                {mode !== 'normal' && mode !== 'beginner' && <div className={'clock mono' + clockCls(myRem)}>{fmt(myRem ?? 0)}</div>}
+                {(mode === 'normal' || mode === 'beginner') && <span className="mono">{tr(['NORMAL', 'THƯỜNG'])}</span>}
               </div>
               <div className="caps">{capByMe.map((c, i) => <Piece key={i} t={c} white={botSide === 'w'} className="cap" />)}{ahead > 0 && <b className="adv">+{aheadTxt(ahead)}</b>}</div>
             </div>
@@ -946,7 +947,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           </div>
         )}
         <nav className="dock">
-          {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
+          {(mode === 'normal' || mode === 'beginner') && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
           <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['Menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
@@ -979,6 +980,24 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           </div>
         )}
+        {showLesson && (
+          <div className="overlay intro" onClick={() => setShowLesson(false)}>
+            <div className="band introband">
+              <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
+              <div className="cut-line static"><DialogueBubble line={{ voice: 'opponent', text: tr(['Lesson one. The pieces. Learn them before we play.', 'Bài một. Các quân cờ. Học xong rồi mới chơi.']) }} side="right" /></div>
+              <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
+                <p><b>{tr(['King', 'Vua'])}</b> (K) — {tr(['moves one square. must be protected.', 'đi một ô. phải được bảo vệ.'])}</p>
+                <p><b>{tr(['Queen', 'Hậu'])}</b> (Q) — {tr(['rook + bishop combined.', 'kết hợp xe và tượng.'])}</p>
+                <p><b>{tr(['Rook', 'Xe'])}</b> (R) — {tr(['straight lines.', 'đi thẳng.'])}</p>
+                <p><b>{tr(['Bishop', 'Tượng'])}</b> (B) — {tr(['diagonals.', 'đi chéo.'])}</p>
+                <p><b>{tr(['Knight', 'Mã'])}</b> (N) — {tr(['L-shape, jumps.', 'hình chữ L, nhảy qua quân.'])}</p>
+                <p><b>{tr(['Pawn', 'Tốt'])}</b> (P) — {tr(['forward one, captures diagonal.', 'tiến một ô, ăn chéo.'])}</p>
+              </div>
+              <small className="tap">{tr(['tap to continue', 'chạm để tiếp tục'])}</small>
+            </div>
+          </div>
+        )}
+
         {intro && (
           <div className="overlay intro" onClick={begin}>
             <div className="band introband">
