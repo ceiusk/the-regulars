@@ -53,7 +53,7 @@ export default function App() {
   return (
     <div className="app" key={epoch}>
       {(screen === 'title' || ghost) && <Title onPlay={() => { setGhost(true); setScreen('mode'); setTimeout(() => setGhost(false), 900) }} onScorebook={() => setScreen('scorebook')} onSettings={() => setScreen('settings')} />}
-      {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); setScreen('picker') }} />}
+      {screen === 'mode' && <ModePick mode={mode} onBack={() => setScreen('title')} color={color} onColor={setColor2} onPick={(m) => { setMode2(m); if (m === 'beginner') { setBot('accountant'); setGameKey((k) => k + 1); setScreen('game') } else { setScreen('picker') } }} />}
       {screen === 'picker' && (
         <OpponentPicker
           onBack={() => { setRoomResult(null); setScreen('title') }}

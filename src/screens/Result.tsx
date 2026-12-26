@@ -28,7 +28,7 @@ export function Climax({ e }: { e: ScoreEntry }) {
           </div>
         ))}
       </div>
-      <div className="sub3">{e.mateName ? viMate(e.mateName) : e.flag ? tr(['FLAG FALL', 'RỚT CỜ']) : tr(REASON[e.reason] ?? [e.reason.toUpperCase()])}</div>
+      <div className="sub3">{e.mateName ? viMate(e.mateName) : e.flag ? tr(['FLAG FALL', 'HẾT GIỜ']) : tr(REASON[e.reason] ?? [e.reason.toUpperCase()])}</div>
     </div>
   )
 }
@@ -41,7 +41,7 @@ export const REASON: Record<string, [string, string]> = {
   resign: ['RESIGNED', 'XIN THUA'], draw: ['DRAW', 'HOÀ CỜ'], 'out of hearts': ['OUT OF HEARTS', 'HẾT TIM'],
 }
 export const WORD: Record<Kind, [string, string]> = { win: ['WIN!', 'THẮNG!'], loss: ['LOSS', 'THUA'], draw: ['DRAW', 'HOÀ'], hearts: ['DOWN!', 'GỤC!'] }
-export const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], nightmare: ['NIGHTMARE 5+0', 'NIGHTMARE 5+0'] } as const
+export const MODE_LABEL = { normal: ['NORMAL', 'THƯỜNG'], rapid: ['RAPID 10+0', 'NHANH 10+0'], midnight: ['MIDNIGHT 5+0', 'NỬA ĐÊM 5+0'], beginner: ['LEARN', 'HỌC'] } as const
 const BOX = 6 / 5 // hero panel width / height (css aspect-ratio)
 const base = (p: string) => import.meta.env.BASE_URL + p
 
@@ -107,7 +107,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
   const idle = base(heroSrc(e.botId, 'idle')), picked = base(heroSrc(e.botId, 'picked'))
   const acc = e.stats.accuracy
   const h = HERO[e.botId], yIdle = heroPos(h.idle.eye, h.idle.r, BOX), yPicked = heroPos(h.picked.eye, h.picked.r, BOX) // portrait framing shared with the game screen
-  const hp = e.mode === 'nightmare' ? (kind === 'hearts' ? 0 : e.hp ?? NM_HEARTS * 2) : null
+  const hp = e.mode === 'midnight' ? (kind === 'hearts' ? 0 : e.hp ?? NM_HEARTS * 2) : null
   return (
     <div className={'screen result rk-' + kind}>
       <header className="r-top">
@@ -177,7 +177,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
           <dl>
             <div><dt>{tr(['CAPTURES', 'ĂN QUÂN'])}</dt><dd>{e.stats.captures}</dd></div>
             <div><dt>{tr(['SACRIFICES', 'THÍ QUÂN'])}</dt><dd>{e.stats.sacrifices}</dd></div>
-            <div><dt>{tr(['LONGEST THINK', 'NƯỚC NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
+            <div><dt>{tr(['SLOWEST MOVE', 'NƯỚC NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
           </dl>
           <p className="r-open"><small>{tr(['OPENING', 'KHAI CUỘC'])}</small>{e.openingName}</p>
         </div>

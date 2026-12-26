@@ -22,7 +22,7 @@ export interface MoveRequest {
   botId: BotId
   history: string[] // SANs so far
   panic?: boolean
-  nightmare?: boolean
+  midnight?: boolean
   /** the player turned down this bot's draw offer: attack harder, trade less */
   bitter?: boolean
   /** 0-100: how much of the bitter attack bias applies (the bot's temperament times how sore it is); undefined means all of it */
@@ -192,8 +192,8 @@ export function mirrorBookMove(history: string[], botColor: Color, style: Mirror
 
 export function chooseMove(req: MoveRequest): EngineResponse {
   const base = BOTS[req.botId]
-  // nightmare: one ply deeper, no deliberate blunders, less noise; time cap stays so a move never takes long on a phone
-  const cfg: typeof base = req.nightmare ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : { ...base }
+  // midnight: one ply deeper, no deliberate blunders, less noise; time cap stays so a move never takes long on a phone
+  const cfg: typeof base = req.midnight ? { ...base, depth: base.depth + 1, timeMs: Math.min(3200, Math.round(base.timeMs * 1.3)), blunder: 0, noise: Math.round(base.noise / 3), margin: Math.round(base.margin / 2) } : { ...base }
   // bitter: it thinks a little deeper and, among moves close to the best, prefers checks, captures and attacks near the king. The pool of acceptable moves is never widened, so it plays harder, not looser.
   const gk = req.grudge == null ? 1 : Math.max(0, Math.min(1, req.grudge / 100)) // how much of the attack bias applies
   if (req.bitter && gk > 0) {
