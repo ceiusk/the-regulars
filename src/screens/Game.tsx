@@ -118,6 +118,34 @@ interface Ctx {
   pending: Map<number, (r: EngineResponse) => void>
 }
 
+const LESSONS: { dialogue: [string, string]; body: React.ReactNode }[] = [
+  {
+    dialogue: ['Lesson one. The pieces. Learn them before we play.', 'Bài một. Các quân cờ. Học xong rồi mới chơi.'],
+    body: (
+      <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
+        <p><b>{tr(['King', 'Vua'])}</b> (K) — {tr(['moves one square. must be protected.', 'đi một ô. phải được bảo vệ.'])}</p>
+        <p><b>{tr(['Queen', 'Hậu'])}</b> (Q) — {tr(['rook + bishop combined.', 'kết hợp xe và tượng.'])}</p>
+        <p><b>{tr(['Rook', 'Xe'])}</b> (R) — {tr(['straight lines.', 'đi thẳng.'])}</p>
+        <p><b>{tr(['Bishop', 'Tượng'])}</b> (B) — {tr(['diagonals.', 'đi chéo.'])}</p>
+        <p><b>{tr(['Knight', 'Mã'])}</b> (N) — {tr(['L-shape, jumps.', 'hình chữ L, nhảy qua quân.'])}</p>
+        <p><b>{tr(['Pawn', 'Tốt'])}</b> (P) — {tr(['forward one, captures diagonal.', 'tiến một ô, ăn chéo.'])}</p>
+      </div>
+    ),
+  },
+  {
+    dialogue: ['Lesson two. Check and checkmate. The king must never be left open.', 'Bài hai. Chiếu và chiếu bí. Vua không được để hở.'],
+    body: (
+      <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
+        <p>{tr(['Check: the king is under attack. You must get out of check on your next move.', 'Chiếu: vua đang bị tấn công. Nước sau phải thoát chiếu.'])}</p>
+        <p>{tr(['Checkmate: no legal move gets out of check. The game ends.', 'Chiếu bí: không còn nước thoát chiếu. Ván kết thúc.'])}</p>
+        <p>{tr(['Stalemate: no legal move, but not in check. The game is a draw.', 'Hoà cờ: không có nước đi hợp lệ, nhưng không bị chiếu. Ván hoà.'])}</p>
+      </div>
+    ),
+  },
+]
+
+const LAST_LESSON = LESSONS.length - 1
+
 export function Game({ botId, mode, colorPref, settings, onExit, onResult, resume }: Props) {
   const bot = BOTS[botId]
   const story = storyOf(botId)
@@ -981,33 +1009,12 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           </div>
         )}
         {lessonStep !== null && (
-          <div className="overlay intro" onClick={() => { if (lessonStep >= 1) setLessonStep(null); else setLessonStep(lessonStep + 1) }}>
+          <div className="overlay intro" onClick={() => { if (lessonStep >= LAST_LESSON) setLessonStep(null); else setLessonStep(lessonStep + 1) }}>
             <div className="band introband">
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
-              {lessonStep === 0 && (
-                <>
-                  <div className="cut-line static"><DialogueBubble line={{ voice: 'opponent', text: tr(['Lesson one. The pieces. Learn them before we play.', 'Bài một. Các quân cờ. Học xong rồi mới chơi.']) }} side="right" /></div>
-                  <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
-                    <p><b>{tr(['King', 'Vua'])}</b> (K) — {tr(['moves one square. must be protected.', 'đi một ô. phải được bảo vệ.'])}</p>
-                    <p><b>{tr(['Queen', 'Hậu'])}</b> (Q) — {tr(['rook + bishop combined.', 'kết hợp xe và tượng.'])}</p>
-                    <p><b>{tr(['Rook', 'Xe'])}</b> (R) — {tr(['straight lines.', 'đi thẳng.'])}</p>
-                    <p><b>{tr(['Bishop', 'Tượng'])}</b> (B) — {tr(['diagonals.', 'đi chéo.'])}</p>
-                    <p><b>{tr(['Knight', 'Mã'])}</b> (N) — {tr(['L-shape, jumps.', 'hình chữ L, nhảy qua quân.'])}</p>
-                    <p><b>{tr(['Pawn', 'Tốt'])}</b> (P) — {tr(['forward one, captures diagonal.', 'tiến một ô, ăn chéo.'])}</p>
-                  </div>
-                </>
-              )}
-              {lessonStep === 1 && (
-                <>
-                  <div className="cut-line static"><DialogueBubble line={{ voice: 'opponent', text: tr(['Lesson two. Check and checkmate. The king must never be left open.', 'Bài hai. Chiếu và chiếu bí. Vua không được để hở.']) }} side="right" /></div>
-                  <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
-                    <p>{tr(['Check: the king is under attack. You must get out of check on your next move.', 'Chiếu: vua đang bị tấn công. Nước sau phải thoát chiếu.'])}</p>
-                    <p>{tr(['Checkmate: no legal move gets out of check. The game ends.', 'Chiếu bí: không còn nước thoát chiếu. Ván kết thúc.'])}</p>
-                    <p>{tr(['Stalemate: no legal move, but not in check. The game is a draw.', 'Hoà cờ: không có nước đi hợp lệ, nhưng không bị chiếu. Ván hoà.'])}</p>
-                  </div>
-                </>
-              )}
-              <small className="tap">{lessonStep >= 1 ? tr(['tap to start', 'chạm để bắt đầu']) : tr(['tap for next lesson', 'chạm để sang bài sau'])}</small>
+              <div className="cut-line static"><DialogueBubble line={{ voice: 'opponent', text: tr(LESSONS[lessonStep].dialogue) }} side="right" /></div>
+              {LESSONS[lessonStep].body}
+              <small className="tap">{lessonStep >= LAST_LESSON ? tr(['tap to start', 'chạm để bắt đầu']) : tr(['tap for next lesson', 'chạm để sang bài sau'])}</small>
             </div>
           </div>
         )}
