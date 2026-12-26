@@ -18,14 +18,6 @@ export function DialogueBubble({ line, side, className = '', style }: Props) {
       </div>
     )
   }
-  if (line.voice === 'piece') {
-    return (
-      <div className={`bubble piece-b ${side} ${className}`} style={style}>
-        <span>{line.text}</span>
-        <i className="tail" />
-      </div>
-    )
-  }
   return (
     <div className={`bubble speech ${line.voice === 'system' ? 'system' : ''} ${side} ${className}`} style={style}>
       <span>{line.text}</span>

@@ -9,9 +9,9 @@ import { PanelCut } from '../components/PanelCut'
 import type { CutSpec } from '../components/cutDirector'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
-import { storyOf } from '../data/story'
+import { storyOf, stickyNote } from '../data/story'
 import { NM_LINES, NM_REMARKS } from '../data/nightmare'
-import { tr } from '../i18n'
+import { tr, getLang } from '../i18n'
 import { drawLine } from '../data/drawLines'
 import { viLine } from '../data/vi'
 import { BotFace } from '../components/BotFace'
@@ -146,6 +146,8 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const workerRef = useRef<Worker | null>(null)
   const flags = useMemo(() => store.getFlags(), [])
   const firstEncounter = !flags[botId].met
+  const noteText = stickyNote(botId, flags[botId].beaten, store.getMirrorEndingSeen())
+  const noteVi = noteText ? viLine(noteText, botId) : ''
   const g = useRef<Ctx | null>(null)
   if (!g.current) {
     const pc = colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : colorPref
@@ -181,7 +183,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const [last, setLast] = useState<{ from: string; to: string; key: number } | null>(null)
   const [hitWord, setHitWord] = useState<{ word: string; sq: string; key: number } | null>(null)
   const [slash, setSlash] = useState<{ sq: string; key: number } | null>(null)
-  const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; piece?: Spoken & { sq?: string }; k: number }>({ k: 0 })
+  const [bubbles, setBubbles] = useState<{ opp?: Spoken; player?: Spoken; k: number }>({ k: 0 })
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null)
   const [panel, setPanel] = useState<null | 'moves' | 'resign' | 'menu'>(null)
   const [intro, setIntro] = useState(!G.started)
@@ -194,10 +196,10 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const speechQueue = useRef<{ s: Spoken; sq?: string }[]>([])
   const cutCoverRef = useRef(false)
 
-  const bubbleSlot = (s: Spoken) => (s.voice === 'player' ? 'player' : s.voice === 'piece' ? 'piece' : 'opp')
+  const bubbleSlot = (s: Spoken) => (s.voice === 'player' ? 'player' : 'opp')
   const showSpokenNow = useCallback((s: Spoken, sq?: string) => {
     const slot = bubbleSlot(s)
-    setBubbles((b) => ({ ...b, k: b.k + 1, [slot]: slot === 'piece' ? { ...s, sq } : s }))
+    setBubbles((b) => ({ ...b, k: b.k + 1, [slot]: s }))
     const prev = bubbleTimers.current[slot]
     if (prev?.id !== undefined) clearTimeout(prev.id)
     const t = { remaining: 3200, started: performance.now(), paused: false } as { id?: ReturnType<typeof setTimeout>; remaining: number; started: number; paused: boolean }
@@ -851,24 +853,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const moveRows: [string, string | undefined][] = []
   for (let i = 0; i < plySans.length; i += 2) moveRows.push([plySans[i], plySans[i + 1]])
 
-  const pieceBubble = bubbles.piece
-  let pbStyle: React.CSSProperties | undefined
-  let pbSide: 'left' | 'right' = 'left'
-  if (pieceBubble?.sq) {
-    const f = 'abcdefgh'.indexOf(pieceBubble.sq[0]), r = Number(pieceBubble.sq[1]) - 1
-    const col = flipped ? 7 - f : f
-    let row = flipped ? r : 7 - r
-    if (row >= 2 && row <= 5) row = row <= 3 ? 1 : 6
-    const x = Math.max(24, Math.min(76, (col + 0.5) * 12.5))
-    pbStyle = { left: `${x}%`, top: `${(row + 0.5) * 12.5}%` }
-    const pr = use3d || use25 ? projRef.current?.(pieceBubble.sq) : null
-    if (pr) {
-      let y = pr.y
-      if (y > 24 && y < 76) y = y < 50 ? 16 : 84
-      pbStyle = { left: `${Math.max(24, Math.min(76, pr.x))}%`, top: `${y}%` }
-    }
-    pbSide = col < 4 ? 'left' : 'right'
-  }
 
   return (
     <div className="game-root">
@@ -910,7 +894,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             <Board board={board} flipped={flipped} selected={selected} targets={targets} last={last} scope={scope} checkSq={checkSq} slashSq={slash}
               onSquare={onSquare} disabled={intro || !!topCut && topCut.tier > 1} />
           )}
-          {pieceBubble && pbStyle && !(topCut && topCut.tier >= 2) && <DialogueBubble key={bubbles.k + 'p'} line={pieceBubble} side={pbSide} className="onboard" style={pbStyle} />}
           {hitWord && (() => {
             const pr = (use3d || use25) ? projRef.current?.(hitWord.sq) : null
             const f = 'abcdefgh'.indexOf(hitWord.sq[0]), r = Number(hitWord.sq[1]) - 1
@@ -1004,6 +987,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
               <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'nightmare' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
               <small className="tap">{bodyReady ? `${story.chapter} · ${story.subtitle} — ${tr(['tap to start', 'Chạm để bắt đầu'])}` : tr(['entering the room...', 'đang vào phòng...'])}</small>
+              <div className="sticky-note" aria-hidden="true"><span>{getLang() === 'vi' ? noteVi : noteText}</span></div>
             </div>
           </div>
         )}

@@ -1,16 +1,16 @@
 import { NM_LINES } from '../data/nightmare'
 import { viLine } from '../data/vi'
 import { getLang } from '../i18n'
-import { BOT_LINES, BOT_DECLINE, PLAYER_LINES, PIECE_LINES, DUO_LINES, QUEEN_DUO } from '../data/dialogue'
-import type { BotCat, Trigger, PieceTrig } from '../data/dialogue'
-import { CTX_LINES, BITS, REPLIES_TO_PLAYER, REPLIES_TO_BOT, RIVALS } from '../data/banter'
+import { BOT_LINES, BOT_DECLINE, PLAYER_LINES } from '../data/dialogue'
+import type { BotCat, Trigger } from '../data/dialogue'
+import { CTX_LINES, BITS, REPLIES_TO_PLAYER, REPLIES_TO_BOT } from '../data/banter'
 import type { Ctx } from '../data/banter'
 import type { BotId } from '../data/story'
 import type { PK, Spoken } from './types'
 import type { MoveFacts } from './moveFacts'
 
 const TIER_P = [0.05, 0.22, 0.65, 1]
-const TARGET = { player: 0.4, opponent: 0.3, piece: 0.3 }
+const TARGET = { player: 0.4, opponent: 0.6 }
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)]
 
 export interface SpeechEvent {
@@ -43,8 +43,7 @@ const BOT_MAP: Partial<Record<Trigger, BotCat>> = {
 }
 
 export class SpeechDirector {
-  counts = { player: 0, opponent: 0, piece: 0 }
-  lastPieceLine = -99
+  counts = { player: 0, opponent: 0 }
   lastLine = -99
   used = new Set<string>()
   playerLines: string[] = []
@@ -160,58 +159,6 @@ export class SpeechDirector {
     return null
   }
 
-  private pieceLine(ev: SpeechEvent): Spoken | null {
-    if (ev.ply - this.lastPieceLine < 14) return null
-    const f = ev.facts
-    const cand: { piece: PK; trig: PieceTrig; sq?: string; duo?: 'fork' | 'pin' | 'pair' | 'qface' | 'qtrade' | 'qsac' }[] = []
-    const sq = ev.toSquare
-    if (f && ev.byPlayer) {
-      if (f.fork) cand.push({ piece: 'n', trig: 'fork', sq, duo: 'fork' })
-      if (f.pin && f.piece === 'b') cand.push({ piece: 'b', trig: 'pin', sq, duo: 'pin' })
-      if (f.bishopPair) cand.push({ piece: 'b', trig: 'bishopPair', sq, duo: 'pair' })
-      if (f.queenTrade) cand.push({ piece: 'q', trig: 'queenTrade', sq, duo: 'qtrade' })
-      if (f.queensFace) cand.push({ piece: 'q', trig: 'queenFace', sq, duo: 'qface' })
-      if (f.captured === 'q' && !f.queenTrade) cand.push({ piece: 'q', trig: 'queenSac', sq, duo: 'qsac' })
-      if (f.promotion) cand.push({ piece: 'p', trig: 'promotion', sq })
-      if (f.enPassant) cand.push({ piece: 'p', trig: 'enPassant', sq })
-      if (f.sacrifice) cand.push({ piece: f.piece, trig: 'sacrifice', sq })
-      if (f.castle) cand.push({ piece: f.piece === 'k' ? 'r' : f.piece, trig: 'castle', sq })
-      if (f.check) cand.push({ piece: f.piece, trig: 'check', sq })
-      if (f.openFile) cand.push({ piece: 'r', trig: 'openFile', sq })
-      if (f.capture && f.piece !== 'p') cand.push({ piece: f.piece, trig: 'capture', sq })
-      if (f.endgameNow) cand.push({ piece: 'k', trig: 'endgame', sq })
-    } else if (f && !ev.byPlayer) {
-      if (f.check) cand.push({ piece: 'k', trig: 'inCheck' })
-      if (f.captured === 'p' && ev.tier >= 2) cand.push({ piece: 'p', trig: 'lost', sq })
-      if (f.queenTrade) cand.push({ piece: 'q', trig: 'queenTrade', sq, duo: 'qtrade' })
-      if (f.endgameNow) cand.push({ piece: 'k', trig: 'endgame' })
-    }
-    if (ev.triggers.includes('mateLoss')) cand.unshift({ piece: 'k', trig: 'mate' })
-    if (ev.triggers.includes('mateWin') && ev.mateByPiece === 'q') cand.unshift({ piece: 'q', trig: 'mate' })
-    if (f && f.capture && f.captured && !(f.piece === 'p' && ev.tier < 2)) {
-      const key = f.piece + f.captured
-      const pool = RIVALS[key]
-      if (pool && Math.random() < 0.8) return { voice: 'piece', text: this.fresh(pool)!, piece: { t: f.piece, square: ev.toSquare ?? '' } }
-    }
-    for (const c of cand) {
-      if (c.piece === 'p' && ev.tier < 2) continue // pawns speak only at big pawn moments
-      let text: string | undefined
-      if (c.duo === 'fork' || c.duo === 'pin' || c.duo === 'pair') text = pick(DUO_LINES[c.duo]).text
-      else if (c.duo === 'qface') text = pick(QUEEN_DUO.face)
-      else if (c.duo === 'qtrade') text = pick(QUEEN_DUO.trade)
-      else if (c.duo === 'qsac') text = pick(QUEEN_DUO.sac)
-      if (!text || Math.random() < 0.35) {
-        const pool = PIECE_LINES[c.piece][c.trig]
-        if (pool?.length) text = this.fresh(pool)
-      }
-      if (text) {
-        const pc = c.duo === 'fork' ? 'n' : c.duo === 'pin' || c.duo === 'pair' ? 'b' : c.piece
-        return { voice: 'piece', text, piece: { t: pc as PK, square: c.sq ?? '' } }
-      }
-    }
-    return null
-  }
-
   /** At most one line for this event; null if the gates, cooldowns or budget say silence. */
   consider(ev: SpeechEvent): Spoken | null {
     this.observe(ev)
@@ -223,14 +170,13 @@ export class SpeechDirector {
     const gate = ev.force ?? TIER_P[ev.tier]
     if (Math.random() > gate) return null
     if (ev.ply === this.lastLine) return null
-    const options: { v: 'player' | 'opponent' | 'piece'; s: Spoken }[] = []
+    const options: { v: 'player' | 'opponent'; s: Spoken }[] = []
     const p = this.playerLine(ev); if (p) options.push({ v: 'player', s: p })
     const o = this.opponentLine(ev)
     if (o) {
       // monk is sparse by design
       if (!(this.botId === 'monk' && Math.random() < 0.55)) options.push({ v: 'opponent', s: o })
     }
-    const pc = this.pieceLine(ev); if (pc) options.push({ v: 'piece', s: pc })
     if (!options.length) return null
     // mirror echoes an earlier inner line as system text
     if (this.botId === 'mirror' && this.playerLines.length && ev.tier >= 1 && ev.ply - this.lastEcho > 8 && Math.random() < 0.3) {
@@ -238,7 +184,7 @@ export class SpeechDirector {
       this.lastEcho = ev.ply
       return this.commit({ voice: 'system', text: `> "${viLine(text, 'player')}"` }, 'opponent', ev)
     }
-    const total = this.counts.player + this.counts.opponent + this.counts.piece
+    const total = this.counts.player + this.counts.opponent
     let best = options[0]
     let bestW = -1
     for (const op of options) {
@@ -250,15 +196,14 @@ export class SpeechDirector {
     return this.commit(best.s, best.v, ev)
   }
 
-  private commit(s: Spoken, v: 'player' | 'opponent' | 'piece', ev: SpeechEvent): Spoken | null {
-    const text = viLine(s.text, s.voice === 'player' ? 'player' : s.voice === 'piece' ? s.piece?.t ?? '' : this.botId)
+  private commit(s: Spoken, v: 'player' | 'opponent', ev: SpeechEvent): Spoken | null {
+    const text = viLine(s.text, s.voice === 'player' ? 'player' : this.botId)
     if (!text) return null // a Vietnamese line of '' means this speaker says nothing here
     this.counts[v]++
     this.used.add(s.text)
     this.lastLine = ev.ply
-    if (v === 'piece') this.lastPieceLine = ev.ply
     if (s.voice === 'player') this.playerLines.push(s.text)
-    this.pending = s.voice === 'piece' ? this.pending : { ply: ev.ply, text: s.text, by: s.voice === 'player' ? 'player' : 'opponent' }
+    this.pending = { ply: ev.ply, text: s.text, by: s.voice === 'player' ? 'player' : 'opponent' }
     return { ...s, text }
   }
 

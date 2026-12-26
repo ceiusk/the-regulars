@@ -150,18 +150,3 @@ export const REPLIES_TO_BOT: Partial<Record<BotId, Record<string, string>>> = {
   intern: { 'oh no. oh no.': 'sorry. sorry.', 'i see it. i see it.': 'you see it. good.' },
 }
 
-// Piece rivalries: key = attacker piece + victim piece. The attacker speaks.
-export const RIVALS: Record<string, string[]> = {
-  nb: ['bishop. you walk straight. i do not.', 'bishop. i tripped you.', 'knight takes bishop. try the diagonal now.'],
-  bn: ['knight. even your jump did not help.', 'knight. you hop. i aim.', 'bishop takes knight. no more horse.'],
-  rq: ['queen. you talk too much.', 'a rook takes a queen. we do not talk about this.'],
-  qr: ['rook. do not stand in my way.', 'a rook. a straight line. i prefer curves.'],
-  pn: ['knight. i am small. you are not.', 'pawn takes knight. tell the others.'],
-  pb: ['bishop. i was in your way.', 'pawn takes bishop. a small revenge.'],
-  pq: ['queen. a pawn took you. think about that.', 'queen. do not look so surprised.'],
-  pr: ['rook. i stepped. you fell.', 'a pawn got the rook.'],
-  kp: ['a pawn. i can still walk.'],
-  nr: ['rook. i came from the side.', 'knight takes rook. nobody saw it.'],
-  bq: ['queen. i did not hurry.', 'a bishop takes a queen. calmly.'],
-  nq: ['queen. you did not see me hop.', 'knight takes queen. i hope it was worth it.'],
-}
