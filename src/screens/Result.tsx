@@ -28,7 +28,7 @@ export function Climax({ e }: { e: ScoreEntry }) {
           </div>
         ))}
       </div>
-      <div className="sub3">{e.mateName ? viMate(e.mateName) : e.flag ? tr(['FLAG FALL', 'RỚT CỜ']) : tr(REASON[e.reason] ?? [e.reason.toUpperCase()])}</div>
+      <div className="sub3">{e.mateName ? viMate(e.mateName) : e.flag ? tr(['FLAG FALL', 'HẾT GIỜ']) : tr(REASON[e.reason] ?? [e.reason.toUpperCase()])}</div>
     </div>
   )
 }
@@ -177,7 +177,7 @@ export function Result({ entry: e, onRematch, onScorebook, onSelect }: Props) {
           <dl>
             <div><dt>{tr(['CAPTURES', 'ĂN QUÂN'])}</dt><dd>{e.stats.captures}</dd></div>
             <div><dt>{tr(['SACRIFICES', 'THÍ QUÂN'])}</dt><dd>{e.stats.sacrifices}</dd></div>
-            <div><dt>{tr(['LONGEST THINK', 'NƯỚC NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
+            <div><dt>{tr(['SLOWEST MOVE', 'NƯỚC NGHĨ LÂU NHẤT'])}</dt><dd>{(e.stats.longestThinkMs / 1000).toFixed(1)}s</dd></div>
           </dl>
           <p className="r-open"><small>{tr(['OPENING', 'KHAI CUỘC'])}</small>{e.openingName}</p>
         </div>

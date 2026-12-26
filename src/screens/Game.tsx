@@ -950,7 +950,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
         <nav className="dock">
           {mode === 'normal' && <button onClick={takeback} disabled={(G.busy && G.chess.turn() === G.playerColor) || G.chess.history().length < (G.chess.turn() === G.botColor ? 1 : 2) + (G.playerColor === 'w' ? 0 : 1)}>{tr(['TAKEBACK', 'ĐI LẠI'])}</button>}
           <button onClick={() => setPanel('moves')}>{tr(['MOVES', 'NƯỚC ĐI'])}</button>
-          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
+          <button className="menu" onClick={() => setPanel('menu')} aria-label={tr(['Menu', 'Menu'])}><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="3" strokeLinecap="square" /></svg></button>
         </nav>
 
         {panel === 'menu' && (

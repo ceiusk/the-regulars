@@ -592,7 +592,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
 
   const mood = MOOD[activeOpponent.id];
   const verdictWord = result ? (result.reason === 'out of hearts' ? tr(['DOWN!', 'GỤC!']) : result.result === 'win' ? tr(['WIN!', 'THẮNG!']) : result.result === 'loss' ? tr(['LOSS', 'THUA']) : tr(['DRAW', 'HOÀ'])) : '';
-  const verdictReason = result ? (result.mateName?.toUpperCase() ?? (result.reason === 'resign' ? tr(['RESIGNED', 'XIN THUA']) : result.reason === 'draw' ? tr(['DRAW', 'HOÀ CỜ']) : result.reason === 'flag' ? tr(['OUT OF TIME', 'HẾT GIỜ']) : result.reason === 'out of hearts' ? tr(['OUT OF HEARTS', 'HẾT TIM']) : tr(['STALEMATE', 'HẾT NƯỚC ĐI']))) : '';
+  const verdictReason = result ? (result.mateName?.toUpperCase() ?? (result.reason === 'resign' ? tr(['RESIGNED', 'ĐẦU HÀNG']) : result.reason === 'draw' ? tr(['DRAW', 'HOÀ CỜ']) : result.reason === 'flag' ? tr(['OUT OF TIME', 'HẾT GIỜ']) : result.reason === 'out of hearts' ? tr(['OUT OF HEARTS', 'HẾT MẠNG']) : tr(['STALEMATE', 'HẾT NƯỚC ĐI']))) : '';
 
   return (
     <main
@@ -747,7 +747,7 @@ export default function OpponentSelect({ opponents, onSitDown, onBack, result, o
       {introOn && !result && !pickedId && !leaving && (
         <div className="room-intro" aria-hidden="true">
           <p className="intro-eyebrow">THE REGULARS</p>
-          <p className="intro-line">{tr(['Swipe to move along the room. Tap once to look, tap again to sit down.', 'Quẹt để lia qua phòng. Chạm một lần để nhìn, chạm lần nữa để ngồi xuống.'])}</p>
+          <p className="intro-line">{tr(['Swipe to choose your opponent.', 'Vuốt để chọn đối thủ.'])}</p>
         </div>
       )}
 
