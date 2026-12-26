@@ -158,6 +158,7 @@ export class Scene3D {
     this.setCamera(false, true)
     canvas.addEventListener('pointerdown', this.pointer)
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onLost?.() })
+    document.addEventListener('visibilitychange', this.onVisibility)
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
     this.resize()
@@ -385,7 +386,7 @@ export class Scene3D {
       this.shatter(victim, cine)
       if (cine) {
         const now = performance.now()
-        this.freezeUntil = now + 130; this.shake = 1
+        this.freezeUntil = now + 130; this.shake = this.cutDir.active ? 0 : 1
         for (const t of this.tweens) t.t0 += 130
         for (const sh of this.shards) sh.born += 130
       }
@@ -561,8 +562,22 @@ export class Scene3D {
     this.dirty = true
   }
 
+  private hiddenAt = 0
+  private onVisibility = () => {
+    if (document.hidden) { this.hiddenAt = performance.now(); return }
+    if (!this.hiddenAt) return
+    const d = performance.now() - this.hiddenAt
+    this.hiddenAt = 0
+    if (d <= 0) return
+    // the tab was hidden: pause the stage clock so it does not jump ahead when it comes back
+    if (this.freezeUntil) this.freezeUntil += d
+    for (const tw of this.tweens) tw.t0 += d
+    for (const sh of this.shards) sh.born += d
+    this.dirty = true
+  }
+
   private frame(now: number) {
-    if (this.disposed) return
+    if (this.disposed || document.hidden) return
     let active = false
     const frozen = now < this.freezeUntil
     if (frozen) active = true
@@ -592,6 +607,7 @@ export class Scene3D {
     this.disposed = true
     this.renderer.setAnimationLoop(null)
     this.cutDir.dispose()
+    document.removeEventListener('visibilitychange', this.onVisibility)
     this.canvas.removeEventListener('pointerdown', this.pointer)
     this.ro.disconnect()
     this.renderer.dispose()
