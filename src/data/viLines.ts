@@ -427,7 +427,7 @@ export const VI_LINES: Record<string, string> = {
   "queen|you took my queen. that was a good line.": "Em ăn hậu chị. Giỏi.",
   "queen|my queen. rewrite required.": "Hậu chị. Hừ.",
   "queen|that {p} again. say something new.": "Lại con {p} đó. Đổi chút đi.",
-  "queen|same {p}, {n}th time. repetitive.": "Lần thứ {n} rồi đó em.",
+  "queen|Same {p}. {n} times now. Habit?": "Lần thứ {n} rồi đó em.",
   "queen|my {p} keeps revising itself. ignore it.": "",
   "queen|that {p} is on its third draft.": "",
   "queen|checks again. you are fond of the same sentence.": "Em chiếu hoài. Em chỉ biết mỗi cách đó à?",

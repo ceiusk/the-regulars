@@ -45,7 +45,7 @@ export type Stamps = Partial<Record<BotId, boolean>>
 export const getStamps = (): Stamps => readRaw<Stamps>('stamps', {})
 export const saveStamps = (s: Stamps) => write('stamps', s)
 
-export const getScorebook = (): ScoreEntry[] => readRaw<ScoreEntry[]>('scorebook', [])
+export const getScorebook = (): ScoreEntry[] => readRaw<ScoreEntry[]>('scorebook', []).map((e) => ({ ...e, mode: (e.mode as string) === 'nightmare' ? 'midnight' : e.mode }))
 export const addEntry = (e: ScoreEntry) => write('scorebook', [...getScorebook(), e])
 
 export const getChapterCounter = (): number => readRaw<number>('chapter', 0)
@@ -57,7 +57,7 @@ export const getInternNoteOverride = (): string => readRaw<string>('internNoteOv
 export const setInternNoteOverride = (s: string) => write('internNoteOverride', s)
 
 export interface Prefs { mode: Mode; color: ColorPref }
-export const getPrefs = (): Prefs => read('prefs', { mode: 'normal', color: 'w' })
+export const getPrefs = (): Prefs => { const p = read<Prefs>('prefs', { mode: 'normal', color: 'w' }); if ((p.mode as string) === 'nightmare') p.mode = 'midnight'; return p }
 export const savePrefs = (p: Prefs) => write('prefs', p)
 
 export interface MirrorData {
@@ -93,6 +93,6 @@ export function resetAll() {
 
 /** In-progress game, written after every move so a reload or a page kill resumes it. */
 export interface SavedGame { botId: string; mode: string; pc: 'w' | 'b'; pgn: string; clock: { w: number; b: number }; recs: unknown[]; stats: unknown; turningIdx: number; endgame: boolean; lastCapturePly: number; playerThinks: number[]; hp?: number; drawOffers?: number; lastOfferPly?: number; lowStreak?: number; bitter?: boolean; grudge?: number; mirror: unknown }
-export const getGame = (): SavedGame | null => read<SavedGame | null>('game', null)
+export const getGame = (): SavedGame | null => { const g = read<SavedGame | null>('game', null); if (g && (g.mode as string) === 'nightmare') g.mode = 'midnight'; return g }
 export const saveGame = (g: SavedGame) => write('game', g)
 export const clearGame = () => removeItem(key('game'))

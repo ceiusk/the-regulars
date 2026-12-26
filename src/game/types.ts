@@ -1,7 +1,7 @@
 import type { BotId } from '../data/story'
 import type { Color } from 'chess.js'
 
-export type Mode = 'normal' | 'rapid' | 'nightmare'
+export type Mode = 'normal' | 'rapid' | 'midnight'
 export type ColorPref = 'w' | 'b' | 'random'
 export type PK = 'p' | 'n' | 'b' | 'r' | 'q' | 'k'
 export type Result = 'win' | 'loss' | 'draw'
@@ -28,7 +28,7 @@ export interface Cut {
   flag?: boolean
   flagSide?: 'player' | 'bot'
   otherClockMs?: number
-  nightmare?: boolean
+  midnight?: boolean
   oppName?: string
   quiet?: boolean
   kind?: 'capture' | 'solo' | 'check' | 'promo' | 'mate' // how the 3D stage stages it
@@ -80,5 +80,5 @@ export interface ScoreEntry {
   comp?: PieceComp[]
   flag?: boolean
   matingPiece?: PK
-  hp?: number // nightmare only: health left at the end (0-10, half-hearts)
+  hp?: number // midnight only: health left at the end (0-10, half-hearts)
 }

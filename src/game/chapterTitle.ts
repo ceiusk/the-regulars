@@ -12,7 +12,7 @@ export interface TitleInput {
   mateInCorner?: boolean
   stats: GameStats
   plies: number
-  mode: 'normal' | 'rapid' | 'nightmare'
+  mode: 'normal' | 'rapid' | 'midnight'
 }
 
 /** Chapter title from the decisive moment of the game. */

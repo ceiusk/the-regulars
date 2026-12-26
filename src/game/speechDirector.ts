@@ -1,4 +1,4 @@
-import { NM_LINES } from '../data/nightmare'
+import { NM_LINES } from '../data/midnight'
 import { viLine } from '../data/vi'
 import { getLang } from '../i18n'
 import { BOT_LINES, BOT_DECLINE, PLAYER_LINES } from '../data/dialogue'
@@ -59,7 +59,7 @@ export class SpeechDirector {
   private memUsed = false
   private cd: Partial<Record<Ctx, number>> = {}
   private pending: { ply: number; text: string; by: 'player' | 'opponent' } | null = null
-  constructor(private botId: BotId, public enabled: boolean, private nightmare: boolean, private memory: BotMemory = { losses: 0 }) { this.bitCount = memory.lastResult ? 1 : 0 }
+  constructor(private botId: BotId, public enabled: boolean, private midnight: boolean, private memory: BotMemory = { losses: 0 }) { this.bitCount = memory.lastResult ? 1 : 0 }
 
   private observe(ev: SpeechEvent) {
     const f = ev.facts
@@ -79,7 +79,17 @@ export class SpeechDirector {
     if (!pool?.length) return null
     let text = viLine(this.fresh(pool)!, this.botId)
     if (!text) return null
-    for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(String(v))
+    for (const [k, v] of Object.entries(vars)) {
+      if (k === 'p') {
+        const name = String(v)
+        text = text.replace(/\{p\}/g, (_m, off) => {
+          const atStart = off === 0 || (text[off - 1] === ' ' && (off < 2 || '.?!'.includes(text[off - 2])))
+          return atStart ? name.charAt(0).toUpperCase() + name.slice(1) : name
+        })
+      } else {
+        text = text.split(`{${k}}`).join(String(v))
+      }
+    }
     this.cd[c] = ev.ply
     return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text }
   }
@@ -141,7 +151,7 @@ export class SpeechDirector {
         const q = ev.facts.captured === 'q'
         if (q || Math.random() < 0.5) { const c = this.ctx(q ? (cat === 'capture' ? 'takeQ' : 'loseQ') : (cat === 'capture' ? 'capBy' : 'capOf'), ev, { p: NAME[ev.facts.captured] }); if (c) return c }
       }
-      const nm = this.nightmare ? NM_LINES[this.botId][cat] : undefined
+      const nm = this.midnight ? NM_LINES[this.botId][cat] : undefined
       const text = nm && Math.random() < 0.7 ? this.fresh(nm) : this.fresh(BOT_LINES[this.botId][cat])
       if (text) return { voice: this.botId === 'mirror' ? 'system' : 'opponent', text }
     }

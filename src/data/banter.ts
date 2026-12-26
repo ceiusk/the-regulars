@@ -98,7 +98,7 @@ export const CTX_LINES: Record<BotId, Record<Ctx, string[]>> = {
     capOf: ['you cut my {p}. fine. it was filler.', 'my {p}, deleted. noted.', 'a clean edit on that {p}.'],
     takeQ: ['your queen. an excellent cut.', 'the queen is gone. the page improves.'],
     loseQ: ['you took my queen. that was a good line.', 'my queen. rewrite required.'],
-    repeat: ['that {p} again. say something new.', 'same {p}, {n}th time. repetitive.'],
+    repeat: ['that {p} again. say something new.', 'Same {p}. {n} times now. Habit?'],
     repeatBot: ['my {p} keeps revising itself. ignore it.', 'that {p} is on its third draft.'],
     checks: ['checks again. you are fond of the same sentence.', 'another check. a recurring theme.'],
     longThink: ['a long think. i hope it is good.', 'take your time. i have a deadline. you do not know that.'],

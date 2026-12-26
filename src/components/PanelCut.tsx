@@ -43,7 +43,7 @@ function formatClockMs(ms: number): string {
 }
 
 function FlagClock({ cut, reduced }: { cut: Cut; reduced: boolean }) {
-  const nightmare = !!cut.nightmare
+  const midnight = !!cut.midnight
   const flagSide = cut.flagSide ?? 'player'
   const otherClockMs = cut.otherClockMs ?? 0
   const oppName = cut.oppName ?? tr(['OPPONENT', 'ĐỐI THỦ'])
@@ -66,24 +66,24 @@ function FlagClock({ cut, reduced }: { cut: Cut; reduced: boolean }) {
   const rightText = flaggedLeft ? formatClockMs(otherClockMs) : `00:0${count}`
   const leftRed = flaggedLeft && red
   const rightRed = !flaggedLeft && red
-  const cls = `flag-clock ${nightmare ? 'nightmare' : 'rapid'}${reduced ? ' reduced' : ''}`
-  const cellLeft = nightmare ? 'left' : 'left'
+  const cls = `flag-clock ${midnight ? 'midnight' : 'rapid'}${reduced ? ' reduced' : ''}`
+  const cellLeft = midnight ? 'left' : 'left'
   const shardList = shards ? Array.from({ length: 6 }, (_, i) => i) : []
   return (
     <div className={cls} aria-hidden="true">
-      <img className="fc-img" src={`${import.meta.env.BASE_URL}assets/ui/flag_clock_${nightmare ? 'nightmare' : 'rapid'}.png`} alt="" draggable={false} />
-      <div className={`fc-cell left${leftRed ? ' flagged red' : (flaggedLeft ? ' flagged' : ' muted')}${nightmare && flaggedLeft && !red ? ' jitter' : ''}`}>
+      <img className="fc-img" src={`${import.meta.env.BASE_URL}assets/ui/flag_clock_${midnight ? 'midnight' : 'rapid'}.png`} alt="" draggable={false} />
+      <div className={`fc-cell left${leftRed ? ' flagged red' : (flaggedLeft ? ' flagged' : ' muted')}${midnight && flaggedLeft && !red ? ' jitter' : ''}`}>
         {leftText}
-        {nightmare && <div className="fc-scan" />}
+        {midnight && <div className="fc-scan" />}
       </div>
-      <div className={`fc-cell right${rightRed ? ' flagged red' : (!flaggedLeft ? ' flagged' : ' muted')}${nightmare && !flaggedLeft && !red ? ' jitter' : ''}`}>
+      <div className={`fc-cell right${rightRed ? ' flagged red' : (!flaggedLeft ? ' flagged' : ' muted')}${midnight && !flaggedLeft && !red ? ' jitter' : ''}`}>
         {rightText}
-        {nightmare && <div className="fc-scan" />}
+        {midnight && <div className="fc-scan" />}
       </div>
       <div className="fc-label left">{tr(['YOU', 'BẠN'])}</div>
       <div className="fc-label right">{oppName}</div>
       {cracked && (
-        <svg className={`fc-crack ${flaggedLeft ? 'left' : 'right'}${nightmare ? ' nightmare' : ''}`} viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+        <svg className={`fc-crack ${flaggedLeft ? 'left' : 'right'}${midnight ? ' midnight' : ''}`} viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
           <polyline points="0,6 8,4 16,7 24,5 32,8 40,4 48,7 56,5 64,8 72,4 80,7 88,5 96,6 100,6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}

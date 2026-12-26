@@ -28,17 +28,17 @@ export function Title({ onPlay, onScorebook, onSettings }: { onPlay: () => void;
 export function ModePick({ mode, color, onColor, onPick, onBack }: { mode: Mode; color: ColorPref; onColor: (c: ColorPref) => void; onPick: (m: Mode) => void; onBack: () => void }) {
   const unlocked = getFlags().monk.beaten
   const [shake, setShake] = useState(false)
-  const cards: { id: Mode | 'nightmare'; name: string; line: string }[] = [
+  const cards: { id: Mode | 'midnight'; name: string; line: string }[] = [
     { id: 'normal', name: tr(['NORMAL', 'THƯỜNG']), line: tr(['no clock. take your time. takebacks allowed.', 'không đồng hồ. cứ thong thả. được đi lại nước.']) },
     { id: 'rapid', name: tr(['RAPID', 'NHANH']), line: tr(['10 minutes each. no increment.', 'mỗi bên 10 phút. không cộng giờ.']) },
-    { id: 'nightmare', name: 'NIGHTMARE', line: unlocked ? tr(['five minutes each. five hearts. stronger regulars.', 'mỗi bên 5 phút. năm trái tim. đối thủ mạnh hơn.']) : tr(['the lights are off. not yet.', 'đèn đã tắt. chưa phải lúc.']) },
+    { id: 'midnight', name: tr(['MIDNIGHT', 'NỬA ĐÊM']), line: unlocked ? tr(['five minutes each. five hearts.', 'mỗi bên 5 phút. năm trái tim.']) : tr(['the lights are off.', 'đèn đã tắt.']) },
   ]
   return (
     <div className={'screen modepick' + (getLang() === 'vi' ? ' vn' : '')}>
       <header><button className="ghost" onClick={onBack}>{tr(['BACK', 'QUAY LẠI'])}</button><img src={`${BASE}logo.png`} alt="" width="44" height="44" /><h2>{tr(['CHOOSE MODE', 'CHỌN CHẾ ĐỘ'])}</h2></header>
       <div className="m-cards">
         {cards.map((c) => {
-          const night = c.id === 'nightmare'
+          const night = c.id === 'midnight'
           const locked = night && !unlocked
           return (
             <button key={c.id} className={'m-card ' + (night ? 'night' : 'day') + (locked ? ' locked' : '') + (c.id === mode ? ' on' : '') + (night && shake ? ' shake' : '')}
