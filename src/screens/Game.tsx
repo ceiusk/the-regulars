@@ -123,12 +123,12 @@ const LESSONS: { dialogue: [string, string]; body: React.ReactNode }[] = [
     dialogue: ['Lesson one. The pieces. Learn them before we play.', 'Bài một. Các quân cờ. Học xong rồi mới chơi.'],
     body: (
       <div style={{ padding: '12px', fontSize: '13px', lineHeight: 1.5, textAlign: 'left' }}>
-        <p><b>{tr(['King', 'Vua'])}</b> (K) — {tr(['moves one square. must be protected.', 'đi một ô. phải được bảo vệ.'])}</p>
-        <p><b>{tr(['Queen', 'Hậu'])}</b> (Q) — {tr(['rook + bishop combined.', 'kết hợp xe và tượng.'])}</p>
-        <p><b>{tr(['Rook', 'Xe'])}</b> (R) — {tr(['straight lines.', 'đi thẳng.'])}</p>
-        <p><b>{tr(['Bishop', 'Tượng'])}</b> (B) — {tr(['diagonals.', 'đi chéo.'])}</p>
-        <p><b>{tr(['Knight', 'Mã'])}</b> (N) — {tr(['L-shape, jumps.', 'hình chữ L, nhảy qua quân.'])}</p>
-        <p><b>{tr(['Pawn', 'Tốt'])}</b> (P) — {tr(['forward one, captures diagonal.', 'tiến một ô, ăn chéo.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="k" white={true} /></span><b>{tr(['King', 'Vua'])}</b> (K) — {tr(['moves one square. must be protected.', 'đi một ô. phải được bảo vệ.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="q" white={true} /></span><b>{tr(['Queen', 'Hậu'])}</b> (Q) — {tr(['rook + bishop combined.', 'kết hợp xe và tượng.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="r" white={true} /></span><b>{tr(['Rook', 'Xe'])}</b> (R) — {tr(['straight lines.', 'đi thẳng.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="b" white={true} /></span><b>{tr(['Bishop', 'Tượng'])}</b> (B) — {tr(['diagonals.', 'đi chéo.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="n" white={true} /></span><b>{tr(['Knight', 'Mã'])}</b> (N) — {tr(['L-shape, jumps.', 'hình chữ L, nhảy qua quân.'])}</p>
+        <p><span style={{ width: 18, height: 18, display: 'inline-block', verticalAlign: 'middle', marginRight: 6 }}><Piece t="p" white={true} /></span><b>{tr(['Pawn', 'Tốt'])}</b> (P) — {tr(['forward one, captures diagonal.', 'tiến một ô, ăn chéo.'])}</p>
       </div>
     ),
   },
@@ -1009,12 +1009,17 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
           </div>
         )}
         {lessonStep !== null && (
-          <div className="overlay intro" onClick={() => { if (lessonStep >= LAST_LESSON) setLessonStep(null); else setLessonStep(lessonStep + 1) }}>
+          <div className="overlay intro">
             <div className="band introband">
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 12px', fontSize: '12px', opacity: 0.7 }}>
+                <button onClick={() => setLessonStep((s) => (s && s > 0 ? s - 1 : s))} disabled={lessonStep === 0} style={{ background: 'none', border: 'none', cursor: 'pointer', opacity: lessonStep === 0 ? 0.3 : 1 }}>{tr(['Back', 'Quay lại'])}</button>
+                <span>{tr(['Lesson', 'Bài'])} {lessonStep + 1} / {LESSONS.length}</span>
+                <span />
+              </div>
               <div className="cut-line static"><DialogueBubble line={{ voice: 'opponent', text: tr(LESSONS[lessonStep].dialogue) }} side="right" /></div>
               {LESSONS[lessonStep].body}
-              <small className="tap">{lessonStep >= LAST_LESSON ? tr(['tap to start', 'chạm để bắt đầu']) : tr(['tap for next lesson', 'chạm để sang bài sau'])}</small>
+              <small className="tap" onClick={() => { if (lessonStep >= LAST_LESSON) setLessonStep(null); else setLessonStep(lessonStep + 1) }}>{lessonStep >= LAST_LESSON ? tr(['tap to start', 'chạm để bắt đầu']) : tr(['tap for next lesson', 'chạm để sang bài sau'])}</small>
             </div>
           </div>
         )}
