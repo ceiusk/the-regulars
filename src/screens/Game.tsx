@@ -30,7 +30,7 @@ import type { EngineRequest, EngineResponse } from '../engine/engine'
 import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
-import { planCut, nextCutId, mateWord } from '../game/panelDirector'
+import { planCut, nextCutId, mateWord, cutShowsLine } from '../game/panelDirector'
 import { viTitle, viMate } from '../data/resultVi'
 import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
@@ -188,13 +188,42 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const use25 = settings.boardStyle === '25'
   const use3d = settings.boardStyle === '3d' && !fail3d
   const projRef = useRef<((sq: string) => { x: number; y: number } | null) | null>(null)
-  const bubbleTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const bubbleTimers = useRef<Record<string, { id?: ReturnType<typeof setTimeout>; remaining: number; started: number; paused: boolean }>>({})
+  const speechQueue = useRef<{ s: Spoken; sq?: string }[]>([])
+  const cutCoverRef = useRef(false)
 
-  const showSpoken = useCallback((s: Spoken, sq?: string) => {
-    const slot = s.voice === 'player' ? 'player' : s.voice === 'piece' ? 'piece' : 'opp'
+  const bubbleSlot = (s: Spoken) => (s.voice === 'player' ? 'player' : s.voice === 'piece' ? 'piece' : 'opp')
+  const showSpokenNow = useCallback((s: Spoken, sq?: string) => {
+    const slot = bubbleSlot(s)
     setBubbles((b) => ({ ...b, k: b.k + 1, [slot]: slot === 'piece' ? { ...s, sq } : s }))
-    clearTimeout(bubbleTimers.current[slot])
-    bubbleTimers.current[slot] = setTimeout(() => setBubbles((b) => ({ ...b, [slot]: undefined })), 3200)
+    const prev = bubbleTimers.current[slot]
+    if (prev?.id !== undefined) clearTimeout(prev.id)
+    const t = { remaining: 3200, started: performance.now(), paused: false } as { id?: ReturnType<typeof setTimeout>; remaining: number; started: number; paused: boolean }
+    t.id = setTimeout(() => { delete bubbleTimers.current[slot]; setBubbles((b) => ({ ...b, [slot]: undefined })) }, 3200)
+    bubbleTimers.current[slot] = t
+  }, [])
+  const showSpoken = useCallback((s: Spoken, sq?: string) => {
+    if (cutCoverRef.current) { speechQueue.current.push({ s, sq }); return } // the cut hides the board: wait until it closes
+    showSpokenNow(s, sq)
+  }, [showSpokenNow])
+  const pauseBubbles = useCallback(() => {
+    const nowTs = performance.now()
+    for (const slot of Object.keys(bubbleTimers.current)) {
+      const t = bubbleTimers.current[slot]
+      if (!t || t.paused) continue
+      if (t.id !== undefined) { clearTimeout(t.id); t.id = undefined }
+      t.remaining = Math.max(0, t.remaining - (nowTs - t.started))
+      t.paused = true
+    }
+  }, [])
+  const resumeBubbles = useCallback(() => {
+    for (const slot of Object.keys(bubbleTimers.current)) {
+      const t = bubbleTimers.current[slot]
+      if (!t || !t.paused) continue
+      if (t.remaining <= 0) { delete bubbleTimers.current[slot]; setBubbles((b) => ({ ...b, [slot]: undefined })); continue }
+      t.paused = false; t.started = performance.now(); t.remaining = Math.max(0, t.remaining)
+      t.id = setTimeout(() => { delete bubbleTimers.current[slot]; setBubbles((b) => ({ ...b, [slot]: undefined })) }, t.remaining)
+    }
   }, [])
 
   // ----- engine
@@ -213,18 +242,49 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     w.onmessage = (e: MessageEvent<EngineResponse>) => { const r = G.pending.get(e.data.id); if (r) { G.pending.delete(e.data.id); r(e.data) } }
     workerRef.current = w
     G.dead = false
-    return () => { G.dead = true; w.terminate(); Object.values(bubbleTimers.current).forEach(clearTimeout) }
+    return () => { G.dead = true; w.terminate(); Object.values(bubbleTimers.current).forEach((t) => { if (t.id !== undefined) clearTimeout(t.id) }) }
   }, [G])
 
   // ----- cuts
-  const pushCut = useCallback((c: Cut) => setCuts((q) => [...q, c]), [])
-  const popCut = useCallback(() => {
-    setCuts((q) => {
-      const rest = q.slice(1)
-      if (!rest.length && G.afterCut) { const f = G.afterCut; G.afterCut = null; setTimeout(f, 0) }
-      return rest
-    })
+  const pushCut = useCallback((c: Cut) => {
+    if (!cutsRef.current.length) {
+      cutCoverRef.current = true
+      pauseBubbles()
+      // freeze the clock of the side to move at the moment the cut covers the screen
+      if (mode !== 'normal' && G.started && !G.over && !G.offering) {
+        const side = G.chess.turn()
+        const nowTs = performance.now()
+        G.clock[side] = Math.max(0, G.clock[side] - Math.max(0, nowTs - G.turnStart))
+        G.turnStart = nowTs
+      }
+    }
+    const next = [...cutsRef.current, c]
+    cutsRef.current = next
+    setCuts(next)
+  }, [G, mode, pauseBubbles])
+  const popCut = useCallback((id?: number) => {
+    const q = cutsRef.current
+    if (!q.length) return
+    if (id !== undefined && q[0].id !== id) return
+    const popped = q[0]
+    const rest = q.slice(1)
+    cutsRef.current = rest
+    setCuts(rest)
+    if (popped.line && !cutShowsLine(popped)) speechQueue.current.push({ s: popped.line })
+    if (!rest.length && G.afterCut) { const f = G.afterCut; G.afterCut = null; setTimeout(f, 0) }
   }, [G])
+
+  // when the last cut closes: the clock starts again from this instant, paused bubbles resume, and deferred lines show once
+  useEffect(() => {
+    if (cuts.length > 0) { cutCoverRef.current = true; return }
+    if (!cutCoverRef.current) return
+    cutCoverRef.current = false
+    if (mode !== 'normal' && G.started && !G.over) G.turnStart = performance.now()
+    const q = speechQueue.current
+    speechQueue.current = []
+    resumeBubbles()
+    for (const item of q) showSpokenNow(item.s, item.sq)
+  }, [cuts.length, G, mode, resumeBubbles, showSpokenNow])
 
   // ----- helpers
   const sansNow = () => G.chess.history()
@@ -237,6 +297,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const remaining = (side: 'w' | 'b') => {
     if (mode === 'normal') return null
     if (!G.started || G.over || G.chess.turn() !== side) return G.clock[side]
+    if (cutCoverRef.current || cutsRef.current.length) return G.clock[side] // frozen while a cut covers the screen
     return G.clock[side] - Math.max(0, (G.offering?.t0 ?? performance.now()) - G.turnStart) // frozen while a draw offer waits; a move's settling time is not charged
   }
 
@@ -487,7 +548,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       if (now - lastBigCut.current < 9000) cut.panels = 2
       else lastBigCut.current = now
     }
-    if (line) showSpoken(line, m.to)
+    if (line && !(cut && cut.tier > 1)) showSpoken(line, m.to) // lines of tier 2+ cuts show once as a bubble after the cut closes (popCut)
     if (cut && cut.tier > 1) pushCut(cut)
     else if (cut) { setHitWord({ word: cut.sfx, sq: m.to, key: ply }); setTimeout(() => setHitWord((h) => (h && h.key === ply ? null : h)), 700) }
   }, [G, engine, finish, mode, pushCut, showSpoken])
@@ -523,9 +584,12 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const quick = ply < 10 || !!lastMv?.captured
     const w0 = performance.now()
     while (cutsRef.current.length && performance.now() - w0 < 9000 && !G.dead && epoch === G.epoch) await sleep(100)
+    if (G.over || G.dead || epoch !== G.epoch) return
+    // the cut froze the clock and turnStart was reset when it closed: bot pacing after that is measured from here
+    const w1 = performance.now()
     await sleep(quick ? rnd(250, 450) : rnd(500, 850))
     const floor = quick ? rnd(450, 700) : rnd(850, 1350)
-    const extra = performance.now() - w0 + Math.max(0, floor - d)
+    const extra = performance.now() - w1 + Math.max(0, floor - d)
     d = Math.max(d, floor)
     const tl = setTimeout(() => setThinkLong(true), 2000)
     const [res] = await Promise.all([engine(req), sleep(d)])
@@ -548,6 +612,10 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     G.lowStreak = evalBot <= OFFER_AT[botId] && evalBot > OFFER_AT[botId] - OFFER_FLOOR ? G.lowStreak + 1 : 0
     if (G.grudge > GRUDGE_ON) return // not while it is sore
     if (G.lowStreak < 2 || ply < OFFER_AFTER_PLY || G.drawOffers >= MAX_OFFERS || ply - G.lastOfferPly < OFFER_GAP) return
+    // wait for the cut to close before showing the offer bubble and dialog
+    const ow = performance.now()
+    while (cutsRef.current.length && performance.now() - ow < 9000 && !G.dead && !G.over) await sleep(100)
+    if (G.over || G.dead) return
     G.drawOffers++; G.lastOfferPly = ply
     const t0 = performance.now()
     showSpoken({ voice: botId === 'mirror' ? 'system' : 'opponent', text: drawLine(botId, 'offer', mode === 'nightmare') })
@@ -664,6 +732,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       if (!G.started || G.over || G.offering) return
       setNow(Date.now())
       if (mode === 'normal') return
+      if (cutCoverRef.current || cutsRef.current.length) return // the clock is frozen while a cut covers the screen
       const side = G.chess.turn()
       const rem = G.clock[side] - (performance.now() - G.turnStart)
       const mine = side === G.playerColor
@@ -733,7 +802,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const scope = useMemo(() => (G.over || intro ? [] : scopeTargets(chess)), [G.ver, G.over, intro]) // eslint-disable-line react-hooks/exhaustive-deps
   const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
   const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
-  useEffect(() => { if (topCut && topCut.tier === 1) popCut() }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
+  useEffect(() => { if (topCut && topCut.tier === 1) popCut(topCut.id) }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
   const mateColor = null as 'w' | 'b' | null
   const botSide = G.botColor

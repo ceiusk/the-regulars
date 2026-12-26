@@ -41,7 +41,7 @@ const HEIGHT: Record<string, number> = { p: 0.82, n: 1.1, b: 1.26, r: 0.9, q: 1.
 /** shared by the 3D stage and the DOM overlay so words and flashes land on the same beat (ms) */
 export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
-  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 4300, at: [0, 70, 140] } : k === 'check' ? { tF: 0, hit: 560, total: 1150, at: [0] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
+  if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 5200, at: [0, 70, 140] } : k === 'check' ? { tF: 0, hit: 560, total: 1150, at: [0] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
   if (k === 'promo') return { tF: 0, hit: 820, total: 2500, at: [] as number[] }
   if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
   if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
@@ -234,6 +234,7 @@ export class CutDirector {
     const sc = this.sc
     if (this.active) this.stop()
     this.spec = spec; this.tl = cutTimeline(spec); this.hit = false; this.active = true; this.ringAt = -1
+    sc.shake = 0 // cuts never shake the background or the camera
     this.dropCracks(); this.crackAt = -1
     this.big = isBig(spec); this.broke = false; this.burst = false; this.holdEnd = 0; this.lastNow = 0; this.roll = 0
     if (spec.kind !== 'capture' && sc.dying) sc.flushDying()
@@ -536,7 +537,7 @@ export class CutDirector {
     if (this.hit) { // contact: both pieces fill the frame, a tiny tremble during the hold
       const C = T.clone().addScaledVector(dir, -0.3)
       pos = C.clone().addScaledVector(perp, 3.5).addScaledVector(dir, -0.6); pos.y = ty === 'n' ? 1.6 : 1.1
-      look = C.clone().setY(0.8); fov = 44; roll = 0.12 + (Math.random() - 0.5) * 0.02; shake = 0.012
+      look = C.clone().setY(0.8); fov = 44; roll = 0.12; shake = 0
     } else if (ty === 'q' && this.variant === 1) { // she drops from above: the camera stays low and looks up at her
       pos = this.T.clone().addScaledVector(perp, 3.6); pos.y = 0.9
       look = this.T.clone().setY(0.4 + ap.y * 0.45); fov = 56; roll = 0.1
@@ -563,7 +564,7 @@ export class CutDirector {
     if (this.spec?.kind === 'mate') M.copy(T).addScaledVector(dir, 0.1) // the king ends lying beyond the square: keep him and the winner both in frame
     const k = 1.42 - 0.08 * push - 0.4 * out + (this.spec?.kind === 'mate' ? 0.3 : 0)
     const pos = M.clone().addScaledVector(perp, 4.0 * k).addScaledVector(dir, -1.9 * k); pos.y = 3.2 * k
-    const shake = this.hit && post < 700 ? this.sc.shake * 0.3 : 0
+    const shake = 0
     if ((this.atk?.type === 'r' || this.atk?.type === 'b') && this.spec?.kind !== 'mate') { // looking along the path: the whole torn path, the rook whole at its end
       const L = this.pathLen(), pr = T.clone().addScaledVector(dir, -L * 0.85 - 1.3).addScaledVector(perp, 0.9); pr.y = 2.1 + 0.3 * L
       if (this.hit) pr.addScaledVector(dir, 0.5 * Math.exp(-post / 160))
@@ -590,7 +591,7 @@ export class CutDirector {
     this.ringAt = now } // contact: the page inverts and the queen cracks in cyan, hanging in the air
     const pHold = now - this.impactAt, white = held && pHold >= 100 && pHold < 117, wantInv = held && !white // impact frames alternate: inverted, white, inverted
     if (wantInv !== this.inv) { this.inv = wantInv; invertInk(wantInv) }
-    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = this.spec?.kind === 'check' ? 1.4 : this.atk?.type === 'k' ? 5 : 3.2; if (this.spec?.kind !== 'check') { this.dropFlat(); this.spawnFlat() }; this.ringAt = now } // hard cut to the burst
+    if (this.hit && !held && !this.burst) { this.burst = true; sc.shake = 0; if (this.spec?.kind !== 'check') { this.dropFlat(); this.spawnFlat() }; this.ringAt = now } // hard cut to the burst
     this.chunkInk.set(wantInv ? '#2be8e0' : '#111111'); this.chunkLine.set(wantInv ? '#000000' : '#111111'); this.chunkPaper.set('#ffffff'); this.chunkCrown.set(wantInv ? '#ffffff' : '#ea4f86')
     if (!this.hit && this.crackAt < 0 && this.spec?.kind !== 'check' && this.variant === 0 && (this.atk?.type === 'r' || this.atk?.type === 'b') && t >= tl.tF) this.spawnCracks(now)
     this.poseBig(t, now)
@@ -1059,7 +1060,7 @@ export class CutDirector {
       const add = spec.kind === 'mate' ? 220 : 130
       if (spec.kind === 'promo') this.promoteBurst()
       else if ((spec.kind === 'capture' || spec.kind === 'mate') && this.vic) { sc.root.remove(this.vic.mesh); sc.shatter(this.vic, true); if (spec.kind === 'capture') sc.dying = null }
-      sc.freezeUntil = now + add; sc.shake = spec.kind === 'mate' ? 1.6 : 1.1
+      sc.freezeUntil = now + add; sc.shake = 0
       this.t0 += add; t -= add
       for (const tw of sc.tweens) tw.t0 += add
       for (const sh of sc.shards) sh.born += add

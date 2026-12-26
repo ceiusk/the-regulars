@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { Cut } from '../game/types'
 import { Silhouette, INK, PAPER } from './Piece'
 import { DialogueBubble } from './DialogueBubble'
-import { cutMs } from '../game/panelDirector'
+import { cutMs, cutShowsLine } from '../game/panelDirector'
 import { tr } from '../i18n'
 import { cutTimeline, isBig } from './cutDirector'
 
@@ -46,7 +46,7 @@ function ClockShatter() {
 }
 
 export type Look = '25' | '3d' | '2d'
-interface Props { cut: Cut; reduced: boolean; onDone: () => void; look?: Look }
+interface Props { cut: Cut; reduced: boolean; onDone: (id: number) => void; look?: Look }
 
 // three slanted manga panels, in % of the viewport; the gutters between them are painted paper with ink borders
 const OUTER: number[][] = [[0, 0, 100, 0, 100, 30, 0, 37], [0, 39.5, 100, 32.5, 100, 66, 0, 72], [0, 74.5, 100, 68.5, 100, 100, 0, 100]]
@@ -106,7 +106,6 @@ function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced
       <b className="sfx s2 big2" style={{ transform: `translateX(-50%) rotate(${rot}deg)` }}>{cut.sfx}</b>
       <div className="sq-tag">{cut.square}</div>
       {!reduced && <div className="flash" />}
-      {cut.line && <div className="cut-line"><DialogueBubble line={cut.line} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
     </div>
   )
 }
@@ -115,11 +114,16 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
   const three = look === '3d'
   const done = useRef(onDone)
   done.current = onDone
+  const fired = useRef<number | null>(null)
+  const fire = useCallback(() => {
+    if (fired.current === cut.id) return
+    fired.current = cut.id
+    done.current(cut.id)
+  }, [cut.id])
   useEffect(() => {
-    const t = setTimeout(() => done.current(), cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
+    const t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
     return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cut.id, cut.tier])
+  }, [cut.id, cut.tier, cut.kind, cut.flag, look, reduced, fire])
   const rot = useMemo(() => (rng(cut.id)() * 8 - 4).toFixed(1), [cut.id])
   const white = cut.mover === 'w'
   const cls = `cut t${cut.tier}${reduced ? ' reduced' : ''}${three && cut.tier === 2 ? ' three' : ''}`
@@ -127,11 +131,11 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
   const attackerStroke = INK
   const attackerFace = white ? INK : PAPER
 
-  if (look === '3d' && cut.kind && !cut.flag && !reduced) return <Cut3D cut={cut} done={() => done.current()} />
+  if (look === '3d' && cut.kind && !cut.flag && !reduced) return <Cut3D cut={cut} done={fire} />
 
   if (cut.tier === 1) {
     return (
-      <div className={cls} key={cut.id} onPointerDown={() => done.current()}>
+      <div className={cls} key={cut.id} onPointerDown={fire}>
         <div className="inset">
           <Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={46} />
           <svg className="slashline" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="9" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="4" /></svg>
@@ -142,11 +146,11 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     )
   }
 
-  if (cut.tier === 2 && look !== '2d') return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={() => done.current()} />
+  if (cut.tier === 2 && look !== '2d') return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={fire} />
 
   if (cut.tier === 2) {
     return (
-      <div className={cls} key={cut.id} onPointerDown={() => done.current()}>
+      <div className={cls} key={cut.id} onPointerDown={fire}>
         <div className="band">
           <SpeedLines seed={cut.id} color={three ? PAPER : INK} />
           {three && <><i className="edge top" /><i className="edge bot" /></>}
@@ -157,7 +161,6 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
           </div>}
           <b className="sfx s2" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
           <div className="sq-tag">{cut.square}</div>
-          {cut.line && <div className="cut-line"><DialogueBubble line={cut.line} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
         </div>
       </div>
     )
@@ -167,7 +170,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
   if (three && !cut.flag) {
     const W = '3% 4%,97% 1%,97% 60%,3% 63%'
     return (
-      <div className={cls + ' look3d' + (reduced ? '' : ' shake')} key={cut.id} onPointerDown={() => done.current()}>
+      <div className={cls + ' look3d'} key={cut.id} onPointerDown={fire}>
         <div className="spread w3">
           <div className="t3bg" style={{ clipPath: `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${W},3% 4%)` }} />
           <div className="pc2 ov" style={{ clipPath: `polygon(${W})`, inset: 0 }}>
@@ -180,7 +183,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
           <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
           {cut.sub && <div className="sub3">{cut.sub}</div>}
           {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
-          {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
+          {cut.line && cutShowsLine(cut) && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
         </div>
       </div>
     )
@@ -188,7 +191,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
 
   // tier 3
   return (
-    <div className={cls + (reduced ? '' : ' shake')} key={cut.id} onPointerDown={() => done.current()}>
+    <div className={cls} key={cut.id} onPointerDown={fire}>
       <div className="spread">
         <SpeedLines seed={cut.id} color="#2b2b2b" count={60} inner={10} />
         {cut.flag ? (
@@ -209,7 +212,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
         <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
         {cut.sub && <div className="sub3">{cut.sub}</div>}
         {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
-        {cut.line && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
+        {cut.line && cutShowsLine(cut) && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
       </div>
     </div>
   )
@@ -221,7 +224,7 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
   const word = useMemo(() => ({ rot: (rng(cut.id)() * 6 - 9).toFixed(1) }), [cut.id])
   const d = (ms: number) => ({ animationDelay: `${ms}ms` })
   const big = isBig({ kind: cut.kind!, panels: cut.panels ?? 2 }) // the big cut draws its own flash-free impact and word inside the 3D scene
-  const hitAt = big ? tl.hit + 300 + 1500 : tl.hit // its bot line waits for the quiet after the break
+  const hitAt = big ? tl.hit + (cut.kind === 'mate' ? 300 + 1500 : 0) : tl.hit // only the mate waits for the quiet after the break
   return (
     <div className={`cut c3d k-${cut.kind}`} key={cut.id} onPointerDown={done}>
       {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
@@ -230,8 +233,8 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
       {!big && cut.kind !== 'promo' && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
       <div className="sq-tag">{cut.square}</div>
       {cut.sub && cut.kind === 'mate' && <div className="sub3 c3sub" style={d(hitAt + 420)}>{cut.sub}</div>}
-      {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 760)}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
-      {cut.line && <div className="cut-line c3line" style={d(hitAt + (big ? 0 : 260))}><DialogueBubble line={{ ...cut.line }} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
+      {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 900)}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
+      {cut.line && cutShowsLine(cut) && <div className="cut-line c3line" style={d(hitAt)}><DialogueBubble line={{ ...cut.line }} side={cut.line.voice === 'opponent' || cut.line.voice === 'system' ? 'right' : 'left'} /></div>}
     </div>
   )
 }

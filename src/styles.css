@@ -199,7 +199,6 @@ small { font-family: var(--sans); font-weight: 600; font-size: 10px; letter-spac
 .cut-line.static { position: relative; bottom: auto; margin-top: 14px; }
 .cut-line.static .bubble { position: relative; }
 .cut.t3 .spread { position: absolute; inset: 0; background: #000; overflow: hidden; animation: fadein .12s ease-out; }
-.cut.t3.shake .spread { animation: shake .42s linear; }
 @keyframes shake { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(4px, -4px); } 40% { transform: translate(-4px, 4px); } 60% { transform: translate(4px, 4px); } 80% { transform: translate(-4px, -4px); } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 .comp { position: absolute; inset: 5% 10% 52% 10%; z-index: 2; }
@@ -214,7 +213,7 @@ small { font-family: var(--sans); font-weight: 600; font-size: 10px; letter-spac
 .shard { animation: shard .6s ease-out forwards; transform-origin: 50px 50px; }
 .shard.s1 { --x: 10px; --y: -18px; --r: 6deg; } .shard.s2 { --x: 20px; --y: 4px; --r: 12deg; } .shard.s3 { --x: 6px; --y: 22px; --r: -8deg; } .shard.s4 { --x: -16px; --y: 14px; --r: 10deg; } .shard.s5 { --x: -18px; --y: -8px; --r: -12deg; }
 @keyframes shard { to { transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
-.cut.reduced .band, .cut.reduced .inset, .cut.reduced .spread, .cut.reduced .clash .atk, .cut.reduced .clash .vic, .cut.reduced .sfx, .cut.reduced .shard, .cut.reduced .slashline, .cut.reduced .bubble { animation: none !important; }
+.cut.reduced .band, .cut.reduced .inset, .cut.reduced .spread, .cut.reduced .clash .atk, .cut.reduced .clash .vic, .cut.reduced .sfx, .cut.reduced .shard, .cut.reduced .slashline, .cut.reduced .bubble, .cut.reduced .pc2, .cut.reduced .pc2 .star, .cut.reduced .pc2 .clash2 .a, .cut.reduced .pc2 .clash2 .v, .cut.reduced .speed, .cut.reduced .flash, .cut.reduced .hitflash, .cut.reduced .shd { animation: none !important; }
 .cut.reduced { animation: fadein .15s ease-out; }
 .cut.reduced .band { transform: translateY(-50%); }
 .cut.reduced .clash .atk { transform: rotate(-6deg); } .cut.reduced .clash .vic { transform: rotate(8deg); }
@@ -354,7 +353,9 @@ body.reduced .b25zoom { transition: none; }
 @keyframes shdfly { from { opacity: 1; } 75% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(var(--rr)) scale(.3); opacity: 0; } }
 .cut .flash { position: absolute; inset: 0; background: #fff; mix-blend-mode: difference; z-index: 6; pointer-events: none; animation: flashneg .16s steps(1) both; }
 @keyframes flashneg { 0% { opacity: 1; } 50% { opacity: 0; } 70% { opacity: 1; } 100% { opacity: 0; } }
-.cut.look25.reduced .pc2, .cut.look25.reduced .sfx, .cut.look25.reduced .pc2 .half, .cut.look3d.reduced .sfx { animation: none; }
+.cut.look25.reduced .pc2, .cut.look25.reduced .sfx, .cut.look25.reduced .pc2 .half, .cut.look25.reduced .pc2 .star, .cut.look25.reduced .clash2 .a, .cut.look25.reduced .clash2 .v, .cut.look3d.reduced .sfx { animation: none !important; }
+.cut.look25.reduced .pc2 .clash2 .a { transform: rotate(-8deg) translateX(10%); }
+.cut.look25.reduced .pc2 .clash2 .v { transform: rotate(10deg) translateX(-6%); }
 
 .pc2 .star { position: absolute; left: 50%; top: 50%; width: 120vw; height: 120vw; transform: translate(-50%, -50%) rotate(8deg); background: var(--paper); clip-path: polygon(50% 0,58% 30%,86% 10%,70% 38%,100% 50%,70% 60%,88% 90%,58% 70%,50% 100%,42% 72%,12% 92%,30% 62%,0 50%,30% 40%,14% 8%,42% 30%); opacity: .95; animation: starpop .2s cubic-bezier(.2,1.5,.4,1) both; }
 @keyframes starpop { from { scale: 0; } }

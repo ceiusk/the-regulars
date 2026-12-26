@@ -385,7 +385,7 @@ export class Scene3D {
       this.shatter(victim, cine)
       if (cine) {
         const now = performance.now()
-        this.freezeUntil = now + 130; this.shake = 1
+        this.freezeUntil = now + 130; this.shake = this.cutDir.active ? 0 : 1
         for (const t of this.tweens) t.t0 += 130
         for (const sh of this.shards) sh.born += 130
       }
