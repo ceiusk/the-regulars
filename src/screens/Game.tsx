@@ -9,7 +9,7 @@ import { PanelCut } from '../components/PanelCut'
 import type { CutSpec } from '../components/cutDirector'
 import { DialogueBubble } from '../components/DialogueBubble'
 import { BOTS } from '../data/bots'
-import { storyOf, stickyNote } from '../data/story'
+import { storyOf } from '../data/story'
 import { NM_LINES, NM_REMARKS } from '../data/midnight'
 import { tr, getLang } from '../i18n'
 import { drawLine } from '../data/drawLines'
@@ -146,8 +146,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const workerRef = useRef<Worker | null>(null)
   const flags = useMemo(() => store.getFlags(), [])
   const firstEncounter = !flags[botId].met
-  const noteText = stickyNote(botId, flags[botId].beaten, store.getMirrorEndingSeen())
-  const noteVi = noteText ? viLine(noteText, botId) : ''
   const g = useRef<Ctx | null>(null)
   if (!g.current) {
     const pc = colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : colorPref
@@ -987,7 +985,6 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
               <div className="introeyes"><BotFace id={botId} mood="calm" nonce={0} /></div>
               <div className="cut-line static"><DialogueBubble line={{ voice: botId === 'mirror' ? 'system' : 'opponent', text: mode === 'midnight' && NM_LINES[botId].intro ? viLine(pickOne(NM_LINES[botId].intro!), botId) : viLine(firstEncounter ? story.introLine : story.rematchLine, botId) }} side="right" /></div>
               <small className="tap">{bodyReady ? `${story.chapter} · ${story.subtitle} — ${tr(['tap to start', 'Chạm để bắt đầu'])}` : tr(['entering the room...', 'đang vào phòng...'])}</small>
-              <div className="sticky-note" aria-hidden="true"><span>{getLang() === 'vi' ? noteVi : noteText}</span></div>
             </div>
           </div>
         )}
