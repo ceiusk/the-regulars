@@ -27,7 +27,8 @@ export const DEFAULT_SETTINGS: Settings = { sound: true, haptics: true, intensit
 export const getSettings = (): Settings => {
   const raw = read<Partial<Settings>>('settings', {})
   // saves from before board styles only knew the 3D on/off switch: keep an explicit OFF as the flat board
-  const boardStyle = raw.boardStyle ?? (raw.board3d === false ? '2d' : '25')
+  const rawStyle = raw.boardStyle
+  const boardStyle = rawStyle === '3d' ? '3d' : '25'
   return { ...DEFAULT_SETTINGS, ...raw, boardStyle }
 }
 export const saveSettings = (s: Settings) => write('settings', s)

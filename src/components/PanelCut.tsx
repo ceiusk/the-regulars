@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Cut } from '../game/types'
 import { Silhouette, INK, PAPER } from './Piece'
 import { DialogueBubble } from './DialogueBubble'
-import { cutMs, cutShowsLine } from '../game/panelDirector'
+import { cutMs, cutShowsLine, FLAG_TIMING } from '../game/panelDirector'
 import { tr } from '../i18n'
 import { cutTimeline, isBig } from './cutDirector'
 
@@ -35,20 +35,66 @@ export function SpeedLines({ seed, color, cx = 50, cy = 50, count = 44, inner = 
   )
 }
 
-function ClockShatter() {
+function formatClockMs(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function FlagClock({ cut, reduced }: { cut: Cut; reduced: boolean }) {
+  const nightmare = !!cut.nightmare
+  const flagSide = cut.flagSide ?? 'player'
+  const otherClockMs = cut.otherClockMs ?? 0
+  const oppName = cut.oppName ?? tr(['OPPONENT', 'ĐỐI THỦ'])
+  const flaggedLeft = flagSide === 'player'
+  const [count, setCount] = useState(reduced ? 0 : 3)
+  const [red, setRed] = useState(reduced)
+  const [cracked, setCracked] = useState(reduced)
+  const [shards, setShards] = useState(false)
+  useEffect(() => {
+    if (reduced) { setCount(0); setRed(true); setCracked(true); setShards(false); return }
+    const ts: ReturnType<typeof setTimeout>[] = []
+    ts.push(setTimeout(() => setCount(2), FLAG_TIMING.count2))
+    ts.push(setTimeout(() => setCount(1), FLAG_TIMING.count1))
+    ts.push(setTimeout(() => { setCount(0); setRed(true) }, FLAG_TIMING.zero))
+    ts.push(setTimeout(() => { setCracked(true); setShards(true) }, FLAG_TIMING.crack))
+    ts.push(setTimeout(() => setShards(false), FLAG_TIMING.shardsEnd))
+    return () => ts.forEach((t) => clearTimeout(t))
+  }, [reduced])
+  const leftText = flaggedLeft ? `00:0${count}` : formatClockMs(otherClockMs)
+  const rightText = flaggedLeft ? formatClockMs(otherClockMs) : `00:0${count}`
+  const leftRed = flaggedLeft && red
+  const rightRed = !flaggedLeft && red
+  const cls = `flag-clock ${nightmare ? 'nightmare' : 'rapid'}${reduced ? ' reduced' : ''}`
+  const cellLeft = nightmare ? 'left' : 'left'
+  const shardList = shards ? Array.from({ length: 6 }, (_, i) => i) : []
   return (
-    <svg className="clock-shatter" viewBox="0 0 100 100" aria-hidden="true">
-      <g className="shard s1"><path d="M50 50L50 6A44 44 0 0 1 90 32Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <g className="shard s2"><path d="M50 50L90 32A44 44 0 0 1 84 78Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <g className="shard s3"><path d="M50 50L84 78A44 44 0 0 1 28 90Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <g className="shard s4"><path d="M50 50L28 90A44 44 0 0 1 8 40Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <g className="shard s5"><path d="M50 50L8 40A44 44 0 0 1 50 6Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <g className="clock-hands"><path d="M50 50L50 22M50 50L68 58" stroke={RED} strokeWidth="4" /></g>
-    </svg>
+    <div className={cls} aria-hidden="true">
+      <img className="fc-img" src={`${import.meta.env.BASE_URL}assets/ui/flag_clock_${nightmare ? 'nightmare' : 'rapid'}.png`} alt="" draggable={false} />
+      <div className={`fc-cell left${leftRed ? ' flagged red' : (flaggedLeft ? ' flagged' : ' muted')}${nightmare && flaggedLeft && !red ? ' jitter' : ''}`}>
+        {leftText}
+        {nightmare && <div className="fc-scan" />}
+      </div>
+      <div className={`fc-cell right${rightRed ? ' flagged red' : (!flaggedLeft ? ' flagged' : ' muted')}${nightmare && !flaggedLeft && !red ? ' jitter' : ''}`}>
+        {rightText}
+        {nightmare && <div className="fc-scan" />}
+      </div>
+      <div className="fc-label left">{tr(['YOU', 'BẠN'])}</div>
+      <div className="fc-label right">{oppName}</div>
+      {cracked && (
+        <svg className={`fc-crack ${flaggedLeft ? 'left' : 'right'}${nightmare ? ' nightmare' : ''}`} viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+          <polyline points="0,6 8,4 16,7 24,5 32,8 40,4 48,7 56,5 64,8 72,4 80,7 88,5 96,6 100,6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      {shardList.map((i) => (
+        <i key={i} className="fc-shard" style={{ left: `${flaggedLeft ? 28 + i * 4 : 54 + i * 4}%`, top: '54%', ['--dx' as string]: `${(i % 2 ? 1 : -1) * (8 + i * 6)}px`, ['--dy' as string]: `${24 + i * 8}px`, ['--rr' as string]: `${(i % 2 ? 1 : -1) * (10 + i * 7)}deg` } as React.CSSProperties} />
+      ))}
+    </div>
   )
 }
 
-export type Look = '25' | '3d' | '2d'
+export type Look = '25' | '3d'
 interface Props { cut: Cut; reduced: boolean; onDone: (id: number) => void; look?: Look }
 
 // three slanted manga panels, in % of the viewport; the gutters between them are painted paper with ink borders
@@ -113,7 +159,7 @@ function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced
   )
 }
 
-export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
+export function PanelCut({ cut, reduced, onDone, look = '3d' }: Props) {
   const done = useRef(onDone)
   done.current = onDone
   const fired = useRef<number | null>(null)
@@ -126,7 +172,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     let t: ReturnType<typeof setTimeout> | undefined
     const arm = () => {
       if (t !== undefined) clearTimeout(t)
-      t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
+      t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag))
     }
     const onVis = () => {
       if (document.hidden) { if (t !== undefined) { clearTimeout(t); t = undefined } return }
@@ -145,7 +191,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
   const attackerStroke = INK
   const attackerFace = white ? INK : PAPER
 
-  if (look === '3d' && cut.kind && !cut.flag && !reduced) return <Cut3D cut={cut} done={fire} />
+  if (look === '3d' && cut.kind && !cut.flag) return <Cut3D cut={cut} done={fire} />
 
   if (cut.tier === 1) {
     return (
@@ -160,32 +206,16 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     )
   }
 
-  if (cut.tier === 2 && look !== '2d') return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={fire} />
-
-  if (cut.tier === 2) {
-    return (
-      <div className={cls} key={cut.id} onPointerDown={fire}>
-        <div className="band">
-          <SpeedLines seed={cut.id} color={INK} />
-          <div className="clash">
-            <div className="atk"><Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={150} /></div>
-            {cut.victim && <div className="vic"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={120} /></div>}
-            <svg className="slashline big" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="5" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="2.2" /></svg>
-          </div>
-          <b className="sfx s2" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
-          <div className="sq-tag">{cut.square}</div>
-        </div>
-      </div>
-    )
-  }
+  if (cut.tier === 2) return <Cut2 cut={cut} look={look} reduced={reduced} rot={rot} done={fire} />
 
   // tier 3: the flag cut (the mate cut with a 3D stage goes through Cut3D above)
+  const isFlag = !!cut.flag
   return (
     <div className={cls} key={cut.id} onPointerDown={fire}>
       <div className="spread">
         <SpeedLines seed={cut.id} color="#2b2b2b" count={60} inner={10} />
-        {cut.flag ? (
-          <ClockShatter />
+        {isFlag ? (
+          <FlagClock cut={cut} reduced={reduced} />
         ) : (
           <div className="comp">
             {(cut.comp ?? []).map((c, i) => (
@@ -199,10 +229,10 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
             ))}
           </div>
         )}
-        <b className="sfx s3" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
-        {cut.sub && <div className="sub3">{cut.sub}</div>}
-        {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
-        {cut.line && cutShowsLine(cut) && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
+        <b className="sfx s3" style={{ ...(isFlag ? { animation: `popRot .26s ease-out ${FLAG_TIMING.sfx}ms both` } : { ...lenVar(cut.sfx), ...rotVar(rot) }), ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
+        {cut.sub && (isFlag ? <div className="sub3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.sub}ms both` }}>{cut.sub}</div> : <div className="sub3">{cut.sub}</div>)}
+        {cut.title && (isFlag ? <div className="title3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.sub}ms both` }}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div> : <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>)}
+        {cut.line && cutShowsLine(cut) && (isFlag ? <div className="cut-line c3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.dialogue}ms both` }}><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div> : <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>)}
       </div>
     </div>
   )

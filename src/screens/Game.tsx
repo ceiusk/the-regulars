@@ -30,7 +30,7 @@ import type { EngineRequest, EngineResponse } from '../engine/engine'
 import { VAL } from '../engine/evaluate'
 import { moveFacts } from '../game/moveFacts'
 import type { MoveFacts } from '../game/moveFacts'
-import { planCut, nextCutId, mateWord, cutShowsLine } from '../game/panelDirector'
+import { planCut, nextCutId, mateWord, cutShowsLine, BOT_AFTER_CUT_MIN, PLAYER_FREEZE_AFTER_BOT_CUT, flagSideFor, otherClockMsFor, minBotDelayAfterPlayerCut, cutUses3DStage } from '../game/panelDirector'
 import { viTitle, viMate } from '../data/resultVi'
 import { scopeTargets } from '../game/scope'
 import { SpeechDirector } from '../game/speechDirector'
@@ -69,8 +69,7 @@ const OFFER_AFTER_PLY = 16
 const OFFER_FLOOR = 250 // cp under OFFER_AT: a bot that is already lost does not ask, the offer belongs to level or slightly worse positions
 const MAX_OFFERS = 2
 const OFFER_GAP = 16
-const BOT_AFTER_CUT_MIN = 1000 // after the player's tier 2+ cut, the bot waits at least this long (delay counts as think time)
-const PLAYER_FREEZE_AFTER_BOT_CUT = 600 // the player clock stays frozen this long after a bot cut closes
+// BOT_AFTER_CUT_MIN and PLAYER_FREEZE_AFTER_BOT_CUT imported from panelDirector
 const acceptsDraw = (evalBot: number, ply: number, grudge: number) => ply >= 16 && evalBot <= (grudge > GRUDGE_ON ? -300 : DRAW_EVAL) // a bitter bot only takes a draw when it is lost anyway
 
 interface Ctx {
@@ -401,7 +400,12 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
       G.afterCut = () => onResult(entryId)
       pushCut({
         id: nextCutId(), tier: 3, sfx: sfxWord, square: mate?.last.to ?? 'e4', mover: result === 'win' ? G.playerColor : G.botColor,
-        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag', line: line ?? undefined,
+        attacker: mate?.piece ?? 'k', kind: reason === 'checkmate' && mate ? 'mate' : undefined, panels: 2, from: mate?.last.from, title: viTitle(title), sub: mate ? viMate(mate.name) : result === 'win' ? 'FLAG FALL: OPPONENT' : 'FLAG FALL', comp, flag: reason === 'flag',
+        flagSide: reason === 'flag' ? flagSideFor(result) : undefined,
+        otherClockMs: reason === 'flag' ? otherClockMsFor(result === 'loss' ? G.playerColor : G.botColor, G.clock, G.chess.turn() as 'w' | 'b', G.turnStart, performance.now()) : undefined,
+        nightmare: reason === 'flag' ? mode === 'nightmare' : undefined,
+        oppName: reason === 'flag' ? story.name : undefined,
+        line: line ?? undefined,
       })
     } else {
       const trig: Trigger = result === 'draw' ? 'draw' : 'resign'
@@ -601,7 +605,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     const afterPlayerCut = !!closedCut && closedCut.mover === G.playerColor && closedCut.tier >= 2
     let extra = 0
     if (afterPlayerCut) {
-      d = Math.max(d, BOT_AFTER_CUT_MIN - (performance.now() - closedCut!.closedAt))
+      d = Math.max(d, minBotDelayAfterPlayerCut(closedCut, G.playerColor, performance.now()))
     } else {
       const w1 = performance.now()
       await sleep(quick ? rnd(250, 450) : rnd(500, 850))
@@ -744,6 +748,15 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // ----- preload the digital flag clock asset for this mode
+  useEffect(() => {
+    if (mode === 'normal') return
+    const src = `${import.meta.env.BASE_URL}assets/ui/flag_clock_${mode === 'nightmare' ? 'nightmare' : 'rapid'}.png`
+    const im = new Image()
+    im.src = src
+    void (im.decode ? im.decode().catch(() => undefined) : Promise.resolve())
+  }, [mode])
+
   // ----- clock ticking
   useEffect(() => {
     const iv = setInterval(() => {
@@ -819,7 +832,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
   const checkSq = chess.inCheck() ? chess.board().flat().find((p) => p && p.type === 'k' && p.color === chess.turn())?.square ?? null : null
   const topCut = cuts[0]
   const scope = useMemo(() => (G.over || intro ? [] : scopeTargets(chess)), [G.ver, G.over, intro]) // eslint-disable-line react-hooks/exhaustive-deps
-  const stageOn = !!topCut && !reduced && !fail3d && !topCut.flag && !!topCut.kind
+  const stageOn = !!topCut && !fail3d && !topCut.flag && !!topCut.kind
   const cutSpec = useMemo<CutSpec | null>(() => (stageOn && topCut ? { id: topCut.id, kind: topCut.kind!, panels: topCut.panels ?? 2, mover: topCut.mover, from: topCut.from ?? topCut.square, to: topCut.square, word: topCut.kind === 'mate' ? mateWord() : topCut.sfx } : null), [stageOn, topCut])
   useEffect(() => { if (topCut && topCut.tier === 1) popCut(topCut.id) }, [topCut, popCut]) // ordinary captures: the opponent panel reacts, no small popup
   const zoomSq = null as string | null
@@ -994,7 +1007,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
             </div>
           </div>
         )}
-        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look={(use3d || !fail3d) && !reduced ? '3d' : use25 ? '25' : '2d'} />}
+        {topCut && topCut.tier > 1 && <PanelCut cut={topCut} reduced={reduced} onDone={popCut} look="3d" />}
       </main>
       <aside className="side right">
         <h4>{tr(['SCOREBOOK', 'SỔ ĐIỂM'])}</h4>
