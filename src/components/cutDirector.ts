@@ -43,8 +43,7 @@ export function cutTimeline(spec: Pick<CutSpec, 'kind' | 'panels'>) {
   const k = spec.kind
   if (isBig(spec)) return k === 'mate' ? { tF: 640, hit: 1000, total: 5200, at: [0, 70, 140] } : k === 'check' ? { tF: 0, hit: 560, total: 1150, at: [0] } : { tF: 520, hit: 840, total: 1550, at: [0, 70, 140] } // the mate leaves room for its name and the chapter card
   if (k === 'promo') return { tF: 0, hit: 820, total: 2500, at: [] as number[] }
-  if (k === 'solo' || k === 'check') return { tF: 560, hit: 600, total: 1250, at: [0] }
-  if (k === 'mate') return { tF: 820, hit: 980, total: 3000, at: [0, 360] }
+  if (k === 'solo') return { tF: 560, hit: 600, total: 1250, at: [0] } // check is caught by isBig above
   return spec.panels === 3 ? { tF: 1060, hit: 1210, total: 2250, at: [0, 340, 680] } : { tF: 780, hit: 930, total: 1650, at: [0, 340] }
 }
 
@@ -164,7 +163,23 @@ export class CutDirector {
   private eyeBox: THREE.BoxGeometry | null = null
   private eyeMats: THREE.MeshBasicMaterial[] = []
 
-  constructor(private sc: Scene3D) {}
+  private hiddenAt = 0
+  private onVisibility = () => {
+    if (document.hidden) { this.hiddenAt = performance.now(); return }
+    if (!this.hiddenAt) return
+    const d = performance.now() - this.hiddenAt
+    this.hiddenAt = 0
+    if (d <= 0) return
+    // the tab was hidden mid-cut: shift the cut clock so it resumes on the same beat instead of jumping to the end
+    this.t0 += d
+    if (this.impactAt) this.impactAt += d
+    if (this.holdEnd) this.holdEnd += d
+    if (this.crackAt > 0) this.crackAt += d
+    if (this.ringAt > 0) this.ringAt += d
+    this.lastNow = 0
+  }
+
+  constructor(private sc: Scene3D) { document.addEventListener('visibilitychange', this.onVisibility) }
 
   private pn() { const s = this.spec!; return s.kind === 'promo' ? 1 : this.big ? ({ n: 5, r: 6, b: 7, p: 8, q: 9, k: 10 } as Record<string, number>)[this.atk?.type ?? ''] ?? 3 : s.panels }
   private wh() { return [this.sc.canvas.clientWidth, this.sc.canvas.clientHeight] as const }
@@ -222,6 +237,7 @@ export class CutDirector {
     this.size = ''
   }
   dispose() {
+    document.removeEventListener('visibilitychange', this.onVisibility)
     this.abortRehearsal()
     this.flatGeo?.forEach((g) => g.dispose()); this.flatMat?.forEach((m) => m.dispose()); this.flatEdge?.forEach((m) => m.dispose()); this.flatGeo = this.flatMat = null; this.flatEdge = null; this.dropPanels(); this.dropChunks(); this.removeEyes(); this.eyeGeo?.dispose(); this.eyeBox?.dispose(); this.eyeMats.forEach((m) => m.dispose()); this.rt?.dispose(); this.rt = null
     this.finMat?.dispose(); (this.wordSpr?.material as THREE.Material | undefined)?.dispose()
@@ -1048,6 +1064,7 @@ export class CutDirector {
   // ------------------------------------------------------------------ frame
   render(now: number) {
     if (!this.active || !this.spec) return
+    if (document.hidden) return
     const sc = this.sc, r = sc.renderer, spec = this.spec, tl = this.tl
     const [w, h] = this.wh()
     if (!w || !h) return

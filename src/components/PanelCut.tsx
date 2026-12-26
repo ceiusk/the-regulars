@@ -13,6 +13,9 @@ function rng(seed: number) {
   return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 }
 }
 
+const lenVar = (word: string) => ({ ['--len' as string]: String(Math.max(1, [...word].length)) })
+const rotVar = (deg: string) => ({ ['--rot' as string]: `${deg}deg` })
+
 export function SpeedLines({ seed, color, cx = 50, cy = 50, count = 44, inner = 14 }: { seed: number; color: string; cx?: number; cy?: number; count?: number; inner?: number }) {
   const polys = useMemo(() => {
     const r = rng(seed)
@@ -24,7 +27,7 @@ export function SpeedLines({ seed, color, cx = 50, cy = 50, count = 44, inner = 
       const p = (ang: number, rad: number) => `${cx + Math.cos(ang) * rad},${cy + Math.sin(ang) * rad}`
       return `${p(a - w, r2)} ${p(a + w, r2)} ${p(a, r1)}`
     })
-  }, [seed, color, cx, cy, count, inner])
+  }, [seed, cx, cy, count, inner])
   return (
     <svg className="speed" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       {polys.map((pts, i) => <polygon key={i} points={pts} fill={color} />)}
@@ -40,7 +43,7 @@ function ClockShatter() {
       <g className="shard s3"><path d="M50 50L84 78A44 44 0 0 1 28 90Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
       <g className="shard s4"><path d="M50 50L28 90A44 44 0 0 1 8 40Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
       <g className="shard s5"><path d="M50 50L8 40A44 44 0 0 1 50 6Z" fill={PAPER} stroke={INK} strokeWidth="2" /></g>
-      <path d="M50 50L50 22M50 50L68 58" stroke={RED} strokeWidth="4" />
+      <g className="clock-hands"><path d="M50 50L50 22M50 50L68 58" stroke={RED} strokeWidth="4" /></g>
     </svg>
   )
 }
@@ -103,7 +106,7 @@ function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced
       {look === '25' && !reduced && shards.map((h, i) => (
         <i key={i} className="shd" style={{ left: `${h.x}%`, top: `${h.y}%`, width: h.s, height: h.s, background: h.c, ['--dx' as string]: `${h.dx}px`, ['--dy' as string]: `${h.dy}px`, ['--rr' as string]: `${h.rot}deg` } as React.CSSProperties} />
       ))}
-      <b className="sfx s2 big2" style={{ transform: `translateX(-50%) rotate(${rot}deg)` }}>{cut.sfx}</b>
+      <b className="sfx s2 big2" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
       <div className="sq-tag">{cut.square}</div>
       {!reduced && <div className="flash" />}
     </div>
@@ -111,7 +114,6 @@ function Cut2({ cut, look, reduced, rot, done }: { cut: Cut; look: Look; reduced
 }
 
 export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
-  const three = look === '3d'
   const done = useRef(onDone)
   done.current = onDone
   const fired = useRef<number | null>(null)
@@ -121,12 +123,24 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     done.current(cut.id)
   }, [cut.id])
   useEffect(() => {
-    const t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
-    return () => clearTimeout(t)
+    let t: ReturnType<typeof setTimeout> | undefined
+    const arm = () => {
+      if (t !== undefined) clearTimeout(t)
+      t = setTimeout(fire, cutMs(cut, look === '3d' && !!cut.kind && !cut.flag && !reduced))
+    }
+    const onVis = () => {
+      if (document.hidden) { if (t !== undefined) { clearTimeout(t); t = undefined } return }
+      // returning mid-cut: close the cut cleanly so the timer, the animation and the queue never drift apart
+      if (t !== undefined) { clearTimeout(t); t = undefined }
+      fire()
+    }
+    arm()
+    document.addEventListener('visibilitychange', onVis)
+    return () => { if (t !== undefined) clearTimeout(t); document.removeEventListener('visibilitychange', onVis) }
   }, [cut.id, cut.tier, cut.kind, cut.flag, look, reduced, fire])
   const rot = useMemo(() => (rng(cut.id)() * 8 - 4).toFixed(1), [cut.id])
   const white = cut.mover === 'w'
-  const cls = `cut t${cut.tier}${reduced ? ' reduced' : ''}${three && cut.tier === 2 ? ' three' : ''}`
+  const cls = `cut t${cut.tier}${reduced ? ' reduced' : ''}`
   const attackerFill = white ? PAPER : INK
   const attackerStroke = INK
   const attackerFace = white ? INK : PAPER
@@ -140,7 +154,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
           <Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={46} />
           <svg className="slashline" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="9" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="4" /></svg>
           {cut.victim && <Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={38} />}
-          <b className="sfx s1" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+          <b className="sfx s1" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
         </div>
       </div>
     )
@@ -152,44 +166,20 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
     return (
       <div className={cls} key={cut.id} onPointerDown={fire}>
         <div className="band">
-          <SpeedLines seed={cut.id} color={three ? PAPER : INK} />
-          {three && <><i className="edge top" /><i className="edge bot" /></>}
-          {!three && <div className="clash">
+          <SpeedLines seed={cut.id} color={INK} />
+          <div className="clash">
             <div className="atk"><Silhouette t={cut.attacker} fill={attackerFill} stroke={attackerStroke} face={attackerFace} w={150} /></div>
             {cut.victim && <div className="vic"><Silhouette t={cut.victim} fill={white ? INK : PAPER} stroke={INK} face={white ? PAPER : INK} w={120} /></div>}
             <svg className="slashline big" viewBox="0 0 100 100" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" stroke={INK} strokeWidth="5" /><line x1="0" y1="100" x2="100" y2="0" stroke="#fff" strokeWidth="2.2" /></svg>
-          </div>}
-          <b className="sfx s2" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+          </div>
+          <b className="sfx s2" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
           <div className="sq-tag">{cut.square}</div>
         </div>
       </div>
     )
   }
 
-  // tier 3, mate: the 3D stage shows the king tipping over and bursting inside a slanted window
-  if (three && !cut.flag) {
-    const W = '3% 4%,97% 1%,97% 60%,3% 63%'
-    return (
-      <div className={cls + ' look3d'} key={cut.id} onPointerDown={fire}>
-        <div className="spread w3">
-          <div className="t3bg" style={{ clipPath: `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${W},3% 4%)` }} />
-          <div className="pc2 ov" style={{ clipPath: `polygon(${W})`, inset: 0 }}>
-            <SpeedLines seed={cut.id} color={RED} cx={50} cy={46} inner={22} />
-            <div className="hitflash" />
-          </div>
-          <svg className="cframe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <polygon points="3,4 97,1 97,60 3,63" fill="none" stroke={PAPER} strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
-          {cut.sub && <div className="sub3">{cut.sub}</div>}
-          {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
-          {cut.line && cutShowsLine(cut) && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
-        </div>
-      </div>
-    )
-  }
-
-  // tier 3
+  // tier 3: the flag cut (the mate cut with a 3D stage goes through Cut3D above)
   return (
     <div className={cls} key={cut.id} onPointerDown={fire}>
       <div className="spread">
@@ -209,7 +199,7 @@ export function PanelCut({ cut, reduced, onDone, look = '2d' }: Props) {
             ))}
           </div>
         )}
-        <b className="sfx s3" style={{ transform: `rotate(${rot}deg)` }}>{cut.sfx}</b>
+        <b className="sfx s3" style={{ ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
         {cut.sub && <div className="sub3">{cut.sub}</div>}
         {cut.title && <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}
         {cut.line && cutShowsLine(cut) && <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>}
@@ -230,7 +220,7 @@ function Cut3D({ cut, done }: { cut: Cut; done: () => void }) {
       {!big && tl.tF > 0 && <i className="c3flash" style={d(tl.tF - 20)} />}
       {!big && cut.kind !== 'promo' && <i className="c3flash hit" style={d(hitAt)} />}
       {!big && <div className="c3burst" style={d(hitAt)}><SpeedLines seed={cut.id} color={cut.kind === 'mate' || (cut.kind === 'promo' && cut.mover === 'w') ? PAPER : INK} cx={50} cy={46} inner={cut.kind === 'mate' ? 20 : 26} count={52} /></div>}
-      {!big && cut.kind !== 'promo' && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
+      {!big && cut.kind !== 'promo' && <b className={`sfx c3word w-${cut.kind}`} style={{ ...d(hitAt + 20), ...lenVar(cut.sfx), ['--rot' as string]: `${word.rot}deg` } as React.CSSProperties}>{cut.sfx}</b>}
       <div className="sq-tag">{cut.square}</div>
       {cut.sub && cut.kind === 'mate' && <div className="sub3 c3sub" style={d(hitAt + 420)}>{cut.sub}</div>}
       {cut.title && cut.kind === 'mate' && <div className="title3 c3title" style={d(hitAt + 900)}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>}

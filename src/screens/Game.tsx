@@ -69,7 +69,7 @@ const OFFER_AFTER_PLY = 16
 const OFFER_FLOOR = 250 // cp under OFFER_AT: a bot that is already lost does not ask, the offer belongs to level or slightly worse positions
 const MAX_OFFERS = 2
 const OFFER_GAP = 16
-const BOT_AFTER_CUT_MIN = 1000 // after the player's tier 2 cut, the bot waits at least this long (delay counts as think time)
+const BOT_AFTER_CUT_MIN = 1000 // after the player's tier 2+ cut, the bot waits at least this long (delay counts as think time)
 const PLAYER_FREEZE_AFTER_BOT_CUT = 600 // the player clock stays frozen this long after a bot cut closes
 const acceptsDraw = (evalBot: number, ply: number, grudge: number) => ply >= 16 && evalBot <= (grudge > GRUDGE_ON ? -300 : DRAW_EVAL) // a bitter bot only takes a draw when it is lost anyway
 
@@ -598,7 +598,7 @@ export function Game({ botId, mode, colorPref, settings, onExit, onResult, resum
     // after the player's tier 2 cut: the board is visible and the bot's think (delay included) is at least 1000 ms.
     // the whole wait runs on the bot's clock; a longer think adds no extra delay.
     const closedCut = lastCutRef.current
-    const afterPlayerCut = !!closedCut && closedCut.mover === G.playerColor && closedCut.tier === 2
+    const afterPlayerCut = !!closedCut && closedCut.mover === G.playerColor && closedCut.tier >= 2
     let extra = 0
     if (afterPlayerCut) {
       d = Math.max(d, BOT_AFTER_CUT_MIN - (performance.now() - closedCut!.closedAt))
