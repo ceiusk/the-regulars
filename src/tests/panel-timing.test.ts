@@ -75,7 +75,7 @@ test('constants: bot min 1000, freeze 600', () => {
 })
 
 test('minBotDelayAfterPlayerCut: player tier2+ cut yields total >= 1000ms (fake timers)', () => {
-  mock.timers.enable(['setTimeout'])
+  mock.timers.enable({ apis: ['setTimeout'] })
   const closedAt = 1000
   const now = 1100 // 100ms after cut
   const baseDelay = 200
@@ -92,7 +92,7 @@ test('minBotDelayAfterPlayerCut: player tier2+ cut yields total >= 1000ms (fake 
 })
 
 test('player clock freeze: 600ms hold after bot cut (fake timers)', () => {
-  mock.timers.enable(['setTimeout'])
+  mock.timers.enable({ apis: ['setTimeout'] })
   // simulate: turnStart set to now + 600 after bot cut close
   const closedAt = 5000
   const now = 5000
