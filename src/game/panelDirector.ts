@@ -10,6 +10,18 @@ export const nextCutId = () => cutId++
 
 export const DURATION = { 1: 600, 2: 1200, 3: 2500 } as const
 export const FLAG_DURATION = 3200
+export const FLAG_TIMING = {
+  appear: 0,
+  count2: 240,
+  count1: 480,
+  zero: 720,
+  crack: 900,
+  shardsEnd: 1080,
+  sfx: 1050,
+  sub: 1250,
+  dialogue: 1450,
+  close: 3200,
+} as const
 /** how long a cut stays up (ms); the 3D stage has its own beats, see cutDirector */
 export const mateWord = () => tr(['MATE!', 'HẾT!'])
 export const cutMs = (c: Cut, three: boolean) => (c.flag ? FLAG_DURATION : (three && c.kind ? cutTimeline({ kind: c.kind, panels: c.panels ?? 2 }).total : DURATION[c.tier]))

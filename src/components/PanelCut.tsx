@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Cut } from '../game/types'
 import { Silhouette, INK, PAPER } from './Piece'
 import { DialogueBubble } from './DialogueBubble'
-import { cutMs, cutShowsLine } from '../game/panelDirector'
+import { cutMs, cutShowsLine, FLAG_TIMING } from '../game/panelDirector'
 import { tr } from '../i18n'
 import { cutTimeline, isBig } from './cutDirector'
 
@@ -55,11 +55,11 @@ function FlagClock({ cut, reduced }: { cut: Cut; reduced: boolean }) {
   useEffect(() => {
     if (reduced) { setCount(0); setRed(true); setCracked(true); setShards(false); return }
     const ts: ReturnType<typeof setTimeout>[] = []
-    ts.push(setTimeout(() => setCount(2), 240))
-    ts.push(setTimeout(() => setCount(1), 480))
-    ts.push(setTimeout(() => { setCount(0); setRed(true) }, 720))
-    ts.push(setTimeout(() => { setCracked(true); setShards(true) }, 900))
-    ts.push(setTimeout(() => setShards(false), 1080))
+    ts.push(setTimeout(() => setCount(2), FLAG_TIMING.count2))
+    ts.push(setTimeout(() => setCount(1), FLAG_TIMING.count1))
+    ts.push(setTimeout(() => { setCount(0); setRed(true) }, FLAG_TIMING.zero))
+    ts.push(setTimeout(() => { setCracked(true); setShards(true) }, FLAG_TIMING.crack))
+    ts.push(setTimeout(() => setShards(false), FLAG_TIMING.shardsEnd))
     return () => ts.forEach((t) => clearTimeout(t))
   }, [reduced])
   const leftText = flaggedLeft ? `00:0${count}` : formatClockMs(otherClockMs)
@@ -229,10 +229,10 @@ export function PanelCut({ cut, reduced, onDone, look = '3d' }: Props) {
             ))}
           </div>
         )}
-        <b className="sfx s3" style={{ ...(isFlag ? { animation: 'popRot .26s ease-out 1050ms both' } : { ...lenVar(cut.sfx), ...rotVar(rot) }), ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
-        {cut.sub && (isFlag ? <div className="sub3" style={{ animation: 'fadein .12s ease-out 1250ms both' }}>{cut.sub}</div> : <div className="sub3">{cut.sub}</div>)}
-        {cut.title && (isFlag ? <div className="title3" style={{ animation: 'fadein .12s ease-out 1250ms both' }}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div> : <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>)}
-        {cut.line && cutShowsLine(cut) && (isFlag ? <div className="cut-line c3" style={{ animation: 'fadein .12s ease-out 1450ms both' }}><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div> : <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>)}
+        <b className="sfx s3" style={{ ...(isFlag ? { animation: `popRot .26s ease-out ${FLAG_TIMING.sfx}ms both` } : { ...lenVar(cut.sfx), ...rotVar(rot) }), ...lenVar(cut.sfx), ...rotVar(rot) } as React.CSSProperties}>{cut.sfx}</b>
+        {cut.sub && (isFlag ? <div className="sub3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.sub}ms both` }}>{cut.sub}</div> : <div className="sub3">{cut.sub}</div>)}
+        {cut.title && (isFlag ? <div className="title3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.sub}ms both` }}><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div> : <div className="title3"><small>{tr(['CHAPTER', 'CHƯƠNG'])}</small>{cut.title}</div>)}
+        {cut.line && cutShowsLine(cut) && (isFlag ? <div className="cut-line c3" style={{ animation: `fadein .12s ease-out ${FLAG_TIMING.dialogue}ms both` }}><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div> : <div className="cut-line c3"><DialogueBubble line={{ ...cut.line }} side="right" className="burst" /></div>)}
       </div>
     </div>
   )
