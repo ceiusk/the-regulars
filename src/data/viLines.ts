@@ -942,4 +942,8 @@ export const VI_LINES: Record<string, string> = {
   "mirror|Same time tomorrow.": "Mai. Giờ này.",
   "mirror|Mirror": "Mirror",
   "mirror|Data updated.": "Dữ liệu: đã cập nhật.",
+
+  "sumo|Good bout.": "Trận hay đó.",
+
+  "mirror|Still on.": "Vẫn đang bật.",
 }

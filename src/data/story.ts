@@ -33,7 +33,7 @@ export const STORY: StoryEntry[] = [
     introLine: "Table's fixed.", playerWinLine: 'Good game.',
     playerLoseLine: 'Again sometime.', rematchLine: '...' },
   { id: 'sumo', name: 'Sumo', chapter: 'CH.5', subtitle: 'Good push', rating: 1800,
-    stickyNoteBefore: 'Gym closed today.', stickyNoteAfter: 'Good push.',
+    stickyNoteBefore: 'Gym closed today.', stickyNoteAfter: 'Good bout.',
     introLine: "Gym's closed. One game.", playerWinLine: 'Good push.',
     playerLoseLine: 'Again. Heavier.', rematchLine: "Gym's still closed." },
   { id: 'queen', name: 'Queen', chapter: 'CH.6', subtitle: 'Deadline', rating: 2000,
@@ -41,7 +41,7 @@ export const STORY: StoryEntry[] = [
     introLine: "Chapter's due tomorrow. Sit.", playerWinLine: "Deadline can wait. Mirror's yours.",
     playerLoseLine: 'Back to proofs.', rematchLine: 'Proofs can wait ten minutes.' },
   { id: 'mirror', name: 'Mirror', chapter: 'CH.7', subtitle: 'Data updated', rating: 2400,
-    stickyNoteBefore: 'Do not turn on. Electricity.', stickyNoteAfter: 'Data updated.',
+    stickyNoteBefore: 'Do not turn on. Electricity.', stickyNoteAfter: 'Still on.',
     introLine: 'MIRROR.EXE / data loaded.', playerWinLine: 'Result saved.',
     playerLoseLine: 'Data updated.', rematchLine: 'Data loaded.' },
 ]
